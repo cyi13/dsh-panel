@@ -1,0 +1,2440 @@
+window.__ModuleLoader__.load({
+  id: 'dsh-panel',
+  factory(__hostRequire) {
+var __dshPanelPlugin = (() => {
+  var __create = Object.create;
+  var __defProp = Object.defineProperty;
+  var __getOwnPropDesc = Object.getOwnPropertyDescriptor;
+  var __getOwnPropNames = Object.getOwnPropertyNames;
+  var __getProtoOf = Object.getPrototypeOf;
+  var __hasOwnProp = Object.prototype.hasOwnProperty;
+  var __commonJS = (cb, mod) => function __require() {
+    try {
+      return mod || (0, cb[__getOwnPropNames(cb)[0]])((mod = { exports: {} }).exports, mod), mod.exports;
+    } catch (e) {
+      throw mod = 0, e;
+    }
+  };
+  var __export = (target, all) => {
+    for (var name in all)
+      __defProp(target, name, { get: all[name], enumerable: true });
+  };
+  var __copyProps = (to, from, except, desc) => {
+    if (from && typeof from === "object" || typeof from === "function") {
+      for (let key of __getOwnPropNames(from))
+        if (!__hasOwnProp.call(to, key) && key !== except)
+          __defProp(to, key, { get: () => from[key], enumerable: !(desc = __getOwnPropDesc(from, key)) || desc.enumerable });
+    }
+    return to;
+  };
+  var __toESM = (mod, isNodeMode, target) => (target = mod != null ? __create(__getProtoOf(mod)) : {}, __copyProps(
+    // If the importer is in node compatibility mode or this is not an ESM
+    // file that has been converted to a CommonJS file using a Babel-
+    // compatible transform (i.e. "__esModule" has not been set), then set
+    // "default" to the CommonJS "module.exports" for node compatibility.
+    isNodeMode || !mod || !mod.__esModule ? __defProp(target, "default", { value: mod, enumerable: true }) : target,
+    mod
+  ));
+  var __toCommonJS = (mod) => __copyProps(__defProp({}, "__esModule", { value: true }), mod);
+
+  // dsh-host-react:react
+  var require_react = __commonJS({
+    "dsh-host-react:react"(exports, module) {
+      module.exports = __hostRequire("react");
+    }
+  });
+
+  // src/client/index.js
+  var index_exports = {};
+  __export(index_exports, {
+    default: () => index_default
+  });
+  var import_react7 = __toESM(require_react(), 1);
+
+  // src/client/constants.js
+  var panel = "dsh-panel";
+  var route = "/api/dsh-panel";
+  var creationRoute = `${route}/creation`;
+  var editorRoute = `${route}/editor`;
+  var gitRoute = `${route}/git`;
+  var activeStates = ["waiting", "running", "failed", "unread"];
+  var memoryKey = (workspaceId) => `dsh-panel.last-session:${workspaceId}`;
+  var legacyMemoryKey = (workspaceId) => `dsh.devdesk-workspace-cards.last-session:${workspaceId}`;
+  var cardPinsKey = "dsh-panel.pinned";
+  var legacyCardPinsKey = "dsh.devdesk-workspace-cards.pinned";
+  var preferredEditorKey = "dsh-panel.preferred-editor";
+  var workspaceFollowKey = (workspaceId) => `dsh-panel.editor-follow:${workspaceId}`;
+  var followKey = (editor, workspaceId) => `dsh-panel.${editor}-follow:${workspaceId}`;
+  var legacyFollowKey = (editor, workspaceId) => `dsh.devdesk-workspace-cards.${editor}-follow:${workspaceId}`;
+  var gitTargetKey = (workspaceId) => `dsh-panel.git-target:${workspaceId}`;
+
+  // src/client/editor-follow.js
+  function followWorkspaceInEditor(ctx, t, editorNavigation, editorPreference) {
+    if (!ctx.connection.isLoopback) {
+      editorPreference.reset();
+      return;
+    }
+    const sessions = ctx.sessions.list;
+    const workspaces = ctx.workspaces.list;
+    const layout = ctx.layout.panelInfo;
+    const lifetime = new AbortController();
+    const isMac = navigator.platform.startsWith("Mac");
+    async function editorRequest(body, signal) {
+      const response = await fetch(editorRoute, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+        signal
+      });
+      if (!response.ok) throw new Error(`Editor request failed: HTTP ${response.status}`);
+      return response.json();
+    }
+    const installed = isMac ? editorRequest({ action: "capabilities" }, lifetime.signal).then((data) => (Array.isArray(data?.editors) ? data.editors : []).map((item) => ({ id: item.id, name: item.name || item.id, canFollow: item.canFollow === true }))).catch(() => []) : fetch("open-in-app/apps", { signal: lifetime.signal }).then((response) => response.ok ? response.json() : null).then((data) => Array.isArray(data?.apps) ? data.apps.filter((id) => id === "zed").map((id) => ({ id, name: "Zed", canFollow: false, openViaNative: true })) : [], () => []);
+    function following(workspaceId2) {
+      try {
+        const unified = window.localStorage.getItem(workspaceFollowKey(workspaceId2));
+        if (unified === "1") return true;
+        if (unified === "0") return false;
+        const { available } = editorPreference.getSnapshot();
+        for (const { id } of available) {
+          if ((window.localStorage.getItem(followKey(id, workspaceId2)) ?? window.localStorage.getItem(legacyFollowKey(id, workspaceId2))) === "1") return true;
+        }
+        return false;
+      } catch {
+        return false;
+      }
+    }
+    function setFollowing(workspaceId2, enabled) {
+      window.localStorage.setItem(workspaceFollowKey(workspaceId2), enabled ? "1" : "0");
+      const { available } = editorPreference.getSnapshot();
+      for (const { id } of available) {
+        window.localStorage.removeItem(followKey(id, workspaceId2));
+        window.localStorage.removeItem(legacyFollowKey(id, workspaceId2));
+      }
+    }
+    function selectedEditor() {
+      const { available, selected } = editorPreference.getSnapshot();
+      return available.find((item) => item.id === selected) ?? null;
+    }
+    async function open(editorItem, workspaceId2, signal) {
+      if (!editorItem.openViaNative) {
+        return editorRequest({ action: "open", editor: editorItem.id, workspaceId: workspaceId2 }, signal);
+      }
+      const workspace = workspaces.getSnapshot().items.find((item) => item.workspaceId === workspaceId2);
+      if (!workspace) throw new Error("Workspace no longer registered");
+      const response = await fetch("open-in-app/open", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ app: editorItem.id, path: workspace.path }),
+        signal
+      });
+      if (!response.ok) throw new Error(`${editorItem.name} launch failed: HTTP ${response.status}`);
+    }
+    let removeMenu;
+    void installed.then((available) => {
+      if (lifetime.signal.aborted) return;
+      editorPreference.setAvailable(available);
+      if (available.length === 0) return;
+      removeMenu = ctx.contextMenus.register({
+        id: `${panel}-editors`,
+        target: panel,
+        order: 10,
+        resolve: ({ workspaceId: workspaceId2 }) => {
+          if (!workspaceId2) return [];
+          const chosen = selectedEditor();
+          if (!chosen) return [];
+          const { id: editor, name, canFollow } = chosen;
+          const enabled = following(workspaceId2);
+          const variables = { editor: name };
+          const items = [{
+            id: `open-in-${editor}`,
+            label: t("openInEditor", variables),
+            separatorBefore: true,
+            failureLabel: t("openInEditorFailed", variables),
+            run: () => open(chosen, workspaceId2, lifetime.signal)
+          }];
+          if (canFollow) items.push({
+            id: `${editor}-follow`,
+            label: t(enabled ? "disableEditorFollow" : "enableEditorFollow", variables),
+            failureLabel: t("editorPreferenceFailed", variables),
+            run: () => setFollowing(workspaceId2, !enabled)
+          });
+          return items;
+        }
+      });
+    });
+    let sessionId;
+    let workspaceId;
+    let userSwitch = false;
+    let cardEntry;
+    let pending;
+    let scheduled = false;
+    function reconcile() {
+      scheduled = false;
+      if (lifetime.signal.aborted) return;
+      const inConversation = layout.getSnapshot().activePanelId === null;
+      const nextSession = Object.values(sessions.getSnapshot().byId).find((row) => (row.retainedBy.mainView ?? 0) > 0);
+      const sessionChanged = nextSession?.id !== sessionId;
+      if (sessionChanged) {
+        sessionId = nextSession?.id;
+        userSwitch = inConversation && document.hasFocus() && navigator.userActivation.isActive;
+      }
+      if (!inConversation) userSwitch = false;
+      if (cardEntry && Date.now() - cardEntry.at > 2e3) cardEntry = void 0;
+      const enteredWorkspaceId = inConversation && cardEntry && cardEntry.sessionId === sessionId ? cardEntry.workspaceId : void 0;
+      if (enteredWorkspaceId !== void 0 || inConversation && sessionChanged && cardEntry && cardEntry.sessionId !== sessionId) {
+        cardEntry = void 0;
+      }
+      const nextWorkspaceId = enteredWorkspaceId ?? (nextSession && workspaces.getSnapshot().items.find((item) => item.sessionIds.includes(nextSession.id))?.workspaceId);
+      if (!inConversation || (nextWorkspaceId === void 0 ? sessionChanged : nextWorkspaceId !== workspaceId)) pending?.abort();
+      if (nextWorkspaceId === void 0) return;
+      const shouldOpen = inConversation && (enteredWorkspaceId !== void 0 || userSwitch && nextWorkspaceId !== workspaceId);
+      workspaceId = nextWorkspaceId;
+      userSwitch = false;
+      const pref = editorPreference.getSnapshot();
+      const current = pref.available.find((item) => item.id === pref.selected);
+      if (!shouldOpen || pref.ready && (!current?.canFollow || !following(nextWorkspaceId))) return;
+      pending?.abort();
+      const request = new AbortController();
+      pending = request;
+      void installed.then(async () => {
+        if (request.signal.aborted) return;
+        const chosen = selectedEditor();
+        if (chosen?.canFollow && following(nextWorkspaceId)) {
+          await editorRequest({ action: "follow", workspaceId: nextWorkspaceId, editors: [chosen.id] }, request.signal);
+        }
+      }).catch(() => {
+        if (!request.signal.aborted) ctx.contextMenus.notify(t("editorFollowFailed"));
+      }).finally(() => {
+        if (pending === request) pending = void 0;
+      });
+    }
+    function schedule() {
+      if (scheduled) return;
+      scheduled = true;
+      queueMicrotask(reconcile);
+    }
+    const initial = Object.values(sessions.getSnapshot().byId).find((row) => (row.retainedBy.mainView ?? 0) > 0);
+    sessionId = initial?.id;
+    reconcile();
+    const stops = [sessions.subscribe(schedule), workspaces.subscribe(schedule), layout.subscribe(schedule)];
+    editorNavigation.enter = (nextWorkspaceId, nextSessionId) => {
+      cardEntry = { workspaceId: nextWorkspaceId, sessionId: nextSessionId, at: Date.now() };
+      schedule();
+    };
+    editorNavigation.cancel = () => {
+      cardEntry = void 0;
+    };
+    return () => {
+      editorNavigation.enter = null;
+      editorNavigation.cancel = null;
+      lifetime.abort();
+      pending?.abort();
+      removeMenu?.();
+      editorPreference.reset();
+      for (const stop of stops) stop();
+    };
+  }
+
+  // src/client/i18n.js
+  var dictionaries = {
+    zh: {
+      overview: "\u5DE5\u4F5C\u533A\u603B\u89C8",
+      native: "\u539F\u7248\u5DE5\u4F5C\u533A",
+      refresh: "\u5237\u65B0\u72B6\u6001",
+      recentWorkspaces: "\u6700\u8FD1\u5DE5\u4F5C\u533A",
+      ended: "\u5DF2\u7ED3\u675F",
+      moreActiveSessions: "\u53E6\u6709 {n} \u4E2A\u8FDB\u884C\u4E2D\u7684\u4F1A\u8BDD",
+      completionsUnavailable: "\u4F1A\u8BDD\u7ED3\u675F\u72B6\u6001\u6682\u4E0D\u53EF\u7528",
+      gitAction: "\u4ED3\u5E93\u4E0E Git\u2026",
+      gitPanelTitle: "\u4ED3\u5E93\u4E0E Git",
+      gitClose: "\u5173\u95ED",
+      gitRefresh: "\u5237\u65B0\u72B6\u6001",
+      gitTarget: "\u6D4B\u8BD5\u5206\u652F",
+      gitLoading: "\u6B63\u5728\u8BFB\u53D6\u4ED3\u5E93\u72B6\u6001\u2026",
+      gitUnavailable: "\u65E0\u6CD5\u8BFB\u53D6\u4ED3\u5E93\u72B6\u6001",
+      gitNoRepos: "\u6B64\u5DE5\u4F5C\u533A\u672A\u68C0\u6D4B\u5230 Git \u4ED3\u5E93\u3002",
+      gitDirty: "\u6709\u672A\u63D0\u4EA4\u4FEE\u6539",
+      gitClean: "\u6CA1\u6709\u672A\u63D0\u4EA4\u4FEE\u6539",
+      gitAhead: "\u9886\u5148 {n}",
+      gitBehind: "\u843D\u540E {n}",
+      gitDetached: "\u672A\u5728\u5206\u652F\u4E0A",
+      gitNoCommits: "\u8FD8\u6CA1\u6709\u63D0\u4EA4",
+      mrQuery: "\u67E5\u8BE2 MR",
+      mrCreate: "\u521B\u5EFA MR",
+      mrOpen: "\u5728 GitLab \u6253\u5F00",
+      mrNone: "\u6CA1\u6709\u6253\u5F00\u7684 MR",
+      mrFound: "!{iid}",
+      mrCreated: "\u5DF2\u521B\u5EFA !{iid}",
+      mrTarget: "\u76EE\u6807 {branch}",
+      mrCreating: "\u6B63\u5728\u521B\u5EFA MR\u2026",
+      mrBase: "MR \u76EE\u6807 {branch}",
+      mrDefaultTarget: "GitLab \u9ED8\u8BA4\u5206\u652F",
+      mrOpenBlocked: "\u6D4F\u89C8\u5668\u62E6\u622A\u4E86\u5F39\u7A97\uFF0C\u8BF7\u70B9\u300C\u5728 GitLab \u6253\u5F00\u300D\u3002",
+      mergeAction: "\u5408\u5E76\u5230 {branch}",
+      mergeConfirm: "\u786E\u8BA4\u5408\u5E76\u5230 {branch}",
+      mergeCancel: "\u53D6\u6D88",
+      mergeRunning: "\u6B63\u5728\u5408\u5E76\u5E76\u63A8\u9001\u2026",
+      mergeDone: "\u5DF2\u5C06 {source} \u5408\u5E76\u5E76\u63A8\u9001\u5230 {remote}/{target}\uFF08{commit}\uFF09",
+      mergeUpToDate: "\u5DF2\u7ECF\u662F\u6700\u65B0\u7684 {remote}/{target}",
+      gitHint: "\u5408\u5E76\u53EA\u4F7F\u7528\u5DF2\u7ECF\u63D0\u4EA4\u7684\u5185\u5BB9\uFF1B\u5DE5\u4F5C\u76EE\u5F55\u91CC\u7684\u672A\u63D0\u4EA4\u4FEE\u6539\u4F1A\u7559\u5728\u539F\u5904\u3002\u63A8\u9001\u5931\u8D25\u4E0D\u4F1A\u8986\u76D6\u8FDC\u7AEF\u5DF2\u6709\u63D0\u4EA4\u3002",
+      gitBusy: "\u6B63\u5728\u5904\u7406\u2026",
+      description: "\u67E5\u770B\u5404\u5DE5\u4F5C\u533A\u7684\u4F1A\u8BDD\u8FDB\u5C55\u4E0E Git \u4ED3\u5E93\u72B6\u6001\u3002\u70B9\u51FB\u5361\u7247\uFF0C\u76F4\u63A5\u56DE\u5230\u8BE5\u5DE5\u4F5C\u533A\u4E0A\u6B21\u6253\u5F00\u7684\u4F1A\u8BDD\u3002",
+      workspaceSearch: "\u641C\u7D22\u5DE5\u4F5C\u533A\u3001\u8DEF\u5F84\u3001\u4ED3\u5E93\u6216\u5206\u652F",
+      workspaces: "{n} \u4E2A\u5DE5\u4F5C\u533A",
+      sessions: "{n} \u4E2A\u4F1A\u8BDD",
+      repos: "{n} \u4E2A\u4ED3\u5E93",
+      branches: "{n} \u4E2A\u5206\u652F",
+      allWorkspaces: "\u5DE5\u4F5C\u533A",
+      pinnedWorkspaces: "\u7F6E\u9876",
+      pin: "\u7F6E\u9876\u5DE5\u4F5C\u533A",
+      unpin: "\u53D6\u6D88\u7F6E\u9876",
+      cardMenuHint: "\u53F3\u952E\u5361\u7247\u67E5\u770B\u66F4\u591A\u64CD\u4F5C",
+      pinReadError: "\u65E0\u6CD5\u8BFB\u53D6\u6B64\u6D4F\u89C8\u5668\u4FDD\u5B58\u7684\u5DE5\u4F5C\u533A\u7F6E\u9876\u8BBE\u7F6E\u3002",
+      pinSaveError: "\u672A\u80FD\u4FDD\u5B58\u5DE5\u4F5C\u533A\u7F6E\u9876\u8BBE\u7F6E\u3002",
+      waiting: "\u5F85\u5904\u7406",
+      running: "\u8FD0\u884C\u4E2D",
+      failed: "\u6267\u884C\u5931\u8D25",
+      unread: "\u6709\u65B0\u7ED3\u679C",
+      "count.waiting": "{n} \u5F85\u5904\u7406",
+      "count.running": "{n} \u8FD0\u884C\u4E2D",
+      "count.failed": "{n} \u6267\u884C\u5931\u8D25",
+      "count.unread": "{n} \u6709\u65B0\u7ED3\u679C",
+      noSessions: "\u6682\u65E0\u4F1A\u8BDD",
+      latest: "\u6700\u8FD1\u4F1A\u8BDD",
+      opening: "\u6B63\u5728\u6253\u5F00\u2026",
+      openFailed: "\u65E0\u6CD5\u6253\u5F00\u4F1A\u8BDD\uFF0C\u8BF7\u91CD\u8BD5\u6216\u901A\u8FC7\u539F\u7248\u5DE5\u4F5C\u533A\u6253\u5F00\u3002",
+      openInEditor: "\u7528 {editor} \u6253\u5F00",
+      openInEditorFailed: "\u672A\u80FD\u5728 {editor} \u4E2D\u6253\u5F00\u5DE5\u4F5C\u533A\u3002\u8BF7\u68C0\u67E5\u7F16\u8F91\u5668\u548C\u5DE5\u4F5C\u533A\u76EE\u5F55\u540E\u91CD\u8BD5\u3002",
+      defaultEditor: "\u7F16\u8F91\u5668",
+      defaultEditorLabel: "\u9ED8\u8BA4\u7F16\u8F91\u5668",
+      editorSelectError: "\u672A\u80FD\u4FDD\u5B58\u9ED8\u8BA4\u7F16\u8F91\u5668\u8BBE\u7F6E\u3002",
+      enableEditorFollow: "\u5F00\u542F {editor} \u81EA\u52A8\u8054\u52A8",
+      disableEditorFollow: "\u5173\u95ED {editor} \u81EA\u52A8\u8054\u52A8",
+      editorPreferenceFailed: "\u672A\u80FD\u4FDD\u5B58\u6B64\u5DE5\u4F5C\u533A\u7684 {editor} \u8054\u52A8\u8BBE\u7F6E\u3002",
+      editorFollowFailed: "\u672A\u80FD\u81EA\u52A8\u8054\u52A8\u7F16\u8F91\u5668\uFF0C\u53EF\u4EE5\u53F3\u952E\u5DE5\u4F5C\u533A\u5361\u7247\u624B\u52A8\u6253\u5F00\u3002",
+      memoryUnavailable: "\u6B64\u6D4F\u89C8\u5668\u65E0\u6CD5\u4FDD\u5B58\u4E0A\u6B21\u6253\u5F00\u7684\u4F1A\u8BDD\uFF0C\u5C06\u6309\u9ED8\u8BA4\u6392\u5E8F\u6253\u5F00\u3002",
+      loading: "\u6B63\u5728\u8F7D\u5165\u5DE5\u4F5C\u533A\u548C\u4F1A\u8BDD\u2026",
+      syncing: "\u6B63\u5728\u540C\u6B65\u4F1A\u8BDD\u2026",
+      noWorkspaces: "\u6682\u65E0\u5DE5\u4F5C\u533A\u3002\u53EF\u65B0\u5EFA\u9700\u6C42\u5DE5\u4F5C\u533A\uFF0C\u6216\u5728\u539F\u7248\u5DE5\u4F5C\u533A\u6DFB\u52A0\u5DF2\u6709\u76EE\u5F55\u3002",
+      noMatches: "\u6CA1\u6709\u5339\u914D\u7684\u5DE5\u4F5C\u533A\u3002",
+      workspaceError: "DSH \u5DE5\u4F5C\u533A\u8FDE\u63A5\u5F02\u5E38\uFF0C\u5217\u8868\u53EF\u80FD\u4E0D\u662F\u6700\u65B0\u7684\u3002",
+      createWorkspace: "\u65B0\u5EFA\u9700\u6C42\u5DE5\u4F5C\u533A",
+      workspaceName: "\u9700\u6C42\u540D\u79F0",
+      workspaceNameExample: "\u4F8B\u5982\uFF1A\u4F18\u5316\u641C\u7D22\u4F53\u9A8C",
+      sharedBranch: "\u7EDF\u4E00\u65B0\u5206\u652F\u540D",
+      sharedBranchExample: "\u4F8B\u5982\uFF1Afeature/search",
+      localRepositories: "\u672C\u5730 Git \u4ED3\u5E93",
+      chooseRepositories: "\u6DFB\u52A0\u4E00\u4E2A\u6216\u591A\u4E2A\u4ED3\u5E93\uFF0C\u4E3A\u6BCF\u4E2A\u4ED3\u5E93\u9009\u62E9\u672C\u5730\u57FA\u51C6\u5206\u652F\u3002",
+      baseBranch: "\u57FA\u51C6\u5206\u652F",
+      overrideBranch: "\u5355\u72EC\u7684\u65B0\u5206\u652F\u540D\uFF08\u9009\u586B\uFF09",
+      useSharedBranch: "\u7559\u7A7A\u4F7F\u7528\u7EDF\u4E00\u5206\u652F\u540D",
+      removeRepository: "\u79FB\u9664 {name}",
+      duplicateRepository: "\u8FD9\u4E2A\u4ED3\u5E93\u5DF2\u6DFB\u52A0\u3002",
+      creationScope: "\u5728 ~/DSH/workspaces \u4E0B\u4E3A\u6BCF\u4E2A\u4ED3\u5E93\u65B0\u5EFA Worktree \u548C\u672C\u5730\u5206\u652F\uFF0C\u4E0D\u5207\u6362\u539F\u76EE\u5F55\uFF0C\u4E0D\u590D\u5236\u672A\u63D0\u4EA4\u6539\u52A8\uFF0C\u4E0D\u62C9\u53D6\u6216\u63A8\u9001\u3002",
+      gitPermissions: "\u4E0D\u6539\u53D8\u4F1A\u8BDD\u6743\u9650\uFF1B\u5982\u679C\u300C\u5DE5\u4F5C\u533A\u53EF\u5199\u300D\u6A21\u5F0F\u4E0D\u5141\u8BB8\u5199\u5165\u539F\u4ED3\u5E93\u7684 Git \u5143\u6570\u636E\uFF0C\u8BF7\u5728\u672C\u673A\u7EC8\u7AEF\u63D0\u4EA4\u3002",
+      cancelCreation: "\u53D6\u6D88",
+      confirmCreation: "\u521B\u5EFA\u5E76\u6253\u5F00\u4F1A\u8BDD",
+      inspectingRepository: "\u6B63\u5728\u8BFB\u53D6\u672C\u5730\u5206\u652F\u2026",
+      creatingWorkspace: "\u6B63\u5728\u521B\u5EFA\u5DE5\u4F5C\u6811\u5E76\u767B\u8BB0\u5DE5\u4F5C\u533A\u2026",
+      repositoryInspectFailed: "\u65E0\u6CD5\u8BFB\u53D6\u8BE5\u76EE\u5F55\u7684\u672C\u5730 Git \u5206\u652F\u3002",
+      pickerUnavailable: "\u5F53\u524D\u9875\u9762\u6CA1\u6709\u53EF\u7528\u7684\u76EE\u5F55\u9009\u62E9\u5668\u3002",
+      pickerFailed: "\u65E0\u6CD5\u6253\u5F00 DSH \u7684\u76EE\u5F55\u9009\u62E9\u5668\u3002",
+      creatorNotAllowed: "\u53EA\u6709\u5F53\u524D DSH \u7684\u6240\u6709\u8005\u53EF\u4EE5\u6DFB\u52A0\u4ED3\u5E93\u548C\u521B\u5EFA\u9700\u6C42\u5DE5\u4F5C\u533A\u3002",
+      creationFailed: "\u672A\u80FD\u521B\u5EFA\u5DE5\u4F5C\u533A\u3002\u8BF7\u68C0\u67E5\u57FA\u51C6\u3001\u65B0\u5206\u652F\u548C\u672C\u5730\u76EE\u5F55\u6743\u9650\u3002",
+      creationUnknown: "\u672A\u6536\u5230\u521B\u5EFA\u7ED3\u679C\u3002\u8BF7\u5148\u8FD4\u56DE\u603B\u89C8\u786E\u8BA4\u5DE5\u4F5C\u533A\u662F\u5426\u5DF2\u521B\u5EFA\uFF0C\u518D\u51B3\u5B9A\u662F\u5426\u91CD\u8BD5\u3002",
+      creationResidual: "\u4EE5\u4E0B\u672C\u6B21\u521B\u5EFA\u7684\u8D44\u6E90\u672A\u80FD\u81EA\u52A8\u6E05\u7406\uFF0C\u8BF7\u5148\u68C0\u67E5\u518D\u91CD\u8BD5\uFF1A",
+      "residual.directory": "\u76EE\u5F55",
+      "residual.worktree": "\u5DE5\u4F5C\u6811",
+      "residual.branch": "\u5206\u652F",
+      creationRegistered: "\u300C{name}\u300D\u5DF2\u521B\u5EFA\uFF0C\u6B63\u5728\u540C\u6B65\u5E76\u6253\u5F00\u539F\u7248\u4F1A\u8BDD\u2026",
+      creationStored: "\u300C{name}\u300D\u5DF2\u521B\u5EFA\uFF0C\u53EF\u4EE5\u4ECE\u5DE5\u4F5C\u533A\u5361\u7247\u6253\u5F00\u3002",
+      verifyCreation: "\u8FD4\u56DE\u603B\u89C8\u6838\u5BF9",
+      creationOpenFailed: "\u300C{name}\u300D\u5DF2\u521B\u5EFA\uFF0C\u4F46\u672A\u80FD\u6253\u5F00\u4F1A\u8BDD\u3002\u53EF\u4EE5\u4ECE\u5DE5\u4F5C\u533A\u5361\u7247\u6253\u5F00\u3002",
+      repositoryCatalog: "\u4ED3\u5E93\u5217\u8868",
+      catalogHint: "\u9009\u62E9\u4E00\u4E2A\u76EE\u5F55\uFF0C\u626B\u63CF\u5176\u4E2D\u7684 Git \u4ED3\u5E93\uFF0C\u52FE\u9009\u540E\u6DFB\u52A0\u5230\u5217\u8868\u3002",
+      catalogSearch: "\u6309\u540D\u79F0\u6216\u8DEF\u5F84\u641C\u7D22\u4ED3\u5E93",
+      catalogEmpty: "\u8FD8\u6CA1\u6709\u4FDD\u5B58\u5E38\u7528\u4ED3\u5E93\u3002",
+      catalogNoMatches: "\u6CA1\u6709\u5339\u914D\u7684\u4ED3\u5E93\u3002",
+      catalogLoading: "\u6B63\u5728\u52A0\u8F7D\u4ED3\u5E93\u5217\u8868\u2026",
+      catalogSaving: "\u6B63\u5728\u66F4\u65B0\u4ED3\u5E93\u5217\u8868\u2026",
+      catalogReturn: "\u8FD4\u56DE\u603B\u89C8",
+      catalogAdd: "\u9009\u62E9\u76EE\u5F55\u626B\u63CF",
+      catalogRemove: "\u4ECE\u5217\u8868\u79FB\u9664",
+      catalogRemoveNamed: "\u4ECE\u5217\u8868\u79FB\u9664 {name}\uFF08\u4E0D\u5220\u9664\u6587\u4EF6\uFF09",
+      scanWorking: "\u6B63\u5728\u9012\u5F52\u626B\u63CF Git \u4ED3\u5E93\u2026",
+      scanTitle: "\u9009\u62E9\u8981\u6DFB\u52A0\u7684\u4ED3\u5E93",
+      scanNoRepositories: "\u6CA1\u6709\u627E\u5230\u53EF\u6DFB\u52A0\u7684 Git \u4ED3\u5E93\u3002",
+      scanFailed: "\u672A\u80FD\u5B8C\u6210\u76EE\u5F55\u626B\u63CF\u3002",
+      scanBack: "\u8FD4\u56DE\u4ED3\u5E93\u5217\u8868",
+      scanCancel: "\u53D6\u6D88\u626B\u63CF",
+      scanAdded: "\u6240\u9009\u4ED3\u5E93\u5DF2\u6DFB\u52A0\u5230\u5217\u8868\u3002",
+      scanSelectAll: "\u5168\u9009\u5F53\u524D\u7ED3\u679C",
+      scanDeselectAll: "\u53D6\u6D88\u9009\u62E9\u5F53\u524D\u7ED3\u679C",
+      scanSaved: "\u5DF2\u5728\u5217\u8868",
+      scanSummary: "\u627E\u5230 {total} \u4E2A\u4ED3\u5E93\uFF0C\u5DF2\u52FE\u9009 {selected} \u4E2A",
+      scanAddSelected: "\u6DFB\u52A0\u6240\u9009\u4ED3\u5E93\uFF08{n}\uFF09",
+      scanSkippedDirectories: "{n} \u4E2A\u5B50\u76EE\u5F55\u672A\u80FD\u8BFB\u53D6\uFF0C\u7ED3\u679C\u53EF\u80FD\u4E0D\u5B8C\u6574\u3002",
+      scanSkippedRepositories: "{n} \u4E2A Git \u5019\u9009\u65E0\u6CD5\u9A8C\u8BC1\u6216\u6CA1\u6709\u672C\u5730\u5206\u652F\uFF0C\u672A\u5217\u5165\u7ED3\u679C\u3002",
+      catalogStorageHint: "\u4ECE\u5217\u8868\u79FB\u9664\u4E0D\u4F1A\u5220\u9664\u4ED3\u5E93\u6216\u5F71\u54CD\u5DF2\u6709\u5DE5\u4F5C\u533A\u3002",
+      catalogSelect: "\u9009\u62E9",
+      catalogSelectNamed: "\u9009\u62E9\u4ED3\u5E93 {name}",
+      catalogSelected: "\u5DF2\u9009",
+      savedRepositories: "\u5E38\u7528\u4ED3\u5E93",
+      chooseOtherRepository: "\u9009\u62E9\u5176\u4ED6\u76EE\u5F55",
+      catalogReadFailed: "\u672A\u80FD\u52A0\u8F7D\u4ED3\u5E93\u5217\u8868\uFF0C\u4ECD\u53EF\u76F4\u63A5\u9009\u62E9\u672C\u5730\u76EE\u5F55\u3002",
+      catalogChangeFailed: "\u672A\u80FD\u786E\u8BA4\u5217\u8868\u66F4\u65B0\uFF0C\u8BF7\u8FD4\u56DE\u5217\u8868\u6838\u5BF9\u540E\u518D\u8BD5\u3002",
+      copyWorkspace: "\u590D\u5236\u4E3A\u65B0\u5DE5\u4F5C\u533A",
+      copyAction: "\u590D\u5236\u5DE5\u4F5C\u533A",
+      copyFromWorkspace: "\u4ECE\u5DF2\u6709\u5DE5\u4F5C\u533A\u590D\u5236\u4ED3\u5E93",
+      pickCopySource: "\u9009\u62E9\u5DE5\u4F5C\u533A",
+      noCopySource: "\u6682\u65E0\u5DF2\u767B\u8BB0\u7684\u5DE5\u4F5C\u533A",
+      loadCopySource: "\u5E26\u5165\u4ED3\u5E93",
+      copyName: "{name} \u526F\u672C",
+      copyLoaded: "\u5DF2\u4ECE\u300C{name}\u300D\u5E26\u5165\u4ED3\u5E93\u3002\u8BF7\u786E\u8BA4\u672C\u5730\u57FA\u51C6\u5E76\u586B\u5199\u65B0\u7684\u5206\u652F\u540D\u3002",
+      copyLoading: "\u6B63\u5728\u8BFB\u53D6\u539F\u5DE5\u4F5C\u533A\u7684\u4ED3\u5E93\u2026",
+      copyFailed: "\u65E0\u6CD5\u8BFB\u53D6\u539F\u5DE5\u4F5C\u533A\u7684\u4ED3\u5E93\u3002"
+    },
+    en: {
+      overview: "Workspace overview",
+      native: "Native workspace list",
+      refresh: "Refresh status",
+      recentWorkspaces: "Recent workspaces",
+      ended: "Finished",
+      moreActiveSessions: "{n} more active sessions",
+      completionsUnavailable: "Session completion status is unavailable",
+      gitAction: "Repositories and Git\u2026",
+      gitPanelTitle: "Repositories and Git",
+      gitClose: "Close",
+      gitRefresh: "Refresh",
+      gitTarget: "Test branch",
+      gitLoading: "Reading repository status\u2026",
+      gitUnavailable: "Could not read repository status",
+      gitNoRepos: "No Git repositories found in this workspace.",
+      gitDirty: "Uncommitted changes",
+      gitClean: "No uncommitted changes",
+      gitAhead: "{n} ahead",
+      gitBehind: "{n} behind",
+      gitDetached: "Not on a branch",
+      gitNoCommits: "No commits yet",
+      mrQuery: "Check MR",
+      mrCreate: "Create MR",
+      mrOpen: "Open in GitLab",
+      mrNone: "No open merge request",
+      mrFound: "!{iid}",
+      mrCreated: "Created !{iid}",
+      mrTarget: "Target {branch}",
+      mrCreating: "Creating MR\u2026",
+      mrBase: "MR target {branch}",
+      mrDefaultTarget: "GitLab default branch",
+      mrOpenBlocked: "The browser blocked the popup. Select \u201COpen in GitLab\u201D.",
+      mergeAction: "Merge into {branch}",
+      mergeConfirm: "Confirm merge into {branch}",
+      mergeCancel: "Cancel",
+      mergeRunning: "Merging and pushing\u2026",
+      mergeDone: "Merged {source} and pushed to {remote}/{target} ({commit})",
+      mergeUpToDate: "Already up to date with {remote}/{target}",
+      gitHint: "Merging uses committed content only; uncommitted work stays in your working copy. A rejected push never overwrites remote commits.",
+      gitBusy: "Working\u2026",
+      description: "See session activity and Git repository status across workspaces. Select a card to return to its last opened session.",
+      workspaceSearch: "Search workspaces, paths, repositories, or branches",
+      workspaces: "{n} workspaces",
+      sessions: "{n} sessions",
+      repos: "{n} repositories",
+      branches: "{n} branches",
+      allWorkspaces: "Workspaces",
+      pinnedWorkspaces: "Pinned",
+      pin: "Pin workspace",
+      unpin: "Unpin workspace",
+      cardMenuHint: "Right-click a card for more actions",
+      pinReadError: "Could not read this browser\u2019s workspace pins.",
+      pinSaveError: "Could not save workspace pins.",
+      waiting: "Needs input",
+      running: "Running",
+      failed: "Failed",
+      unread: "New result",
+      "count.waiting": "{n} need input",
+      "count.running": "{n} running",
+      "count.failed": "{n} failed",
+      "count.unread": "{n} new results",
+      noSessions: "No sessions yet",
+      latest: "Latest session",
+      opening: "Opening\u2026",
+      openFailed: "Could not open the session. Try again or use the native workspace list.",
+      openInEditor: "Open in {editor}",
+      openInEditorFailed: "Could not open the workspace in {editor}. Check the editor and workspace folder, then try again.",
+      defaultEditor: "Editor",
+      defaultEditorLabel: "Default editor",
+      editorSelectError: "Could not save the default editor.",
+      enableEditorFollow: "Enable {editor} auto-switching",
+      disableEditorFollow: "Disable {editor} auto-switching",
+      editorPreferenceFailed: "Could not save {editor} auto-switching for this workspace.",
+      editorFollowFailed: "Could not switch the editor automatically. Use the workspace card menu to open it manually.",
+      memoryUnavailable: "This browser cannot save the last opened session. The default order will be used.",
+      loading: "Loading workspaces and sessions\u2026",
+      syncing: "Syncing sessions\u2026",
+      noWorkspaces: "No workspaces yet. Create a task workspace or add an existing directory in the native list.",
+      noMatches: "No workspaces match your search.",
+      workspaceError: "The DSH workspace connection is unavailable. This list may be out of date.",
+      createWorkspace: "New task workspace",
+      workspaceName: "Workspace name",
+      workspaceNameExample: "e.g. Improve search",
+      sharedBranch: "Shared new branch name",
+      sharedBranchExample: "e.g. feature/search",
+      localRepositories: "Local Git repositories",
+      chooseRepositories: "Add one or more repositories and choose a local base branch for each.",
+      baseBranch: "Base branch",
+      overrideBranch: "Repository-specific branch (optional)",
+      useSharedBranch: "Leave blank to use the shared branch name",
+      removeRepository: "Remove {name}",
+      duplicateRepository: "This repository is already on the list.",
+      creationScope: "Creates a worktree and local branch for each repository under ~/DSH/workspaces. Does not switch the source checkout, copy uncommitted changes, fetch, or push.",
+      gitPermissions: "Session permissions are unchanged. If workspace-write mode blocks writes to the source Git metadata, commit from your local terminal.",
+      cancelCreation: "Cancel",
+      confirmCreation: "Create and open session",
+      inspectingRepository: "Reading local branches\u2026",
+      creatingWorkspace: "Creating worktrees and registering the workspace\u2026",
+      repositoryInspectFailed: "Could not read local Git branches in that directory.",
+      pickerUnavailable: "The directory picker is not available on this page.",
+      pickerFailed: "Could not open the DSH directory picker.",
+      creatorNotAllowed: "Only this DSH host\u2019s owner can add repositories and create task workspaces.",
+      creationFailed: "Could not create the workspace. Check the bases, new branch names, and local directory permissions.",
+      creationUnknown: "No creation result was received. Check the workspace list before trying again.",
+      creationResidual: "These resources from this attempt could not be removed automatically. Check them before trying again:",
+      "residual.directory": "Directory",
+      "residual.worktree": "Worktree",
+      "residual.branch": "Branch",
+      creationRegistered: "\u201C{name}\u201D was created. Syncing and opening its native session\u2026",
+      creationStored: "\u201C{name}\u201D was created. Open it from its workspace card.",
+      verifyCreation: "Check workspace list",
+      creationOpenFailed: "\u201C{name}\u201D was created, but its session did not open. Open it from its workspace card.",
+      "creation.invalid_request": "Enter a workspace name and select at least one repository.",
+      "creation.invalid_root": "The host cannot use ~/DSH/workspaces as a workspace directory.",
+      "creation.invalid_repository": "Select the top-level directory of a local Git checkout.",
+      "creation.git_unavailable": "The host could not run Git.",
+      "creation.no_local_branches": "This repository has no local branches to use as a base.",
+      "creation.invalid_branch": "Enter a valid Git branch name.",
+      "creation.base_not_found": "A selected local base branch no longer exists.",
+      "creation.branch_conflict": "A new branch name already exists or conflicts with an existing reference.",
+      "creation.duplicate_repository": "Two selected checkouts belong to the same Git repository.",
+      "creation.directory_conflict": "A target directory is already occupied. No existing directory was overwritten.",
+      "creation.repository_changed": "A repository changed after selection. Select it again and retry.",
+      "creation.publish_failed": "The worktrees could not be registered as a DSH workspace.",
+      repositoryCatalog: "Repository list",
+      catalogHint: "Pick a directory, scan it for Git repositories, then choose which ones to add.",
+      catalogSearch: "Search repositories by name or path",
+      catalogEmpty: "No saved repositories yet.",
+      catalogNoMatches: "No matching repositories.",
+      catalogLoading: "Loading repositories\u2026",
+      catalogSaving: "Updating the repository list\u2026",
+      catalogReturn: "Back to overview",
+      catalogAdd: "Scan a directory",
+      catalogRemove: "Remove from list",
+      catalogRemoveNamed: "Remove {name} from the list (keep files)",
+      scanWorking: "Scanning for Git repositories\u2026",
+      scanTitle: "Choose repositories to add",
+      scanNoRepositories: "No eligible Git repositories found.",
+      scanFailed: "Could not scan the selected directory.",
+      scanBack: "Back to repository list",
+      scanCancel: "Cancel scan",
+      scanAdded: "The selected repositories were added to the list.",
+      scanSelectAll: "Select all results",
+      scanDeselectAll: "Deselect all results",
+      scanSaved: "Already saved",
+      scanSummary: "{total} repositories found \xB7 {selected} selected",
+      scanAddSelected: "Add selected repositories ({n})",
+      scanSkippedDirectories: "{n} subdirectories could not be read. Results may be incomplete.",
+      scanSkippedRepositories: "{n} Git candidates could not be validated or have no local branches and are not shown.",
+      catalogStorageHint: "Removing an entry does not delete the repository or affect existing workspaces.",
+      catalogSelect: "Select",
+      catalogSelectNamed: "Select repository {name}",
+      catalogSelected: "Selected",
+      savedRepositories: "Saved repositories",
+      chooseOtherRepository: "Choose another directory",
+      catalogReadFailed: "Could not load saved repositories. You can still pick a local directory.",
+      catalogChangeFailed: "The list update could not be confirmed. Check the list before trying again.",
+      copyWorkspace: "Copy as new workspace",
+      copyAction: "Copy workspace",
+      copyFromWorkspace: "Copy repositories from a workspace",
+      pickCopySource: "Choose workspace",
+      noCopySource: "No registered workspaces yet",
+      loadCopySource: "Load repositories",
+      copyName: "{name} copy",
+      copyLoaded: "Repositories copied from \u201C{name}\u201D. Confirm the local bases and enter new branch names.",
+      copyLoading: "Reading the source workspace\u2019s repositories\u2026",
+      copyFailed: "Could not read the source workspace\u2019s repositories.",
+      "creation.catalog_read": "Could not read saved repositories.",
+      "creation.catalog_write": "Could not save the repository list.",
+      "creation.catalog_input": "Select a valid saved repository or local checkout.",
+      "creation.catalog_scan_read": "Select a directory that the DSH host can read.",
+      "creation.catalog_scan_changed": "A selected repository is no longer available. None were added. Scan again.",
+      "creation.copy_unavailable": "This workspace is unavailable or has no copyable local Git repositories.",
+      "creation.copy_repository_unavailable": "Could not read the source\u2019s repository configuration or locate its Git repositories."
+    }
+  };
+
+  // src/client/icons.js
+  var import_react = __toESM(require_react(), 1);
+  var symbols = {
+    board: "M4 4h16v6H4zM4 14h6v6H4zM14 14h6v6h-6z",
+    folder: "M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z",
+    next: "m9 6 6 6-6 6",
+    search: "M20 20l-4-4m2-5a7 7 0 1 1-14 0 7 7 0 0 1 14 0Z",
+    refresh: "M20 4v5h-5M4 20v-5h5m11-3a8 8 0 0 0-14-5l-2 2m16 6-2 2a8 8 0 0 1-14-5",
+    list: "M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01",
+    pin: "m12 16-5-5m5 5 3-3 4-1 2-2-7-7-2 2-1 4-4 4 5 5m0-2-7 7",
+    plus: "M12 5v14M5 12h14",
+    copy: "M8 8h12v12H8zM16 8V4H4v12h4",
+    chevronDown: "m6 9 6 6 6-6",
+    close: "M18 6 6 18M6 6l12 12",
+    branch: "M6 3v12M18 9a3 3 0 1 0 0-6 3 3 0 0 0 0 6ZM6 21a3 3 0 1 0 0-6 3 3 0 0 0 0 6ZM18 9a9 9 0 0 1-9 9"
+  };
+  function Icon({ name, size = 16 }) {
+    return (0, import_react.createElement)("svg", {
+      width: size,
+      height: size,
+      viewBox: "0 0 24 24",
+      fill: "none",
+      stroke: "currentColor",
+      strokeWidth: 1.6,
+      strokeLinecap: "round",
+      strokeLinejoin: "round",
+      "aria-hidden": true
+    }, (0, import_react.createElement)("path", { d: symbols[name] }));
+  }
+
+  // src/client/overview.js
+  var import_react6 = __toESM(require_react(), 1);
+
+  // src/client/create-workspace.js
+  var import_react3 = __toESM(require_react(), 1);
+
+  // src/client/utils.js
+  var import_react2 = __toESM(require_react(), 1);
+  function sessionState(summary, statuses) {
+    const status = statuses.get(summary.id);
+    if (status?.pendingInteraction) return "waiting";
+    if (status?.running ?? summary.running) return "running";
+    if (status?.completionFailed) return "failed";
+    if (status?.completionUnread) return "unread";
+    return "idle";
+  }
+  function ordinary(summary) {
+    return summary && !summary.blank && summary.origin !== "subagent" && summary.origin !== "side";
+  }
+  function workspaceSessions(workspace, summaries, archived) {
+    return (workspace?.sessionIds ?? []).map((id) => summaries[id]).filter((summary) => ordinary(summary) && !archived.has(summary.id));
+  }
+  function recentWorkspaces(workspaces, summaries, archivedIds) {
+    const archived = new Set(archivedIds);
+    return workspaces.map((workspace) => {
+      const rows = workspaceSessions(workspace, summaries, archived);
+      const updatedAt = rows.reduce((latest, row) => Math.max(latest, row.updatedAt), -Infinity);
+      return { workspace, rows, updatedAt };
+    }).filter((item) => item.rows.length > 0).sort((a, b) => b.updatedAt - a.updatedAt).slice(0, 5);
+  }
+  function workspaceActivity(rows, statuses, completions) {
+    let waiting, running, ended;
+    let activeCount = 0;
+    for (const row of rows) {
+      const state = sessionState(row, statuses);
+      if (state === "waiting" || state === "running") {
+        ++activeCount;
+        if (state === "waiting" && (!waiting || row.updatedAt > waiting.updatedAt)) waiting = row;
+        if (state === "running" && (!running || row.updatedAt > running.updatedAt)) running = row;
+      } else if (completions?.has(row.id) && (!ended || row.updatedAt > ended.updatedAt)) {
+        ended = row;
+      }
+    }
+    const active = waiting ?? running;
+    if (active) return { row: active, state: waiting ? "waiting" : "running", more: activeCount - 1 };
+    if (ended) return { row: ended, state: completions.get(ended.id).failed ? "failed" : "ended", more: 0 };
+  }
+  function firstSession(rows, rememberedId, pinnedIds) {
+    const remembered = rows.find((row) => row.id === rememberedId);
+    if (remembered) return remembered;
+    const pinned = new Set(pinnedIds);
+    return [...rows].sort((a, b) => Number(pinned.has(b.id)) - Number(pinned.has(a.id)) || b.updatedAt - a.updatedAt || (a.id < b.id ? -1 : 1))[0];
+  }
+  function buildBoard(workspaces, summaries, statuses, archivedIds) {
+    const archived = new Set(archivedIds);
+    return workspaces.map((workspace) => {
+      const counts = { waiting: 0, running: 0, failed: 0, unread: 0 };
+      let latest;
+      const rows = [];
+      for (const summary of workspaceSessions(workspace, summaries, archived)) {
+        const row = { id: summary.id, title: summary.displayTitle, updatedAt: summary.updatedAt };
+        rows.push(row);
+        const state = sessionState(summary, statuses);
+        if (state !== "idle") ++counts[state];
+        if (!latest || row.updatedAt > latest.updatedAt) latest = row;
+      }
+      return { key: `dsh:${workspace.workspaceId}`, title: workspace.title, workspace, rows, counts, latest };
+    });
+  }
+  function focusedSessionId({ byId }) {
+    let session = Object.values(byId).find((row) => (row.retainedBy.mainView ?? 0) > 0);
+    const seen = /* @__PURE__ */ new Set();
+    while ((session?.origin === "subagent" || session?.origin === "side") && session.parentId && !seen.has(session.id)) {
+      const parent = byId[session.parentId];
+      if (!parent) break;
+      seen.add(session.id);
+      session = parent;
+    }
+    return session?.id;
+  }
+  function Search({ value, setValue, label, autoFocus }) {
+    return (0, import_react2.createElement)(
+      "label",
+      { className: "ddw-search" },
+      (0, import_react2.createElement)(Icon, { name: "search" }),
+      (0, import_react2.createElement)("input", {
+        type: "search",
+        value,
+        "aria-label": label,
+        placeholder: label,
+        autoFocus,
+        onChange: (event) => setValue(event.target.value)
+      })
+    );
+  }
+  function Badge({ state, children }) {
+    return (0, import_react2.createElement)("span", { className: "ddw-badge", "data-tone": state }, (0, import_react2.createElement)("span", { className: "ddw-dot", "aria-hidden": true }), children);
+  }
+  function Summary({ counts, t }) {
+    return (0, import_react2.createElement)("span", { className: "ddw-badges" }, ...activeStates.filter((state) => counts[state] > 0).map((state) => (0, import_react2.createElement)(Badge, { key: state, state }, t(`count.${state}`, { n: counts[state] }))));
+  }
+
+  // src/client/create-workspace.js
+  async function creationRequest(body, signal) {
+    const response = await fetch(creationRoute, {
+      method: "POST",
+      credentials: "same-origin",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+      signal
+    });
+    if (response.status === 401 || response.status === 403) return { state: "error", code: "forbidden" };
+    return response.json();
+  }
+  function createWorkspaceOperation() {
+    let snapshot = null;
+    const listeners = /* @__PURE__ */ new Set();
+    const set = (value) => {
+      snapshot = value;
+      for (const listener of listeners) listener();
+    };
+    return {
+      getSnapshot: () => snapshot,
+      subscribe(listener) {
+        listeners.add(listener);
+        return () => listeners.delete(listener);
+      },
+      clear() {
+        if (snapshot?.state !== "creating") set(null);
+      },
+      async run(body, owner) {
+        if (snapshot?.state === "creating") return;
+        const detail = { name: body.name, owner, action: "create" };
+        set({ ...detail, state: "creating" });
+        try {
+          set({ ...await creationRequest(body), ...detail });
+        } catch {
+          set({ ...detail, state: "error", code: "unknown" });
+        }
+      }
+    };
+  }
+  function CreationError({ error, t, language, elementRef }) {
+    const key = `creation.${error.code}`;
+    const message = error.code === "forbidden" ? t("creatorNotAllowed") : error.code === "duplicate" ? t("duplicateRepository") : error.code === "picker" ? t("pickerFailed") : error.message && language.startsWith("zh") ? error.message : Object.hasOwn(dictionaries.en, key) ? dictionaries.en[key] : error.action === "inspect" ? t("repositoryInspectFailed") : error.action === "copy-inspect" ? t("copyFailed") : error.action === "catalog-list" ? t("catalogReadFailed") : error.action === "catalog-scan" ? t("scanFailed") : error.action?.startsWith("catalog-") ? t("catalogChangeFailed") : t(error.code === "unknown" ? "creationUnknown" : "creationFailed");
+    return (0, import_react3.createElement)(
+      "div",
+      {
+        ref: elementRef,
+        id: elementRef ? "ddw-creation-error" : void 0,
+        className: "ddw-creation-error ddw-error",
+        role: "alert",
+        tabIndex: -1
+      },
+      message,
+      error.repository && (0, import_react3.createElement)("p", null, (0, import_react3.createElement)("code", null, error.repository)),
+      error.residual?.length > 0 && (0, import_react3.createElement)(
+        "div",
+        null,
+        (0, import_react3.createElement)("p", null, t("creationResidual")),
+        (0, import_react3.createElement)("ul", null, ...error.residual.map((item, index) => (0, import_react3.createElement)(
+          "li",
+          { key: index },
+          `${t(`residual.${item.kind}`)}: `,
+          (0, import_react3.createElement)("code", null, item.path),
+          item.branch && ` (${item.branch})`
+        )))
+      )
+    );
+  }
+  function RepositoryDirectoryPicker({ renderFactorySlot, onPick, onCancel, onError, t }) {
+    return renderFactorySlot("directory.browser", { open: true, busy: false, onPicked: onPick, onCancel, onError }, {
+      fallback: (0, import_react3.createElement)(
+        "div",
+        { className: "ddw-creation-error", role: "alert" },
+        t("pickerUnavailable"),
+        " ",
+        (0, import_react3.createElement)("button", { type: "button", className: "ddw-control", onClick: onCancel }, t("cancelCreation"))
+      )
+    });
+  }
+  function useRepositoryCatalog() {
+    const [state, setState] = (0, import_react3.useState)({ repositories: [], busy: "catalog-list", error: null });
+    const pending = (0, import_react3.useRef)(null);
+    async function run(action, fields) {
+      if (pending.current) return;
+      const request = new AbortController();
+      pending.current = request;
+      setState((current) => ({ ...current, busy: action, error: null }));
+      try {
+        const result = await creationRequest({ action, ...fields }, request.signal);
+        if (request.signal.aborted) return;
+        if (result.state === "ready") {
+          setState({ repositories: result.repositories, busy: null, error: null });
+          return true;
+        }
+        setState((current) => ({ ...current, busy: null, error: { ...result, action } }));
+      } catch {
+        if (!request.signal.aborted) setState((current) => ({ ...current, busy: null, error: { code: "unknown", action } }));
+      } finally {
+        if (pending.current === request) pending.current = null;
+      }
+    }
+    (0, import_react3.useEffect)(() => {
+      void run("catalog-list");
+      return () => {
+        pending.current?.abort();
+        pending.current = null;
+      };
+    }, []);
+    return { ...state, run };
+  }
+  function SavedRepositoryList({ catalog, selectedPaths, onChoose, onRemove, t, language, autoFocus }) {
+    const [query, setQuery] = (0, import_react3.useState)("");
+    const search = query.trim().toLowerCase();
+    const visible = catalog.repositories.filter((repo) => [repo.name, repo.path].some((value) => value.toLowerCase().includes(search)));
+    return (0, import_react3.createElement)(
+      "div",
+      { className: "ddw-library" },
+      (0, import_react3.createElement)(Search, { value: query, setValue: setQuery, label: t("catalogSearch"), autoFocus }),
+      catalog.busy && (0, import_react3.createElement)(
+        "div",
+        { role: "status", className: "ddw-loading" },
+        (0, import_react3.createElement)("progress", { "aria-label": t(catalog.busy === "catalog-list" ? "catalogLoading" : "catalogSaving") }),
+        t(catalog.busy === "catalog-list" ? "catalogLoading" : "catalogSaving")
+      ),
+      catalog.error && (0, import_react3.createElement)(CreationError, { error: catalog.error, t, language }),
+      !catalog.busy && !catalog.error && visible.length === 0 && (0, import_react3.createElement)("p", { className: "ddw-meta" }, t(search ? "catalogNoMatches" : "catalogEmpty")),
+      visible.length > 0 && (0, import_react3.createElement)("ul", { className: "ddw-library-list" }, ...visible.map((repo) => {
+        const selected = selectedPaths?.includes(repo.path);
+        return (0, import_react3.createElement)(
+          "li",
+          { key: repo.path },
+          (0, import_react3.createElement)("span", { className: "ddw-library-item" }, (0, import_react3.createElement)("strong", null, repo.name), (0, import_react3.createElement)("code", { className: "ddw-meta" }, repo.path)),
+          onChoose ? (0, import_react3.createElement)("button", {
+            type: "button",
+            className: "ddw-control",
+            disabled: selected || Boolean(catalog.busy),
+            "aria-label": selected ? void 0 : t("catalogSelectNamed", { name: repo.name }),
+            onClick: () => onChoose(repo.path)
+          }, t(selected ? "catalogSelected" : "catalogSelect")) : (0, import_react3.createElement)("button", {
+            type: "button",
+            className: "ddw-control",
+            disabled: Boolean(catalog.busy),
+            "aria-label": t("catalogRemoveNamed", { name: repo.name }),
+            onClick: () => onRemove(repo.path)
+          }, t("catalogRemove"))
+        );
+      }))
+    );
+  }
+  function RepositoryScanResults({ result, catalog, onAdd, onBack, t, language }) {
+    const [query, setQuery] = (0, import_react3.useState)("");
+    const [selected, setSelected] = (0, import_react3.useState)(/* @__PURE__ */ new Set());
+    const saved = new Set(catalog.repositories.map((repo) => repo.path));
+    const term = query.trim().toLowerCase();
+    const visible = result.repositories.filter((repo) => [repo.name, repo.relativePath].some((text) => text.toLowerCase().includes(term)));
+    const selectable = visible.filter((repo) => !saved.has(repo.path));
+    const allSelected = selectable.length > 0 && selectable.every((repo) => selected.has(repo.path));
+    const paths = [...selected].filter((path) => !saved.has(path));
+    const busy = Boolean(catalog.busy);
+    function select(targetPaths, checked) {
+      setSelected((current) => {
+        const next = new Set(current);
+        for (const path of targetPaths) {
+          if (checked) next.add(path);
+          else next.delete(path);
+        }
+        return next;
+      });
+    }
+    return (0, import_react3.createElement)(
+      "div",
+      { className: "ddw-library" },
+      (0, import_react3.createElement)("p", { className: "ddw-meta ddw-scan-path" }, (0, import_react3.createElement)("code", null, result.root)),
+      (0, import_react3.createElement)("p", { role: "status", className: "ddw-meta" }, t("scanSummary", { total: result.repositories.length, selected: paths.length })),
+      result.skippedDirectories > 0 && (0, import_react3.createElement)("p", { className: "ddw-meta" }, t("scanSkippedDirectories", { n: result.skippedDirectories })),
+      result.skippedRepositories > 0 && (0, import_react3.createElement)("p", { className: "ddw-meta" }, t("scanSkippedRepositories", { n: result.skippedRepositories })),
+      result.repositories.length > 0 ? (0, import_react3.createElement)(
+        "div",
+        { className: "ddw-section-head" },
+        (0, import_react3.createElement)(Search, { value: query, setValue: setQuery, label: t("catalogSearch"), autoFocus: true }),
+        selectable.length > 0 && (0, import_react3.createElement)("button", {
+          type: "button",
+          className: "ddw-control",
+          disabled: busy,
+          onClick: () => select(selectable.map((repo) => repo.path), !allSelected)
+        }, t(allSelected ? "scanDeselectAll" : "scanSelectAll"))
+      ) : (0, import_react3.createElement)("p", { className: "ddw-meta" }, t("scanNoRepositories")),
+      visible.length === 0 && result.repositories.length > 0 && (0, import_react3.createElement)("p", { className: "ddw-meta" }, t("catalogNoMatches")),
+      visible.length > 0 && (0, import_react3.createElement)("ul", { className: "ddw-library-list" }, visible.map((repo) => {
+        const alreadySaved = saved.has(repo.path);
+        return (0, import_react3.createElement)(
+          "li",
+          { key: repo.path },
+          (0, import_react3.createElement)(
+            "label",
+            { className: "ddw-scan-choice" },
+            (0, import_react3.createElement)("input", {
+              type: "checkbox",
+              checked: alreadySaved || selected.has(repo.path),
+              disabled: alreadySaved || busy,
+              onChange: (event) => select([repo.path], event.target.checked)
+            }),
+            (0, import_react3.createElement)("span", { className: "ddw-library-item" }, (0, import_react3.createElement)("strong", null, repo.name), (0, import_react3.createElement)("code", { className: "ddw-meta" }, repo.relativePath)),
+            alreadySaved && (0, import_react3.createElement)("span", { className: "ddw-meta" }, t("scanSaved"))
+          )
+        );
+      })),
+      catalog.error && (0, import_react3.createElement)(CreationError, { error: catalog.error, t, language }),
+      busy && (0, import_react3.createElement)(
+        "div",
+        { role: "status", className: "ddw-loading" },
+        (0, import_react3.createElement)("progress", { "aria-label": t("catalogSaving") }),
+        t("catalogSaving")
+      ),
+      (0, import_react3.createElement)(
+        "div",
+        { className: "ddw-actions ddw-create-actions" },
+        (0, import_react3.createElement)("button", { type: "button", className: "ddw-control", disabled: busy, onClick: onBack }, t("scanBack")),
+        (0, import_react3.createElement)("button", {
+          type: "button",
+          className: "ddw-control ddw-primary",
+          disabled: busy || paths.length === 0,
+          onClick: () => onAdd(paths)
+        }, t("scanAddSelected", { n: paths.length }))
+      )
+    );
+  }
+  function RepositoryCatalogPanel({ renderFactorySlot, onClose, t, language }) {
+    const catalog = useRepositoryCatalog();
+    const [picking, setPicking] = (0, import_react3.useState)(false);
+    const [pickerError, setPickerError] = (0, import_react3.useState)(false);
+    const [scan, setScan] = (0, import_react3.useState)(null);
+    const [imported, setImported] = (0, import_react3.useState)(false);
+    const pendingScan = (0, import_react3.useRef)(null);
+    (0, import_react3.useEffect)(() => () => pendingScan.current?.abort(), []);
+    async function scanDirectory(path) {
+      setPicking(false);
+      setImported(false);
+      const request = new AbortController();
+      pendingScan.current = request;
+      setScan({ path, pending: true });
+      try {
+        const result = await creationRequest({ action: "catalog-scan", path }, request.signal);
+        if (!request.signal.aborted) setScan(result.state === "ready" ? { result } : { error: { ...result, action: "catalog-scan" } });
+      } catch {
+        if (!request.signal.aborted) setScan({ error: { code: "unknown", action: "catalog-scan" } });
+      } finally {
+        if (pendingScan.current === request) pendingScan.current = null;
+      }
+    }
+    function closeScan() {
+      pendingScan.current?.abort();
+      pendingScan.current = null;
+      setScan(null);
+      if (catalog.error?.action === "catalog-add-many") void catalog.run("catalog-list");
+    }
+    async function importRepositories(paths) {
+      if (await catalog.run("catalog-add-many", { paths })) {
+        setScan(null);
+        setImported(true);
+      }
+    }
+    return (0, import_react3.createElement)(
+      "section",
+      { className: "ddw-creator", "aria-labelledby": "ddw-catalog-title" },
+      (0, import_react3.createElement)(
+        "div",
+        { className: "ddw-section-head" },
+        (0, import_react3.createElement)(
+          "div",
+          null,
+          (0, import_react3.createElement)("h2", { id: "ddw-catalog-title" }, t(scan ? "scanTitle" : "repositoryCatalog")),
+          !scan && (0, import_react3.createElement)("p", { className: "ddw-meta" }, t("catalogHint"))
+        ),
+        (0, import_react3.createElement)(
+          "div",
+          { className: "ddw-actions" },
+          !scan && (0, import_react3.createElement)("button", { type: "button", className: "ddw-control", onClick: onClose }, t("catalogReturn")),
+          (!scan || scan.error) && (0, import_react3.createElement)("button", {
+            type: "button",
+            className: "ddw-control ddw-primary",
+            "aria-haspopup": "dialog",
+            disabled: Boolean(catalog.busy) || picking,
+            onClick: () => {
+              setPickerError(false);
+              setPicking(true);
+            }
+          }, (0, import_react3.createElement)(Icon, { name: "plus" }), t("catalogAdd"))
+        )
+      ),
+      !scan ? (0, import_react3.createElement)(
+        "div",
+        null,
+        imported && (0, import_react3.createElement)("p", { className: "ddw-meta", role: "status" }, t("scanAdded")),
+        (0, import_react3.createElement)(SavedRepositoryList, { catalog, onRemove: (path) => {
+          setImported(false);
+          void catalog.run("catalog-remove", { path });
+        }, t, language, autoFocus: true }),
+        (0, import_react3.createElement)("p", { className: "ddw-meta" }, t("catalogStorageHint"))
+      ) : scan.result ? (0, import_react3.createElement)(RepositoryScanResults, { result: scan.result, catalog, onAdd: importRepositories, onBack: closeScan, t, language }) : (0, import_react3.createElement)(
+        "div",
+        { className: "ddw-library" },
+        scan.pending ? (0, import_react3.createElement)(
+          "div",
+          null,
+          (0, import_react3.createElement)("p", { className: "ddw-meta ddw-scan-path" }, (0, import_react3.createElement)("code", null, scan.path)),
+          (0, import_react3.createElement)("div", { role: "status", className: "ddw-loading" }, (0, import_react3.createElement)("progress", { "aria-label": t("scanWorking") }), t("scanWorking"))
+        ) : (0, import_react3.createElement)(CreationError, { error: scan.error, t, language }),
+        (0, import_react3.createElement)(
+          "div",
+          { className: "ddw-actions ddw-create-actions" },
+          (0, import_react3.createElement)("button", { type: "button", className: "ddw-control", onClick: closeScan }, t(scan.pending ? "scanCancel" : "scanBack"))
+        )
+      ),
+      pickerError && (0, import_react3.createElement)(CreationError, { error: { code: "picker" }, t, language }),
+      picking && (0, import_react3.createElement)(RepositoryDirectoryPicker, {
+        renderFactorySlot,
+        t,
+        onPick: scanDirectory,
+        onCancel: () => setPicking(false),
+        onError: () => {
+          setPicking(false);
+          setPickerError(true);
+        }
+      })
+    );
+  }
+  function CreateWorkspaceForm({ renderFactorySlot, operation, sources, copyIntent, onCancel, onCreate, t, language }) {
+    const copySourceId = copyIntent?.workspaceId;
+    const choosingSource = Boolean(copyIntent && !copySourceId && sources.length);
+    const [name, setName] = (0, import_react3.useState)("");
+    const [sharedBranch, setSharedBranch] = (0, import_react3.useState)("");
+    const [repositories, setRepositories] = (0, import_react3.useState)([]);
+    const [picking, setPicking] = (0, import_react3.useState)(false);
+    const [inspecting, setInspecting] = (0, import_react3.useState)(copySourceId ? "copy-inspect" : null);
+    const [inspectError, setInspectError] = (0, import_react3.useState)(null);
+    const [copiedFrom, setCopiedFrom] = (0, import_react3.useState)(null);
+    const [selectedCopyId, setSelectedCopyId] = (0, import_react3.useState)(copySourceId ?? "");
+    const catalog = useRepositoryCatalog();
+    const pending = (0, import_react3.useRef)(null);
+    const formRef = (0, import_react3.useRef)(null);
+    const errorRef = (0, import_react3.useRef)(null);
+    const branchInput = (0, import_react3.useRef)(null);
+    const titleCounts = (0, import_react3.useMemo)(() => {
+      const counts = /* @__PURE__ */ new Map();
+      for (const { title } of sources) counts.set(title, (counts.get(title) ?? 0) + 1);
+      return counts;
+    }, [sources]);
+    const busy = operation?.state === "creating" ? "create" : inspecting;
+    const error = inspectError ?? (operation?.state === "error" ? operation : null);
+    const unknownResult = error?.action === "create" && error.code === "unknown";
+    (0, import_react3.useEffect)(() => {
+      if (copySourceId) void prepare({ action: "copy-inspect", workspaceId: copySourceId });
+      return () => {
+        pending.current?.abort();
+        pending.current = null;
+      };
+    }, [copySourceId]);
+    (0, import_react3.useEffect)(() => {
+      if (!error) return;
+      const field = formRef.current?.querySelector('[aria-invalid="true"]');
+      (field ?? errorRef.current)?.focus();
+    }, [error]);
+    (0, import_react3.useEffect)(() => {
+      if (copiedFrom !== null) branchInput.current?.focus();
+    }, [copiedFrom]);
+    const branchFor = (repo) => repo.branch.trim() || sharedBranch.trim();
+    const ready = name.trim() !== "" && repositories.length > 0 && repositories.every((repo) => branchFor(repo));
+    const updateRepository = (path, changes) => setRepositories((current) => current.map((repo) => repo.path === path ? { ...repo, ...changes } : repo));
+    const invalid = (repo, field) => error?.repository === repo.path && error?.field === field ? { "aria-invalid": true, "aria-describedby": "ddw-creation-error" } : {};
+    const readyRepository = (repo) => ({ ...repo, base: repo.suggestedBase, branch: "" });
+    async function prepare(body) {
+      setPicking(false);
+      if (pending.current) return;
+      const request = new AbortController();
+      pending.current = request;
+      setInspectError(null);
+      setInspecting(body.action);
+      try {
+        const result = await creationRequest(body, request.signal);
+        if (request.signal.aborted) return;
+        if (result.state !== "ready") setInspectError({ ...result, action: body.action });
+        else if (body.action === "copy-inspect") {
+          setName((current) => current.trim() ? current : t("copyName", { name: result.title }));
+          setRepositories(result.repositories.map(readyRepository));
+          setCopiedFrom(result.title);
+        } else if (repositories.some((repo) => repo.path === result.repository.path)) setInspectError({ code: "duplicate" });
+        else setRepositories((current) => [...current, readyRepository(result.repository)]);
+      } catch {
+        if (!request.signal.aborted) setInspectError({ action: body.action, code: "unknown" });
+      } finally {
+        if (pending.current === request) pending.current = null;
+        if (!request.signal.aborted) setInspecting(null);
+      }
+    }
+    const submit = (event) => {
+      event.preventDefault();
+      if (!ready || busy || picking || unknownResult) return;
+      setInspectError(null);
+      onCreate({
+        action: "create",
+        name: name.trim(),
+        repositories: repositories.map((repo) => ({ path: repo.path, base: repo.base, branch: branchFor(repo) }))
+      });
+    };
+    const busyLabel = busy === "create" ? "creatingWorkspace" : busy === "copy-inspect" ? "copyLoading" : "inspectingRepository";
+    return (0, import_react3.createElement)(
+      "section",
+      { className: "ddw-creator", id: "ddw-creator", "aria-labelledby": "ddw-creator-title" },
+      (0, import_react3.createElement)("h2", { id: "ddw-creator-title" }, t("createWorkspace")),
+      (0, import_react3.createElement)("p", { className: "ddw-meta" }, t("creationScope")),
+      (0, import_react3.createElement)(
+        "form",
+        { ref: formRef, onSubmit: submit, "aria-busy": Boolean(busy) },
+        (0, import_react3.createElement)(
+          "fieldset",
+          { className: "ddw-create-fields", disabled: Boolean(busy) },
+          (0, import_react3.createElement)(
+            "div",
+            { className: "ddw-field-grid" },
+            (0, import_react3.createElement)("label", null, t("workspaceName"), (0, import_react3.createElement)("input", {
+              value: name,
+              onChange: (event) => setName(event.target.value),
+              placeholder: t("workspaceNameExample"),
+              required: true,
+              autoFocus: !choosingSource
+            })),
+            (0, import_react3.createElement)("label", null, t("sharedBranch"), (0, import_react3.createElement)("input", {
+              ref: branchInput,
+              value: sharedBranch,
+              onChange: (event) => setSharedBranch(event.target.value),
+              placeholder: t("sharedBranchExample"),
+              spellCheck: false
+            }))
+          ),
+          repositories.length === 0 && (0, import_react3.createElement)(
+            "div",
+            { className: "ddw-field-grid ddw-copy-source" },
+            (0, import_react3.createElement)("label", null, t("copyFromWorkspace"), (0, import_react3.createElement)(
+              "select",
+              {
+                value: selectedCopyId,
+                disabled: sources.length === 0,
+                autoFocus: choosingSource,
+                onChange: (event) => setSelectedCopyId(event.target.value)
+              },
+              (0, import_react3.createElement)("option", { value: "", disabled: true }, t(sources.length ? "pickCopySource" : "noCopySource")),
+              sources.map((source) => (0, import_react3.createElement)(
+                "option",
+                { key: source.workspaceId, value: source.workspaceId },
+                titleCounts.get(source.title) > 1 ? `${source.title} \u2014 ${source.path}` : source.title
+              ))
+            )),
+            (0, import_react3.createElement)("button", {
+              type: "button",
+              className: "ddw-control",
+              disabled: !sources.some((source) => source.workspaceId === selectedCopyId),
+              onClick: () => {
+                void prepare({ action: "copy-inspect", workspaceId: selectedCopyId });
+              }
+            }, t("loadCopySource"))
+          ),
+          copiedFrom !== null && repositories.length > 0 && (0, import_react3.createElement)("p", { className: "ddw-meta", role: "status" }, t("copyLoaded", { name: copiedFrom })),
+          (0, import_react3.createElement)(
+            "div",
+            { className: "ddw-section-head" },
+            (0, import_react3.createElement)("div", null, (0, import_react3.createElement)("h3", null, t("localRepositories")), (0, import_react3.createElement)("p", { className: "ddw-meta" }, t("chooseRepositories"))),
+            (0, import_react3.createElement)("button", {
+              type: "button",
+              className: "ddw-control",
+              "aria-haspopup": "dialog",
+              onClick: () => setPicking(true)
+            }, (0, import_react3.createElement)(Icon, { name: "plus" }), t("chooseOtherRepository"))
+          ),
+          (0, import_react3.createElement)(
+            "div",
+            null,
+            (0, import_react3.createElement)("h3", null, t("savedRepositories")),
+            (0, import_react3.createElement)(SavedRepositoryList, {
+              catalog,
+              t,
+              language,
+              selectedPaths: repositories.map((repo) => repo.path),
+              onChoose: (path) => {
+                void prepare({ action: "inspect", path });
+              }
+            })
+          ),
+          ...repositories.map((repo) => (0, import_react3.createElement)(
+            "fieldset",
+            { key: repo.path, className: "ddw-repository" },
+            (0, import_react3.createElement)("legend", null, repo.name),
+            (0, import_react3.createElement)(
+              "div",
+              { className: "ddw-section-head" },
+              (0, import_react3.createElement)("code", { className: "ddw-meta" }, repo.path),
+              (0, import_react3.createElement)("button", {
+                type: "button",
+                className: "ddw-control",
+                onClick: () => {
+                  if (repositories.length === 1) setCopiedFrom(null);
+                  setRepositories((current) => current.filter((item) => item.path !== repo.path));
+                }
+              }, t("removeRepository", { name: repo.name }))
+            ),
+            (0, import_react3.createElement)(
+              "div",
+              { className: "ddw-field-grid" },
+              (0, import_react3.createElement)("label", null, t("baseBranch"), (0, import_react3.createElement)("select", {
+                value: repo.base,
+                onChange: (event) => updateRepository(repo.path, { base: event.target.value }),
+                ...invalid(repo, "base")
+              }, ...repo.branches.map((branch) => (0, import_react3.createElement)("option", { key: branch, value: branch }, branch)))),
+              (0, import_react3.createElement)("label", null, t("overrideBranch"), (0, import_react3.createElement)("input", {
+                value: repo.branch,
+                onChange: (event) => updateRepository(repo.path, { branch: event.target.value }),
+                placeholder: sharedBranch.trim() || t("useSharedBranch"),
+                spellCheck: false,
+                ...invalid(repo, "branch")
+              }))
+            )
+          )),
+          (0, import_react3.createElement)("p", { className: "ddw-meta" }, t("gitPermissions"))
+        ),
+        busy && (0, import_react3.createElement)("div", { role: "status", className: "ddw-loading" }, (0, import_react3.createElement)("progress", { "aria-label": t(busyLabel) }), t(busyLabel)),
+        error && (0, import_react3.createElement)(CreationError, { error, t, language, elementRef: errorRef }),
+        (0, import_react3.createElement)(
+          "div",
+          { className: "ddw-actions ddw-create-actions" },
+          (0, import_react3.createElement)("button", {
+            type: "button",
+            className: unknownResult ? "ddw-control ddw-primary" : "ddw-control",
+            disabled: busy === "create",
+            onClick: onCancel
+          }, t(unknownResult ? "verifyCreation" : "cancelCreation")),
+          !unknownResult && (0, import_react3.createElement)("button", {
+            type: "submit",
+            className: "ddw-control ddw-primary",
+            disabled: !ready || Boolean(busy) || picking
+          }, t("confirmCreation"))
+        )
+      ),
+      picking && (0, import_react3.createElement)(RepositoryDirectoryPicker, {
+        renderFactorySlot,
+        t,
+        onPick: (path) => {
+          void prepare({ action: "inspect", path });
+        },
+        onCancel: () => setPicking(false),
+        onError: () => {
+          setPicking(false);
+          setInspectError({ code: "picker" });
+        }
+      })
+    );
+  }
+
+  // src/client/git-panel.js
+  var import_react4 = __toESM(require_react(), 1);
+  async function gitRequest(body) {
+    try {
+      const response = await fetch(gitRoute, {
+        method: "POST",
+        credentials: "same-origin",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body)
+      });
+      const data = await response.json();
+      return data && typeof data === "object" ? data : { state: "error", code: "response" };
+    } catch {
+      return { state: "error", code: "network" };
+    }
+  }
+  function GitPanel({ card, statuses, loading, statusError, onClose, onChanged, t }) {
+    const workspaceId = card.workspace.workspaceId;
+    const [targetBranch, setTargetBranch] = (0, import_react4.useState)(() => {
+      try {
+        return window.localStorage.getItem(gitTargetKey(workspaceId)) || "test";
+      } catch {
+        return "test";
+      }
+    });
+    const [busy, setBusy] = (0, import_react4.useState)(null);
+    const [notice, setNotice] = (0, import_react4.useState)(null);
+    const [requests, setRequests] = (0, import_react4.useState)({});
+    const [confirming, setConfirming] = (0, import_react4.useState)(null);
+    const closeRef = (0, import_react4.useRef)(null);
+    const repositories = statuses ?? [];
+    const target = targetBranch.trim() || "test";
+    const failed = statusError === true && repositories.length === 0;
+    function updateTargetBranch(value) {
+      setTargetBranch(value);
+      try {
+        const trimmed = value.trim();
+        if (trimmed && trimmed !== "test") window.localStorage.setItem(gitTargetKey(workspaceId), trimmed);
+        else window.localStorage.removeItem(gitTargetKey(workspaceId));
+      } catch {
+      }
+    }
+    (0, import_react4.useEffect)(() => {
+      closeRef.current?.focus();
+      const onKey = (event) => {
+        if (event.key === "Escape" && !busy) onClose();
+      };
+      window.addEventListener("keydown", onKey);
+      return () => window.removeEventListener("keydown", onKey);
+    }, [onClose, busy]);
+    async function checkMergeRequest(repository, create) {
+      setBusy(`mr:${repository.repositoryId}`);
+      setNotice(null);
+      const data = await gitRequest({
+        action: "mr",
+        workspaceId,
+        repositoryId: repository.repositoryId,
+        create,
+        title: card.title
+      });
+      setBusy(null);
+      if (data.state !== "ready") {
+        setNotice({ tone: "error", text: data.message || t("gitUnavailable") });
+        return;
+      }
+      setRequests((current) => ({ ...current, [repository.repositoryId]: data.mr }));
+      if (data.mr?.url) {
+        const opened = window.open(data.mr.url, "_blank", "noopener");
+        if (!opened) setNotice({ tone: "info", text: t("mrOpenBlocked") });
+      }
+    }
+    async function merge(repository) {
+      setBusy(`merge:${repository.repositoryId}`);
+      setNotice(null);
+      setConfirming(null);
+      const data = await gitRequest({
+        action: "merge",
+        workspaceId,
+        repositoryId: repository.repositoryId,
+        targetBranch: target
+      });
+      setBusy(null);
+      if (data.state !== "ready") {
+        setNotice({ tone: "error", text: data.message || t("gitUnavailable") });
+        return;
+      }
+      const result = data.result;
+      setNotice({
+        tone: "ok",
+        text: result.alreadyUpToDate ? t("mergeUpToDate", { remote: result.remote, target: result.targetBranch }) : t("mergeDone", { source: result.sourceBranch, remote: result.remote, target: result.targetBranch, commit: result.targetCommit })
+      });
+      onChanged?.();
+    }
+    function statusLine(status) {
+      if (status.unavailable) return status.reason || t("gitUnavailable");
+      return status.branch ?? t("gitDetached");
+    }
+    const title = t("gitPanelTitle");
+    const dirtyCount = repositories.filter((item) => !item.unavailable && item.dirty).length;
+    return (0, import_react4.createElement)(
+      "div",
+      { className: "ddw-overlay", onClick: (event) => {
+        if (event.target === event.currentTarget && !busy) onClose();
+      } },
+      (0, import_react4.createElement)(
+        "section",
+        { className: "ddw-git-dialog", role: "dialog", "aria-modal": true, "aria-label": title, "data-ddw-git": true },
+        (0, import_react4.createElement)(
+          "header",
+          { className: "ddw-git-header" },
+          (0, import_react4.createElement)(
+            "div",
+            { className: "ddw-git-title-group" },
+            (0, import_react4.createElement)(
+              "div",
+              { className: "ddw-git-title-row" },
+              (0, import_react4.createElement)("h2", null, title),
+              (0, import_react4.createElement)("span", { className: "ddw-git-workspace-pill" }, card.title)
+            ),
+            (0, import_react4.createElement)("p", { className: "ddw-meta" }, [
+              t("repos", { n: repositories.length }),
+              dirtyCount > 0 ? `${dirtyCount} ${t("gitDirty")}` : void 0
+            ].filter(Boolean).join(" \xB7 "))
+          ),
+          (0, import_react4.createElement)(
+            "button",
+            { type: "button", ref: closeRef, className: "ddw-control ddw-icon-btn", "aria-label": t("gitClose"), title: t("gitClose"), onClick: onClose },
+            (0, import_react4.createElement)(Icon, { name: "close", size: 15 })
+          )
+        ),
+        (0, import_react4.createElement)(
+          "div",
+          { className: "ddw-git-toolbar" },
+          (0, import_react4.createElement)(
+            "label",
+            { className: "ddw-git-target" },
+            (0, import_react4.createElement)(Icon, { name: "branch", size: 14 }),
+            (0, import_react4.createElement)("span", null, t("gitTarget")),
+            (0, import_react4.createElement)("input", {
+              value: targetBranch,
+              spellCheck: false,
+              disabled: Boolean(busy),
+              onChange: (event) => updateTargetBranch(event.target.value)
+            })
+          ),
+          (0, import_react4.createElement)("button", {
+            type: "button",
+            className: "ddw-control ddw-control-sm",
+            disabled: Boolean(busy) || loading,
+            onClick: () => onChanged?.()
+          }, (0, import_react4.createElement)(Icon, { name: "refresh", size: 13 }), t("gitRefresh"))
+        ),
+        (0, import_react4.createElement)(
+          "div",
+          { className: "ddw-git-body" },
+          notice && (0, import_react4.createElement)("p", {
+            role: notice.tone === "error" ? "alert" : "status",
+            className: notice.tone === "error" ? "ddw-notice ddw-error" : "ddw-notice"
+          }, notice.text),
+          loading && repositories.length === 0 ? (0, import_react4.createElement)("p", { className: "ddw-empty", role: "status" }, t("gitLoading")) : failed ? (0, import_react4.createElement)("p", { className: "ddw-empty ddw-error", role: "alert" }, t("gitUnavailable")) : repositories.length === 0 && (0, import_react4.createElement)("p", { className: "ddw-empty" }, t("gitNoRepos")),
+          repositories.length > 0 && (0, import_react4.createElement)("ul", { className: "ddw-git-list" }, ...repositories.map((repository) => {
+            const request = requests[repository.repositoryId];
+            const mrBusy = busy === `mr:${repository.repositoryId}`;
+            const mergeBusy = busy === `merge:${repository.repositoryId}`;
+            return (0, import_react4.createElement)(
+              "li",
+              { key: repository.repositoryId, className: "ddw-git-repo" },
+              (0, import_react4.createElement)(
+                "div",
+                { className: "ddw-git-row" },
+                (0, import_react4.createElement)(
+                  "div",
+                  { className: "ddw-git-info" },
+                  (0, import_react4.createElement)(
+                    "div",
+                    { className: "ddw-git-head" },
+                    (0, import_react4.createElement)("strong", null, repository.name),
+                    (0, import_react4.createElement)(
+                      "span",
+                      { className: `ddw-git-branch${repository.unavailable ? " ddw-error" : ""}` },
+                      (0, import_react4.createElement)(Icon, { name: "branch", size: 12 }),
+                      statusLine(repository)
+                    )
+                  ),
+                  !repository.unavailable && (0, import_react4.createElement)(
+                    "div",
+                    { className: "ddw-git-flags" },
+                    (0, import_react4.createElement)(
+                      "span",
+                      { className: repository.dirty ? "ddw-git-flag ddw-warn" : "ddw-git-flag ddw-meta" },
+                      (0, import_react4.createElement)("span", { className: "ddw-git-flag-dot", "aria-hidden": true }),
+                      t(repository.dirty ? "gitDirty" : "gitClean")
+                    ),
+                    repository.ahead > 0 && (0, import_react4.createElement)("span", { className: "ddw-git-chip" }, t("gitAhead", { n: repository.ahead })),
+                    repository.behind > 0 && (0, import_react4.createElement)("span", { className: "ddw-git-chip" }, t("gitBehind", { n: repository.behind })),
+                    (0, import_react4.createElement)("span", { className: "ddw-meta" }, t("mrBase", { branch: repository.mrTarget || t("mrDefaultTarget") }))
+                  ),
+                  repository.unavailable && (0, import_react4.createElement)("p", { className: "ddw-error ddw-git-reason" }, repository.reason)
+                ),
+                (0, import_react4.createElement)(
+                  "div",
+                  { className: "ddw-git-actions" },
+                  (0, import_react4.createElement)("button", {
+                    type: "button",
+                    className: "ddw-control ddw-control-sm",
+                    disabled: Boolean(busy) || repository.unavailable,
+                    onClick: () => {
+                      void checkMergeRequest(repository, false);
+                    }
+                  }, (0, import_react4.createElement)(Icon, { name: "search", size: 13 }), mrBusy ? t("gitBusy") : t("mrQuery")),
+                  mergeBusy ? (0, import_react4.createElement)("span", { className: "ddw-meta ddw-git-status", role: "status" }, t("mergeRunning")) : confirming === repository.repositoryId ? (0, import_react4.createElement)(
+                    import_react4.Fragment,
+                    null,
+                    (0, import_react4.createElement)("button", {
+                      type: "button",
+                      className: "ddw-control ddw-control-sm ddw-primary",
+                      disabled: Boolean(busy),
+                      onClick: () => {
+                        void merge(repository);
+                      }
+                    }, t("mergeConfirm", { branch: target })),
+                    (0, import_react4.createElement)("button", { type: "button", className: "ddw-control ddw-control-sm", onClick: () => setConfirming(null) }, t("mergeCancel"))
+                  ) : (0, import_react4.createElement)("button", {
+                    type: "button",
+                    className: "ddw-control ddw-control-sm",
+                    disabled: Boolean(busy) || repository.unavailable || repository.branch === null,
+                    onClick: () => {
+                      setConfirming(repository.repositoryId);
+                      setNotice(null);
+                    }
+                  }, (0, import_react4.createElement)(Icon, { name: "branch", size: 13 }), t("mergeAction", { branch: target }))
+                )
+              ),
+              request !== void 0 && (0, import_react4.createElement)(
+                "div",
+                { className: "ddw-git-mr" },
+                request === null ? (0, import_react4.createElement)(
+                  import_react4.Fragment,
+                  null,
+                  (0, import_react4.createElement)("span", { className: "ddw-meta" }, t("mrNone")),
+                  (0, import_react4.createElement)("button", {
+                    type: "button",
+                    className: "ddw-control ddw-control-sm",
+                    disabled: Boolean(busy) || repository.unavailable,
+                    onClick: () => {
+                      void checkMergeRequest(repository, true);
+                    }
+                  }, mrBusy ? t("mrCreating") : t("mrCreate"))
+                ) : (0, import_react4.createElement)(
+                  import_react4.Fragment,
+                  null,
+                  (0, import_react4.createElement)(
+                    "div",
+                    { className: "ddw-git-mr-meta" },
+                    (0, import_react4.createElement)("span", { className: "ddw-git-mr-id" }, t(request.created ? "mrCreated" : "mrFound", { iid: request.iid })),
+                    (0, import_react4.createElement)("span", { className: "ddw-meta" }, t("mrTarget", { branch: request.target }))
+                  ),
+                  (0, import_react4.createElement)(
+                    "button",
+                    { type: "button", className: "ddw-control ddw-control-sm", onClick: () => window.open(request.url, "_blank", "noopener") },
+                    t("mrOpen")
+                  )
+                )
+              )
+            );
+          }))
+        ),
+        (0, import_react4.createElement)(
+          "footer",
+          { className: "ddw-git-footer" },
+          (0, import_react4.createElement)("p", { className: "ddw-meta" }, t("gitHint"))
+        )
+      )
+    );
+  }
+
+  // src/client/sidebar.js
+  var import_react5 = __toESM(require_react(), 1);
+
+  // src/client/recent.css
+  var recent_default = '.ddw-recent { box-sizing: border-box; flex: 1 1 0; min-width: 0; padding: 6px 8px; border-top: 1px solid var(--dsw-alias-border-l1); }\n.ddw-recent h2 { margin: 0; padding: 3px 8px; font-size: 12px; font-weight: 500; color: var(--dsw-alias-label-secondary); }\n.ddw-recent ul { display: grid; gap: 2px; list-style: none; margin: 2px 0 0; padding: 2px; max-height: min(14rem, 30vh); overflow: auto; }\n.ddw-recent li { min-width: 0; }\n.ddw-recent button { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 28px; padding: 4px 6px; border: 0; border-radius: 7px; background: transparent; color: var(--dsw-alias-label-primary); font: inherit; font-size: 13px; text-align: start; cursor: pointer; }\n.ddw-recent button:hover:not([aria-disabled]), .ddw-recent [aria-current="true"] { background: var(--dsw-alias-bg-layer-2); }\n.ddw-recent [aria-current="true"] svg { color: var(--dsw-alias-brand-primary); }\n.ddw-recent button[aria-disabled] { cursor: default; }\n.ddw-recent button:focus-visible { outline: 2px solid var(--dsw-alias-brand-primary); outline-offset: -2px; }\n.ddw-recent svg { flex: none; color: var(--dsw-alias-label-secondary); }\n.ddw-recent-text { display: grid; flex: 1; min-width: 0; gap: 1px; }\n.ddw-recent-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }\n.ddw-recent-activity { display: flex; gap: 5px; min-width: 0; font-size: 11px; color: var(--dsw-alias-label-secondary); }\n.ddw-recent-state,.ddw-recent-more { flex: none; white-space: nowrap; }\n.ddw-recent-state[data-tone="waiting"] { color: var(--dsw-alias-state-warn-primary); }\n.ddw-recent-state[data-tone="running"] { color: var(--dsw-alias-brand-primary); }\n.ddw-recent-state[data-tone="failed"] { color: var(--dsw-alias-state-error-primary); }\n.ddw-recent-unavailable { margin: 3px 8px 0; font-size: 11px; color: var(--dsw-alias-label-secondary); }\n';
+
+  // src/client/sidebar.js
+  function makeRememberSession(memory) {
+    return function RememberSession({ sessionId, useSession, useSessions, useWorkspaces }) {
+      const opened = useSession((state) => state.openState === "open" && !state.blank);
+      const visible = useSessions((state) => Boolean(ordinary(state.byId[sessionId])));
+      const workspaceId = useWorkspaces((state) => state.archivedSessionIds.includes(sessionId) ? void 0 : state.items.find((workspace) => workspace.sessionIds.includes(sessionId))?.workspaceId);
+      (0, import_react5.useEffect)(() => {
+        if (!opened || !visible || !workspaceId) return;
+        try {
+          const key = memoryKey(workspaceId);
+          if (window.localStorage.getItem(key) !== sessionId) window.localStorage.setItem(key, sessionId);
+        } catch {
+          memory.unavailable = true;
+        }
+      }, [opened, visible, workspaceId, sessionId]);
+      return null;
+    };
+  }
+  function nativeWorkspaceStore(ctx) {
+    return ctx.slots.entries("sidebar.workspaces").find((entry) => entry.module === "@deepseek-ai/dsh-client-ui-workspace")?.store?.create();
+  }
+  function normalizeFolderPath(path) {
+    return (/^[A-Za-z]:[/\\]/.test(path) || path.startsWith("\\\\") ? path.replaceAll("\\", "/") : path).replace(/\/+$/, "");
+  }
+  function focusWorkspaceExpansion(ctx, reveal, workspace, workspaces) {
+    const native = nativeWorkspaceStore(ctx);
+    if (!native) return void 0;
+    const { groupBy, groupExpansion } = native.getSnapshot();
+    if (groupBy === "flat") return groupBy;
+    if (reveal.savedExpansion === null) reveal.savedExpansion = { ...groupExpansion };
+    const keepExpanded = /* @__PURE__ */ new Set([workspace.workspaceId]);
+    const paths = groupBy === "workspace-tree" ? workspaces.map((item) => ({ id: item.workspaceId, path: normalizeFolderPath(item.path) })) : [];
+    if (groupBy === "workspace-tree") {
+      const target = normalizeFolderPath(workspace.path);
+      for (const parent of paths) {
+        if (target !== parent.path && target.startsWith(`${parent.path}/`)) keepExpanded.add(parent.id);
+      }
+    }
+    const toCollapse = /* @__PURE__ */ new Set();
+    for (const [key, expanded] of Object.entries(groupExpansion)) {
+      if (expanded === true && !keepExpanded.has(key)) toCollapse.add(key);
+    }
+    if (groupBy === "workspace-tree") {
+      for (const parent of paths) {
+        if (keepExpanded.has(parent.id) || groupExpansion[parent.id] === false) continue;
+        if (paths.some((child) => child.path !== parent.path && child.path.startsWith(`${parent.path}/`))) {
+          toCollapse.add(parent.id);
+          if (!Object.hasOwn(reveal.savedExpansion, parent.id)) reveal.collapsedDefaults.add(parent.id);
+        }
+      }
+    }
+    for (const key of toCollapse) native.actions.setGroupExpanded(key, false);
+    for (const key of keepExpanded) {
+      if (groupExpansion[key] !== true) native.actions.setGroupExpanded(key, true);
+    }
+    return groupBy;
+  }
+  function restoreWorkspaceExpansion(ctx, reveal) {
+    if (reveal.savedExpansion === null) return;
+    const saved = reveal.savedExpansion;
+    const collapsedDefaults = reveal.collapsedDefaults;
+    reveal.savedExpansion = null;
+    reveal.collapsedDefaults = /* @__PURE__ */ new Set();
+    const native = nativeWorkspaceStore(ctx);
+    if (!native) return;
+    const current = native.getSnapshot().groupExpansion;
+    for (const [key, expanded] of Object.entries(saved)) {
+      if (current[key] !== expanded) native.actions.setGroupExpanded(key, expanded);
+    }
+    for (const key of collapsedDefaults) {
+      if (current[key] === false) native.actions.setGroupExpanded(key, true);
+    }
+  }
+  function queueSidebarReveal(ctx, reveal, workspace, workspaces, sessionId) {
+    const groupBy = focusWorkspaceExpansion(ctx, reveal, workspace, workspaces);
+    if (!groupBy) return;
+    reveal.current = { sessionId, row: groupBy === "flat" ? `session:${sessionId}` : `workspace:${workspace.workspaceId}` };
+    reveal.focused = true;
+  }
+  function makeOpenWorkspace(ctx, memory, reveal, editorNavigation) {
+    return async (workspaceId) => {
+      const { items, archivedSessionIds, pinnedSessionIds } = ctx.workspaces.list.getSnapshot();
+      const workspace = items.find((item) => item.workspaceId === workspaceId);
+      if (!workspace) throw new Error("Workspace no longer registered");
+      const rows = workspaceSessions(workspace, ctx.sessions.list.getSnapshot().byId, new Set(archivedSessionIds));
+      let lastId;
+      try {
+        lastId = window.localStorage.getItem(memoryKey(workspaceId)) ?? window.localStorage.getItem(legacyMemoryKey(workspaceId));
+      } catch {
+        memory.unavailable = true;
+      }
+      const target = firstSession(rows, lastId, pinnedSessionIds);
+      const beforeOpen = (sessionId) => {
+        queueSidebarReveal(ctx, reveal, workspace, items, sessionId);
+        editorNavigation.enter?.(workspaceId, sessionId);
+      };
+      try {
+        if (target) {
+          beforeOpen(target.id);
+          ctx.uiWorkspace.openSession(target.id);
+        } else await ctx.uiWorkspace.openWorkspace(workspaceId, beforeOpen);
+      } catch (error) {
+        reveal.current = null;
+        editorNavigation.cancel?.();
+        throw error;
+      }
+    };
+  }
+  function focusedWorkspaceStyles(workspaceId, groupBy, flatSessionKey) {
+    if (!workspaceId) return null;
+    const list = "[data-sidebar-list-area]";
+    const row = (key) => `[data-row-key="${CSS.escape(key)}"]`;
+    if (groupBy === "flat") {
+      const sessionIds = flatSessionKey ? flatSessionKey.split("\0") : [];
+      const memberRows = sessionIds.map((id) => row(`session:${id}`)).join(",");
+      const otherSession = memberRows ? `[data-row-key^="session:"]:not(:is(${memberRows}))` : '[data-row-key^="session:"]';
+      return `${list} [role="tree"] > :is(${otherSession}, span:has(> ${otherSession})) { display: none; }`;
+    }
+    const activeGroup = row(`workspace:${workspaceId}`);
+    const anyGroup = '[data-row-key^="workspace:"]';
+    const groupHeader = `> ${anyGroup}, > span > ${anyGroup}`;
+    if (groupBy === "workspace-tree") {
+      return `${list} :is([role="tree"], [role="group"]) > div:has(${groupHeader}):not(:has(${activeGroup})),
+      ${list} :is([role="tree"], [role="group"]) > div:has(> [role="group"] ${activeGroup}) > :not([role="group"]) { display: none; }`;
+    }
+    return `${list} [role="tree"] > div:has(${groupHeader}):not(:has(> ${activeGroup}, > span > ${activeGroup})) { display: none; }`;
+  }
+  function useNativeGroupBy(ctx) {
+    const subscribe = (0, import_react5.useMemo)(() => (listener) => {
+      let stopStore;
+      const bind = () => {
+        stopStore?.();
+        const native = nativeWorkspaceStore(ctx);
+        stopStore = native ? native.subscribe(listener) : void 0;
+      };
+      bind();
+      const stopSlot = ctx.slots.subscribe("sidebar.workspaces", () => {
+        bind();
+        listener();
+      });
+      return () => {
+        stopSlot();
+        stopStore?.();
+      };
+    }, [ctx]);
+    return (0, import_react5.useSyncExternalStore)(subscribe, () => nativeWorkspaceStore(ctx)?.getSnapshot().groupBy ?? "workspace");
+  }
+  var emptyCompletions = /* @__PURE__ */ new Map();
+  function useRecentCompletions(allowed, followCompletions) {
+    const [records, setRecords] = (0, import_react5.useState)(emptyCompletions);
+    (0, import_react5.useEffect)(() => {
+      setRecords(emptyCompletions);
+      if (!allowed) return;
+      let stopped = false;
+      let stream;
+      const unavailable = () => {
+        if (!stopped) setRecords(null);
+      };
+      void (async () => {
+        stream = followCompletions(unavailable);
+        for await (const { value, signal, accept } of stream) {
+          if (stopped || signal.aborted) continue;
+          if (value.type === "baseline") {
+            setRecords(new Map(value.items.filter((item) => item.completedTurn > 0).map((item) => [item.sessionId, item])));
+            accept();
+          } else if (value.state.completedTurn > 0) {
+            const next = value.state;
+            setRecords((previous) => {
+              const existing = previous?.get(next.sessionId);
+              return existing?.completedTurn === next.completedTurn && existing.failed === next.failed ? previous : new Map(previous).set(next.sessionId, next);
+            });
+          }
+        }
+      })().catch(unavailable);
+      return () => {
+        stopped = true;
+        void stream?.dispose();
+      };
+    }, [allowed, followCompletions]);
+    return allowed ? records : emptyCompletions;
+  }
+  function RecentWorkspaces({ useSessions, useWorkspaces, useSessionStatus, completions, activeId, openWorkspace, notify, t }) {
+    const workspaces = useWorkspaces((state) => state.items);
+    const archived = useWorkspaces((state) => state.archivedSessionIds);
+    const summaries = useSessions((state) => state.byId);
+    const statuses = useSessionStatus((state) => state);
+    const recent = (0, import_react5.useMemo)(() => recentWorkspaces(workspaces, summaries, archived), [workspaces, summaries, archived]);
+    const [opening, setOpening] = (0, import_react5.useState)(false);
+    async function select(workspaceId) {
+      if (opening || workspaceId === activeId) return;
+      setOpening(true);
+      try {
+        await openWorkspace(workspaceId);
+      } catch {
+        notify(t("openFailed"));
+      } finally {
+        setOpening(false);
+      }
+    }
+    if (!recent.length) return null;
+    const title = t("recentWorkspaces");
+    return (0, import_react5.createElement)(
+      "nav",
+      { className: "ddw-recent", "aria-label": title, "aria-busy": opening || void 0 },
+      (0, import_react5.createElement)("style", null, recent_default),
+      (0, import_react5.createElement)("h2", null, title),
+      completions === null && (0, import_react5.createElement)("p", { className: "ddw-recent-unavailable" }, t("completionsUnavailable")),
+      (0, import_react5.createElement)("ul", null, recent.map(({ workspace: { workspaceId, title: label }, rows }) => {
+        const active = activeId === workspaceId;
+        const activity = workspaceActivity(rows, statuses, completions);
+        const stateLabel = activity && t(activity.state);
+        const extra = activity?.more ? t("moreActiveSessions", { n: activity.more }) : void 0;
+        const detail = activity ? [label, `${stateLabel} \xB7 ${activity.row.displayTitle}`, extra].filter(Boolean).join("\n") : label;
+        return (0, import_react5.createElement)("li", { key: workspaceId }, (0, import_react5.createElement)("button", {
+          type: "button",
+          title: detail,
+          "aria-current": active || void 0,
+          "aria-disabled": opening || active || void 0,
+          onClick: () => {
+            void select(workspaceId);
+          }
+        }, (0, import_react5.createElement)(Icon, { name: "folder", size: 14 }), (0, import_react5.createElement)(
+          "span",
+          { className: "ddw-recent-text" },
+          (0, import_react5.createElement)("span", { className: "ddw-recent-label" }, label),
+          activity && (0, import_react5.createElement)(
+            "span",
+            { className: "ddw-recent-activity" },
+            (0, import_react5.createElement)("span", { className: "ddw-recent-state", "data-tone": activity.state }, stateLabel),
+            (0, import_react5.createElement)("span", { className: "ddw-recent-label" }, activity.row.displayTitle),
+            extra && (0, import_react5.createElement)("span", { className: "ddw-recent-more", title: extra }, `+${activity.more}`)
+          )
+        )));
+      }))
+    );
+  }
+  function makeWorkspaceSidebar(ctx, reveal, openWorkspace, notify, followCompletions) {
+    return function WorkspaceSidebar({ wide, usePanelInfo, useSessions, useWorkspaces, useSessionStatus, useRemoteAccess, t }) {
+      const activePanel = usePanelInfo((state) => state.activePanelId);
+      const visible = wide && activePanel === null;
+      const mayFollowCompletions = useRemoteAccess("sessionStatus/follow");
+      const completions = useRecentCompletions(wide && mayFollowCompletions, followCompletions);
+      const groupBy = useNativeGroupBy(ctx);
+      const memberId = useSessions((state) => visible ? focusedSessionId(state) : void 0);
+      const workspaceId = useWorkspaces((state) => memberId === void 0 ? void 0 : state.items.find((item) => item.sessionIds.includes(memberId))?.workspaceId);
+      const scopedId = reveal.focused ? workspaceId : void 0;
+      const flatSessionKey = useWorkspaces((state) => groupBy === "flat" && scopedId ? state.items.find((item) => item.workspaceId === scopedId)?.sessionIds.join("\0") ?? "" : "");
+      const scopeStyles = (0, import_react5.useMemo)(
+        () => focusedWorkspaceStyles(scopedId, groupBy, flatSessionKey),
+        [scopedId, groupBy, flatSessionKey]
+      );
+      (0, import_react5.useEffect)(() => {
+        if (!visible || !scopedId || groupBy === "flat") return;
+        const items = ctx.workspaces.list.getSnapshot().items;
+        const workspace = items.find((item) => item.workspaceId === scopedId);
+        if (workspace) focusWorkspaceExpansion(ctx, reveal, workspace, items);
+      }, [visible, scopedId, groupBy]);
+      const target = reveal.current;
+      const current = useSessions((state) => target !== null && (state.byId[target.sessionId]?.retainedBy.mainView ?? 0) > 0);
+      (0, import_react5.useEffect)(() => {
+        if (!wide || activePanel !== null || !current || reveal.current !== target) return;
+        const viewport = document.querySelector("[data-sidebar-scrollport]");
+        if (!viewport) return;
+        let frame;
+        const scroll = () => {
+          frame = void 0;
+          const list = viewport.querySelector("[data-sidebar-list-area]");
+          if (!list) return;
+          observer.disconnect();
+          if (reveal.current !== target) return;
+          reveal.current = null;
+          list.querySelector(`[data-row-key="${CSS.escape(target.row)}"]`)?.scrollIntoView({ block: "center", inline: "nearest", behavior: "instant" });
+        };
+        const schedule = () => {
+          frame ??= window.requestAnimationFrame(scroll);
+        };
+        const observer = new MutationObserver(schedule);
+        observer.observe(viewport, { childList: true, subtree: true });
+        schedule();
+        return () => {
+          observer.disconnect();
+          if (frame !== void 0) window.cancelAnimationFrame(frame);
+        };
+      }, [wide, activePanel, current, target]);
+      return visible ? (0, import_react5.createElement)(
+        import_react5.Fragment,
+        null,
+        scopeStyles && (0, import_react5.createElement)("style", null, scopeStyles),
+        (0, import_react5.createElement)(RecentWorkspaces, {
+          useSessions,
+          useWorkspaces,
+          useSessionStatus,
+          completions,
+          activeId: workspaceId,
+          openWorkspace,
+          notify,
+          t
+        })
+      ) : null;
+    };
+  }
+
+  // src/client/styles.css
+  var styles_default = '.ddw-panel { flex: 1; min-height: 0; overflow: auto; color: var(--dsw-alias-label-primary); background: var(--dsw-alias-bg-base); }\n.ddw-content { box-sizing: border-box; width: 100%; max-width: 1320px; margin-inline: auto; padding: 32px clamp(14px, 3vw, 40px) 44px; }\n.ddw-header,.ddw-toolbar,.ddw-section-head { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px 16px; }\n.ddw-header { align-items: flex-start; margin-bottom: 24px; }\n.ddw-heading { min-width: 0; }\n.ddw-kicker { color: var(--dsw-alias-brand-primary); font-size: 11px; font-weight: 650; letter-spacing: .1em; }\n.ddw-panel h1 { font-size: clamp(22px, 2.5vw, 30px); line-height: 1.25; margin: 5px 0; overflow-wrap: anywhere; }\n.ddw-panel h2 { font-size: 15px; font-weight: 650; margin: 0; overflow-wrap: anywhere; }\n.ddw-panel p { margin: 6px 0 0; }\n.ddw-meta,.ddw-total,.ddw-latest { font-size: 12px; color: var(--dsw-alias-label-secondary); }\n.ddw-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }\n.ddw-control,.ddw-card { font: inherit; color: inherit; cursor: pointer; }\n.ddw-control { box-sizing: border-box; display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--dsw-alias-border-l1); border-radius: 8px; padding: 0 11px; height: 34px; line-height: 1; white-space: nowrap; background: var(--dsw-alias-bg-layer-1); font-size: 12px; }\n.ddw-control-sm { height: 30px; padding: 0 10px; border-radius: 7px; }\n.ddw-icon-btn { width: 32px; height: 32px; padding: 0; justify-content: center; border-radius: 8px; color: var(--dsw-alias-label-secondary); }\n.ddw-icon-btn:hover:not(:disabled) { color: var(--dsw-alias-label-primary); }\n.ddw-control:hover:not(:disabled):not([data-disabled]) { background: var(--dsw-alias-bg-layer-2); }\n.ddw-control:disabled { opacity: .6; cursor: wait; }\n.ddw-control:focus-visible,.ddw-card:focus-visible { outline: 2px solid var(--dsw-alias-brand-primary); outline-offset: 2px; }\n.ddw-editor-select { gap: 6px; padding: 0 8px 0 10px; }\n.ddw-editor-select[data-disabled] { cursor: default; }\n.ddw-editor-label { color: var(--dsw-alias-label-secondary); }\n.ddw-editor-field { position: relative; display: inline-flex; align-items: center; }\n.ddw-editor-select select { appearance: none; -webkit-appearance: none; border: 0; outline: 0; margin: 0; padding: 0 16px 0 2px; height: 32px; line-height: 32px; background: transparent; color: inherit; font: inherit; cursor: pointer; }\n.ddw-editor-select select:disabled { padding-inline-end: 2px; opacity: 1; cursor: default; }\n.ddw-editor-caret { position: absolute; inset-inline-end: 0; display: inline-flex; color: var(--dsw-alias-label-secondary); pointer-events: none; }\n.ddw-editor-select:has(select:focus-visible) { outline: 2px solid var(--dsw-alias-brand-primary); outline-offset: 2px; }\n.ddw-search { box-sizing: border-box; display: flex; align-items: center; gap: 8px; width: min(100%, 340px); min-height: 36px; padding: 0 10px; border: 1px solid var(--dsw-alias-border-l1); border-radius: 8px; color: var(--dsw-alias-label-secondary); background: var(--dsw-alias-bg-layer-1); }\n.ddw-search:focus-within { border-color: var(--dsw-alias-brand-primary); }\n.ddw-search input { width: 100%; min-width: 0; padding: 8px 0; border: 0; outline: 0; background: transparent; color: var(--dsw-alias-label-primary); font: inherit; font-size: 13px; }\n.ddw-search input::placeholder { color: var(--dsw-alias-label-secondary); }\n.ddw-toolbar { margin-bottom: 20px; }\n.ddw-group + .ddw-group { margin-top: 24px; }\n.ddw-group .ddw-section-head { margin-bottom: 9px; }\n.ddw-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 246px), 1fr)); gap: 10px; }\n.ddw-card { text-align: start; min-width: 0; display: flex; flex-direction: column; align-items: stretch; gap: 8px; padding: 12px; border: 1px solid var(--dsw-alias-border-l1); border-radius: 12px; background: var(--dsw-alias-bg-layer-1); }\n.ddw-card:not([aria-disabled]):hover { background: var(--dsw-alias-bg-layer-2); border-color: var(--dsw-alias-border-l2); }\n.ddw-card[aria-disabled] { cursor: default; }\n.ddw-card-head,.ddw-latest { display: flex; align-items: center; gap: 8px; min-width: 0; }\n.ddw-card-head > svg { flex: none; color: var(--dsw-alias-label-secondary); }\n.ddw-pin { display: flex; color: var(--dsw-alias-brand-primary); }\n.ddw-folder { display: grid; place-items: center; flex: 0 0 28px; height: 28px; border: 1px solid var(--dsw-alias-border-l1); border-radius: 7px; color: var(--dsw-alias-brand-primary); }\n.ddw-card-title { flex: 1; min-width: 0; overflow-wrap: anywhere; font-size: 14px; font-weight: 650; }\n.ddw-card-stats { font-size: 12px; min-height: 20px; }\n.ddw-badges { display: inline-flex; flex-wrap: wrap; gap: 4px 8px; }\n.ddw-total .ddw-badges,.ddw-card-stats .ddw-badges:not(:empty) { margin-inline-start: 8px; }\n.ddw-badge { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; font-size: 12px; }\n.ddw-dot { width: 6px; height: 6px; border-radius: 50%; background: currentColor; }\n.ddw-badge[data-tone="waiting"] { color: var(--dsw-alias-state-warn-primary); }\n.ddw-badge[data-tone="running"] { color: var(--dsw-alias-state-success-primary); }\n.ddw-badge[data-tone="unread"] { color: var(--dsw-alias-brand-primary); }\n.ddw-badge[data-tone="failed"],.ddw-error { color: var(--dsw-alias-state-error-primary); }\n.ddw-ellipsis { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }\n.ddw-latest { justify-content: space-between; border-top: 1px solid var(--dsw-alias-border-l1); padding-top: 8px; margin-top: auto; min-height: 18px; }\n.ddw-panel time { flex: none; color: var(--dsw-alias-label-secondary); white-space: nowrap; font-size: 11px; font-variant-numeric: tabular-nums; }\n.ddw-panel .ddw-empty,.ddw-panel .ddw-notice { padding: 12px 14px; border: 1px solid var(--dsw-alias-border-l1); border-radius: 10px; margin-bottom: 16px; font-size: 13px; }\n.ddw-empty,.ddw-notice:not(.ddw-error) { color: var(--dsw-alias-label-secondary); }\n.ddw-loading { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; color: var(--dsw-alias-label-secondary); font-size: 13px; }\n.ddw-loading progress { width: min(100%, 240px); height: 5px; accent-color: var(--dsw-alias-brand-primary); }\n.ddw-control.ddw-primary { color: var(--dsw-alias-label-primary-foreground); background: var(--dsw-alias-button-primary-fill); border-color: transparent; }\n.ddw-control.ddw-primary:hover:not(:disabled) { background: var(--dsw-alias-button-primary-hover); }\n.ddw-creator { max-width: 820px; margin-inline: auto; padding: clamp(14px, 3vw, 26px); border: 1px solid var(--dsw-alias-border-l1); border-radius: 12px; background: var(--dsw-alias-bg-layer-1); }\n.ddw-create-fields { display: grid; gap: 16px; margin: 20px 0 14px; padding: 0; border: 0; min-width: 0; }\n.ddw-create-fields h3 { font: inherit; font-weight: 650; margin: 0; }\n.ddw-field-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr)); gap: 12px; }\n.ddw-copy-source { grid-template-columns: minmax(0, 1fr) auto; align-items: end; }\n.ddw-field-grid label { display: flex; flex-direction: column; gap: 5px; min-width: 0; font-size: 13px; }\n.ddw-field-grid input,.ddw-field-grid select { box-sizing: border-box; width: 100%; min-height: 36px; padding: 6px 10px; border: 1px solid var(--dsw-alias-border-l2); border-radius: 8px; font: inherit; color: inherit; background: var(--dsw-alias-bg-base); }\n.ddw-field-grid input:focus-visible,.ddw-field-grid select:focus-visible { outline: 2px solid var(--dsw-alias-brand-primary); outline-offset: 1px; }\n.ddw-field-grid [aria-invalid="true"] { border-color: var(--dsw-alias-state-error-primary); }\n.ddw-repository { min-width: 0; margin: 0; padding: 10px; border: 1px solid var(--dsw-alias-border-l1); border-radius: 8px; }\n.ddw-repository legend,.ddw-repository code,.ddw-creation-error code { overflow-wrap: anywhere; }\n.ddw-repository .ddw-section-head { margin-bottom: 10px; }\n.ddw-create-actions { justify-content: flex-end; margin-top: 16px; }\n.ddw-creator .ddw-control:disabled { cursor: not-allowed; }\n.ddw-creation-error { padding: 8px 0; font-size: 13px; }\n.ddw-library { display: grid; gap: 8px; margin-top: 8px; }\n.ddw-library-list { max-height: 16rem; overflow: auto; list-style: none; margin: 0; padding: 0 4px; }\n.ddw-library-list li { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 0; border-bottom: 1px solid var(--dsw-alias-border-l1); }\n.ddw-library-item { display: grid; gap: 3px; min-width: 0; overflow-wrap: anywhere; font-size: 13px; }\n.ddw-scan-choice { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 10px; width: 100%; cursor: pointer; }\n.ddw-scan-choice:has(input:disabled) { cursor: default; }\n.ddw-scan-choice input { accent-color: var(--dsw-alias-brand-primary); }\n.ddw-scan-choice input:focus-visible { outline: 2px solid var(--dsw-alias-brand-primary); outline-offset: 2px; }\n.ddw-scan-path { overflow-wrap: anywhere; }\n.ddw-overlay { position: fixed; inset: 0; z-index: 40; display: grid; place-items: center; padding: 20px; overflow: auto; background: color-mix(in srgb, var(--dsw-alias-bg-base) 80%, transparent); backdrop-filter: blur(4px); }\n.ddw-git-dialog { box-sizing: border-box; display: flex; flex-direction: column; width: min(100%, 760px); max-height: min(100%, 84vh); border: 1px solid var(--dsw-alias-border-l2, var(--dsw-alias-border-l1)); border-radius: 14px; background: var(--dsw-alias-bg-layer-1); box-shadow: 0 24px 64px rgb(0 0 0 / 42%); overflow: hidden; }\n.ddw-git-header { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; padding: 18px 20px 14px; }\n.ddw-git-title-group { min-width: 0; }\n.ddw-git-title-row { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }\n.ddw-git-header h2 { margin: 0; font-size: 16px; font-weight: 650; }\n.ddw-git-workspace-pill { font-size: 12px; padding: 2px 8px; border-radius: 999px; border: 1px solid var(--dsw-alias-border-l1); background: var(--dsw-alias-bg-base); color: var(--dsw-alias-label-secondary); }\n.ddw-git-toolbar { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px; padding: 10px 20px; border-top: 1px solid var(--dsw-alias-border-l1); border-bottom: 1px solid var(--dsw-alias-border-l1); background: color-mix(in srgb, var(--dsw-alias-bg-base) 45%, transparent); }\n.ddw-git-target { display: inline-flex; align-items: center; gap: 8px; font-size: 12px; color: var(--dsw-alias-label-secondary); }\n.ddw-git-target input { box-sizing: border-box; width: 168px; height: 30px; padding: 0 10px; border: 1px solid var(--dsw-alias-border-l1); border-radius: 7px; background: var(--dsw-alias-bg-base); color: var(--dsw-alias-label-primary); font-family: var(--dsw-alias-font-mono, ui-monospace, SFMono-Regular, Menlo, monospace); font-size: 12px; }\n.ddw-git-target input:focus-visible { outline: 2px solid var(--dsw-alias-brand-primary); outline-offset: 1px; }\n.ddw-git-body { flex: 1; min-height: 0; overflow: auto; padding: 14px 20px; }\n.ddw-git-list { list-style: none; display: grid; gap: 8px; margin: 0; padding: 0; }\n.ddw-git-repo { display: grid; gap: 10px; padding: 12px 14px; border: 1px solid var(--dsw-alias-border-l1); border-radius: 10px; background: var(--dsw-alias-bg-base); }\n.ddw-git-row { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px 16px; }\n.ddw-git-info { display: grid; gap: 5px; flex: 1 1 280px; min-width: 0; }\n.ddw-git-head { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 8px; }\n.ddw-git-head strong { font-size: 14px; font-weight: 600; }\n.ddw-git-branch { display: inline-flex; align-items: center; gap: 4px; font-family: var(--dsw-alias-font-mono, ui-monospace, SFMono-Regular, Menlo, monospace); font-size: 11px; padding: 2px 7px; border-radius: 6px; border: 1px solid var(--dsw-alias-border-l1); background: var(--dsw-alias-bg-layer-1); color: var(--dsw-alias-label-secondary); overflow-wrap: anywhere; }\n.ddw-git-flags { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 10px; font-size: 12px; }\n.ddw-git-flag { display: inline-flex; align-items: center; gap: 5px; }\n.ddw-git-flag-dot { width: 6px; height: 6px; border-radius: 50%; background: currentColor; }\n.ddw-git-chip { font-size: 11px; padding: 1px 6px; border-radius: 5px; background: var(--dsw-alias-bg-layer-2); color: var(--dsw-alias-label-secondary); font-variant-numeric: tabular-nums; }\n.ddw-git-reason { margin: 0; font-size: 12px; }\n.ddw-warn { color: var(--dsw-alias-state-warn-primary); }\n.ddw-git-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 6px; flex: none; }\n.ddw-git-status { padding: 0 4px; }\n.ddw-git-mr { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px 12px; padding-top: 9px; border-top: 1px solid var(--dsw-alias-border-l1); font-size: 12px; color: var(--dsw-alias-label-secondary); }\n.ddw-git-mr-meta { display: inline-flex; align-items: center; gap: 8px; }\n.ddw-git-mr-id { font-family: var(--dsw-alias-font-mono, ui-monospace, SFMono-Regular, Menlo, monospace); font-weight: 600; color: var(--dsw-alias-label-primary); }\n.ddw-git-footer { padding: 11px 20px; border-top: 1px solid var(--dsw-alias-border-l1); background: color-mix(in srgb, var(--dsw-alias-bg-base) 35%, transparent); }\n.ddw-git-footer p { margin: 0; font-size: 11px; line-height: 1.5; }\n.ddw-git-dialog .ddw-notice { margin: 0 0 12px; }\n';
+
+  // src/client/overview.js
+  function Card({ card, ready, opening, pinned, onOpen, getTriggerProps, t, formatDate, gitStatus }) {
+    const { workspace, latest, counts } = card;
+    const actual = (gitStatus ?? []).filter((item) => !item.unavailable);
+    const branches = [...new Set(actual.map((item) => item.branch).filter(Boolean))];
+    const dirty = actual.some((item) => item.dirty);
+    const subtitle = gitStatus && gitStatus.length > 0 ? [
+      t("repos", { n: gitStatus.length }),
+      branches.length > 1 ? t("branches", { n: branches.length }) : branches[0],
+      dirty ? t("gitDirty") : void 0
+    ].filter(Boolean).join(" \xB7 ") : workspace.path;
+    const canOpen = ready && opening === null;
+    return (0, import_react6.createElement)(
+      "button",
+      {
+        type: "button",
+        className: "ddw-card",
+        "data-ddw-card": true,
+        "data-linked": true,
+        "data-pinned": pinned,
+        "data-workspace-id": workspace.workspaceId,
+        "aria-disabled": !canOpen || void 0,
+        "aria-haspopup": "menu",
+        onClick: () => {
+          if (canOpen) void onOpen(card);
+        },
+        ...getTriggerProps({ kind: panel, value: { key: card.key, workspaceId: workspace.workspaceId } })
+      },
+      (0, import_react6.createElement)(
+        "span",
+        { className: "ddw-card-head" },
+        (0, import_react6.createElement)("span", { className: "ddw-folder" }, (0, import_react6.createElement)(Icon, { name: "folder" })),
+        (0, import_react6.createElement)("span", { className: "ddw-card-title" }, card.title),
+        pinned && (0, import_react6.createElement)("span", { className: "ddw-pin", title: t("pinnedWorkspaces") }, (0, import_react6.createElement)(Icon, { name: "pin", size: 14 })),
+        (0, import_react6.createElement)(Icon, { name: "next" })
+      ),
+      (0, import_react6.createElement)("span", { className: "ddw-meta ddw-ellipsis", title: subtitle }, subtitle),
+      (0, import_react6.createElement)("span", { className: "ddw-card-stats" }, opening === card.key ? (0, import_react6.createElement)("span", { role: "status" }, t("opening")) : ready ? (0, import_react6.createElement)("span", null, t("sessions", { n: card.rows.length }), (0, import_react6.createElement)(Summary, { counts, t })) : t("syncing")),
+      (0, import_react6.createElement)(
+        "span",
+        { className: "ddw-latest" },
+        ready && latest ? (0, import_react6.createElement)("span", { className: "ddw-ellipsis", title: latest.title }, `${t("latest")}: ${latest.title}`) : (0, import_react6.createElement)("span", null, ready ? t("noSessions") : "\xA0"),
+        ready && latest && (0, import_react6.createElement)("time", { dateTime: new Date(latest.updatedAt).toISOString() }, formatDate(latest.updatedAt))
+      )
+    );
+  }
+  function makeOverview(ctx, memory, reveal, cardPins, editorPreference, copyMenu, gitMenu, openWorkspace) {
+    const creation = createWorkspaceOperation();
+    return function Overview({ useSessions, useWorkspaces, useSessionStatus, useContextMenu, renderFactorySlot, t }) {
+      const { getTriggerProps } = useContextMenu();
+      const pinState = (0, import_react6.useSyncExternalStore)(cardPins.subscribe, cardPins.getSnapshot);
+      const editorState = (0, import_react6.useSyncExternalStore)(editorPreference.subscribe, editorPreference.getSnapshot);
+      const workspaces = useWorkspaces((state) => state.items);
+      const workspacePhase = useWorkspaces((state) => state.phase);
+      const workspaceError = useWorkspaces((state) => state.state === "error");
+      const archived = useWorkspaces((state) => state.archivedSessionIds);
+      const workspaceKey = useWorkspaces((state) => state.items.map(({ workspaceId }) => workspaceId).join("\0"));
+      const summaries = useSessions((state) => state.byId);
+      const sessionsReady = useSessions((state) => state.phase === "ready");
+      const statuses = useSessionStatus((state) => state);
+      const [refresh, setRefresh] = (0, import_react6.useState)(0);
+      const [query, setQuery] = (0, import_react6.useState)("");
+      const [opening, setOpening] = (0, import_react6.useState)(null);
+      const [openFailed, setOpenFailed] = (0, import_react6.useState)(false);
+      const [screen, setScreen] = (0, import_react6.useState)("board");
+      const [gitState, setGitState] = (0, import_react6.useState)(null);
+      const [gitLoading, setGitLoading] = (0, import_react6.useState)(false);
+      const gitReads = (0, import_react6.useRef)(0);
+      const [gitCardId, setGitCardId] = (0, import_react6.useState)(null);
+      const showCreator = screen === "create";
+      const showCatalog = screen === "catalog";
+      const [copyIntent, setCopyIntent] = (0, import_react6.useState)(null);
+      const [creationOpenFailed, setCreationOpenFailed] = (0, import_react6.useState)(false);
+      const operation = (0, import_react6.useSyncExternalStore)(creation.subscribe, creation.getSnapshot);
+      const origin = (0, import_react6.useRef)(/* @__PURE__ */ Symbol());
+      const createTrigger = (0, import_react6.useRef)(null);
+      const catalogTrigger = (0, import_react6.useRef)(null);
+      const autoOpened = (0, import_react6.useRef)(null);
+      const { active: locale } = ctx.locale.getLocale();
+      const formatDate = (0, import_react6.useMemo)(() => new Intl.DateTimeFormat(locale, { dateStyle: "short", timeStyle: "short" }).format, [locale]);
+      const initialLoading = workspacePhase !== "ready" && !workspaceError;
+      function beginCreation(intent = null) {
+        if (creation.getSnapshot()?.state === "creating") return;
+        creation.clear();
+        setOpenFailed(false);
+        setCreationOpenFailed(false);
+        setCopyIntent(intent);
+        setScreen("create");
+      }
+      (0, import_react6.useEffect)(() => {
+        if (screen !== "board") return;
+        copyMenu.open = (workspaceId) => beginCreation({ workspaceId });
+        gitMenu.open = (workspaceId) => setGitCardId(workspaceId);
+        return () => {
+          copyMenu.open = null;
+          gitMenu.open = null;
+        };
+      }, [screen]);
+      (0, import_react6.useEffect)(() => {
+        if (workspacePhase !== "ready") return;
+        const request = new AbortController();
+        setGitLoading(true);
+        void (async () => {
+          try {
+            const response = await fetch(gitRoute, {
+              method: "POST",
+              credentials: "same-origin",
+              headers: { "Content-Type": "application/json" },
+              // 首次使用 Host 缓存；登记变化或手动刷新时要求重新读取。
+              body: JSON.stringify({ action: "status", fresh: gitReads.current > 0 }),
+              signal: request.signal
+            });
+            gitReads.current += 1;
+            const data = response.ok ? await response.json() : { state: "error" };
+            if (!request.signal.aborted) setGitState(data);
+          } catch {
+            if (!request.signal.aborted) setGitState({ state: "error" });
+          } finally {
+            if (!request.signal.aborted) setGitLoading(false);
+          }
+        })();
+        return () => request.abort();
+      }, [workspacePhase, workspaceKey, refresh]);
+      (0, import_react6.useEffect)(() => {
+        if (operation?.state !== "ready" || operation.owner !== origin.current) return;
+        setScreen("board");
+        setQuery("");
+      }, [operation]);
+      (0, import_react6.useEffect)(() => {
+        if (operation?.state !== "ready" || operation.owner !== origin.current) return;
+        const id = operation.workspace.workspaceId;
+        if (autoOpened.current === id || ctx.layout.panelInfo.getSnapshot().activePanelId !== panel) return;
+        const workspace = workspaces.find((item) => item.workspaceId === id);
+        if (!workspace) return;
+        autoOpened.current = id;
+        void ctx.uiWorkspace.openWorkspace(id, (sessionId) => queueSidebarReveal(ctx, reveal, workspace, workspaces, sessionId)).then(
+          () => {
+            if (creation.getSnapshot() === operation) creation.clear();
+          },
+          () => {
+            if (creation.getSnapshot() === operation) setCreationOpenFailed(true);
+          }
+        );
+      }, [operation, workspaces]);
+      const cards = (0, import_react6.useMemo)(
+        () => buildBoard(workspaces, summaries, statuses, archived),
+        [workspaces, summaries, statuses, archived]
+      );
+      const gitByWorkspace = (0, import_react6.useMemo)(() => {
+        const map = /* @__PURE__ */ new Map();
+        for (const item of gitState?.state === "ready" ? gitState.repositories : []) {
+          if (!map.has(item.workspaceId)) map.set(item.workspaceId, []);
+          map.get(item.workspaceId).push(item);
+        }
+        return map;
+      }, [gitState]);
+      (0, import_react6.useEffect)(() => {
+        gitMenu.hasRepos = (workspaceId) => gitState?.state !== "ready" || (gitByWorkspace.get(workspaceId)?.length ?? 0) > 0;
+        return () => {
+          gitMenu.hasRepos = null;
+        };
+      }, [gitState, gitByWorkspace]);
+      const term = query.trim().toLowerCase();
+      const filtered = cards.filter((card) => {
+        const repos = gitByWorkspace.get(card.workspace.workspaceId) ?? [];
+        return [card.title, card.workspace.path, ...repos.flatMap((repo) => [repo.name, repo.branch])].some((value) => value?.toLowerCase().includes(term));
+      });
+      const visibleByKey = new Map(filtered.map((card) => [card.key, card]));
+      const pinnedCards = pinState.keys.flatMap((key) => visibleByKey.has(key) ? [visibleByKey.get(key)] : []);
+      const pinnedKeys = new Set(pinState.keys);
+      const regularCards = filtered.filter((card) => !pinnedKeys.has(card.key)).sort((a, b) => {
+        if (!a.latest) return b.latest ? 1 : 0;
+        if (!b.latest) return -1;
+        return b.latest.updatedAt - a.latest.updatedAt;
+      });
+      const sections = [
+        { kind: "pinned", label: t("pinnedWorkspaces"), cards: pinnedCards },
+        { kind: "workspaces", label: t("allWorkspaces"), cards: regularCards }
+      ];
+      const overviewCounts = { waiting: 0, running: 0, failed: 0, unread: 0 };
+      for (const card of cards) {
+        for (const state of activeStates) overviewCounts[state] += card.counts[state];
+      }
+      async function openCard(card) {
+        setOpenFailed(false);
+        setOpening(card.key);
+        try {
+          await openWorkspace(card.workspace.workspaceId);
+        } catch {
+          setOpenFailed(true);
+        } finally {
+          setOpening(null);
+        }
+      }
+      const gitCard = gitCardId === null ? void 0 : cards.find((item) => item.workspace.workspaceId === gitCardId);
+      const gitPanelNode = gitCard === void 0 ? null : (0, import_react6.createElement)(GitPanel, {
+        card: gitCard,
+        statuses: gitByWorkspace.get(gitCardId),
+        loading: gitLoading,
+        statusError: gitState?.state === "error",
+        t,
+        onClose: () => setGitCardId(null),
+        onChanged: () => setRefresh((value) => value + 1)
+      });
+      return (0, import_react6.createElement)(
+        "main",
+        { className: "ddw-panel", "data-ddw-board": true },
+        (0, import_react6.createElement)("style", null, styles_default),
+        (0, import_react6.createElement)(
+          "div",
+          { className: "ddw-content" },
+          (0, import_react6.createElement)(
+            "header",
+            { className: "ddw-header" },
+            (0, import_react6.createElement)(
+              "div",
+              { className: "ddw-heading" },
+              (0, import_react6.createElement)("span", { className: "ddw-kicker" }, "DSH WORKBENCH"),
+              (0, import_react6.createElement)("h1", null, t("overview")),
+              (0, import_react6.createElement)("p", { className: "ddw-meta" }, t("description"))
+            ),
+            (0, import_react6.createElement)(
+              "div",
+              { className: "ddw-actions" },
+              !showCatalog && (0, import_react6.createElement)("button", {
+                type: "button",
+                className: "ddw-control ddw-primary",
+                ref: createTrigger,
+                disabled: operation?.state === "creating",
+                "aria-expanded": showCreator,
+                "aria-controls": showCreator ? "ddw-creator" : void 0,
+                onClick: () => {
+                  if (!showCreator) beginCreation();
+                }
+              }, (0, import_react6.createElement)(Icon, { name: "plus" }), t("createWorkspace")),
+              screen === "board" && (0, import_react6.createElement)("button", {
+                type: "button",
+                className: "ddw-control",
+                disabled: operation?.state === "creating" || workspaces.length === 0,
+                title: workspaces.length === 0 ? t("noCopySource") : void 0,
+                onClick: () => beginCreation({})
+              }, (0, import_react6.createElement)(Icon, { name: "copy" }), t("copyAction")),
+              !showCreator && (0, import_react6.createElement)("button", {
+                type: "button",
+                className: "ddw-control",
+                ref: catalogTrigger,
+                disabled: operation?.state === "creating",
+                "aria-expanded": showCatalog,
+                onClick: () => setScreen("catalog")
+              }, (0, import_react6.createElement)(Icon, { name: "folder" }), t("repositoryCatalog")),
+              !showCatalog && (0, import_react6.createElement)("button", {
+                type: "button",
+                className: "ddw-control",
+                disabled: gitLoading,
+                onClick: () => setRefresh((value) => value + 1)
+              }, (0, import_react6.createElement)(Icon, { name: "refresh" }), t("refresh")),
+              screen === "board" && editorState.available.length > 0 && (0, import_react6.createElement)(
+                "label",
+                {
+                  className: "ddw-control ddw-editor-select",
+                  "data-disabled": editorState.available.length <= 1 || void 0
+                },
+                (0, import_react6.createElement)("span", { className: "ddw-editor-label" }, t("defaultEditor")),
+                (0, import_react6.createElement)(
+                  "span",
+                  { className: "ddw-editor-field" },
+                  (0, import_react6.createElement)("select", {
+                    "aria-label": t("defaultEditorLabel"),
+                    value: editorState.selected ?? "",
+                    disabled: editorState.available.length <= 1,
+                    onChange: (event) => editorPreference.select(event.target.value)
+                  }, ...editorState.available.map(({ id, name }) => (0, import_react6.createElement)("option", { key: id, value: id }, name))),
+                  editorState.available.length > 1 && (0, import_react6.createElement)(
+                    "span",
+                    { className: "ddw-editor-caret", "aria-hidden": true },
+                    (0, import_react6.createElement)(Icon, { name: "chevronDown", size: 12 })
+                  )
+                )
+              ),
+              !showCatalog && (0, import_react6.createElement)("button", {
+                type: "button",
+                className: "ddw-control",
+                disabled: showCreator,
+                onClick: () => {
+                  reveal.focused = false;
+                  reveal.restoreExpansion?.();
+                  ctx.layout.selectPanel(null);
+                }
+              }, (0, import_react6.createElement)(Icon, { name: "list" }), t("native"))
+            )
+          ),
+          showCatalog ? (0, import_react6.createElement)(RepositoryCatalogPanel, {
+            renderFactorySlot,
+            language: locale,
+            t,
+            onClose: () => {
+              setScreen("board");
+              catalogTrigger.current?.focus();
+            }
+          }) : showCreator ? (0, import_react6.createElement)(CreateWorkspaceForm, {
+            renderFactorySlot,
+            language: locale,
+            t,
+            operation,
+            sources: workspaces,
+            copyIntent,
+            onCancel: () => {
+              setScreen("board");
+              createTrigger.current?.focus();
+            },
+            onCreate: (body) => {
+              void creation.run(body, origin.current);
+            }
+          }) : (0, import_react6.createElement)(
+            "div",
+            null,
+            operation?.state === "creating" && (0, import_react6.createElement)("p", { role: "status", className: "ddw-notice" }, t("creatingWorkspace")),
+            operation?.state === "error" && (0, import_react6.createElement)(CreationError, { error: operation, t, language: locale }),
+            operation?.state === "ready" && (0, import_react6.createElement)(
+              "p",
+              { role: creationOpenFailed || workspaceError ? "alert" : "status", className: "ddw-notice" },
+              t(creationOpenFailed || workspaceError ? "creationOpenFailed" : operation.owner === origin.current ? "creationRegistered" : "creationStored", { name: operation.name })
+            ),
+            workspaceError && (0, import_react6.createElement)("p", { role: "alert", className: "ddw-notice ddw-error" }, t("workspaceError")),
+            memory.unavailable && (0, import_react6.createElement)("p", { role: "status", className: "ddw-notice" }, t("memoryUnavailable")),
+            !pinState.readable && (0, import_react6.createElement)("p", { role: "alert", className: "ddw-notice ddw-error" }, t("pinReadError")),
+            editorState.saveError && (0, import_react6.createElement)("p", { role: "alert", className: "ddw-notice ddw-error" }, t("editorSelectError")),
+            openFailed && (0, import_react6.createElement)("p", { role: "alert", className: "ddw-notice ddw-error" }, t("openFailed")),
+            initialLoading ? (0, import_react6.createElement)("div", { role: "status", className: "ddw-loading" }, (0, import_react6.createElement)("progress", { "aria-label": t("loading") }), t("loading")) : (0, import_react6.createElement)(
+              "div",
+              null,
+              cards.length > 0 && (0, import_react6.createElement)(
+                "div",
+                { className: "ddw-toolbar" },
+                (0, import_react6.createElement)(Search, { value: query, setValue: setQuery, label: t("workspaceSearch") }),
+                (0, import_react6.createElement)("div", { className: "ddw-total" }, t("workspaces", { n: cards.length }), sessionsReady && (0, import_react6.createElement)(Summary, { counts: overviewCounts, t }))
+              ),
+              filtered.length === 0 ? (0, import_react6.createElement)("p", { className: "ddw-empty" }, t(cards.length === 0 ? "noWorkspaces" : "noMatches")) : sections.filter((section) => section.cards.length > 0).map((section) => (0, import_react6.createElement)(
+                "section",
+                {
+                  key: section.kind,
+                  className: "ddw-group",
+                  "data-ddw-section": section.kind
+                },
+                (0, import_react6.createElement)(
+                  "div",
+                  { className: "ddw-section-head" },
+                  (0, import_react6.createElement)("h2", null, section.label),
+                  (0, import_react6.createElement)("span", { className: "ddw-meta" }, section.kind === "workspaces" ? t("cardMenuHint") : t("workspaces", { n: section.cards.length }))
+                ),
+                (0, import_react6.createElement)("div", { className: "ddw-grid" }, ...section.cards.map((card) => (0, import_react6.createElement)(Card, {
+                  key: card.key,
+                  card,
+                  ready: sessionsReady,
+                  opening,
+                  t,
+                  formatDate,
+                  pinned: section.kind === "pinned",
+                  onOpen: openCard,
+                  getTriggerProps,
+                  gitStatus: gitByWorkspace.get(card.workspace.workspaceId)
+                })))
+              ))
+            )
+          )
+        ),
+        gitPanelNode
+      );
+    };
+  }
+
+  // src/client/storage.js
+  function createCardPins() {
+    let snapshot;
+    try {
+      const raw = window.localStorage.getItem(cardPinsKey) ?? window.localStorage.getItem(legacyCardPinsKey);
+      const keys = raw === null ? [] : JSON.parse(raw);
+      if (!Array.isArray(keys) || keys.some((key) => typeof key !== "string")) throw new Error("Invalid card pins");
+      snapshot = { keys: [...new Set(keys)], readable: true };
+    } catch {
+      snapshot = { keys: [], readable: false };
+    }
+    const listeners = /* @__PURE__ */ new Set();
+    return {
+      getSnapshot: () => snapshot,
+      subscribe(listener) {
+        listeners.add(listener);
+        return () => listeners.delete(listener);
+      },
+      set(key, pinned) {
+        const rest = snapshot.keys.filter((id) => id !== key);
+        const keys = pinned ? [key, ...rest] : rest;
+        window.localStorage.setItem(cardPinsKey, JSON.stringify(keys));
+        snapshot = { keys, readable: true };
+        for (const listener of listeners) listener();
+      }
+    };
+  }
+  function createEditorPreference() {
+    let snapshot = { available: [], selected: null, ready: false, saveError: false };
+    const listeners = /* @__PURE__ */ new Set();
+    const notify = () => {
+      for (const listener of listeners) listener();
+    };
+    const readSaved = () => {
+      try {
+        return window.localStorage.getItem(preferredEditorKey);
+      } catch {
+        return null;
+      }
+    };
+    const detectActiveFollowEditor = (ids) => {
+      try {
+        for (let i = 0; i < window.localStorage.length; i++) {
+          const key = window.localStorage.key(i);
+          if (!key || window.localStorage.getItem(key) !== "1") continue;
+          for (const id of ids) {
+            if (key.startsWith(`dsh-panel.${id}-follow:`) || key.startsWith(`dsh.devdesk-workspace-cards.${id}-follow:`)) return id;
+          }
+        }
+      } catch {
+      }
+      return null;
+    };
+    return {
+      getSnapshot: () => snapshot,
+      subscribe(listener) {
+        listeners.add(listener);
+        return () => listeners.delete(listener);
+      },
+      setAvailable(items) {
+        const unique = [];
+        const seen = /* @__PURE__ */ new Set();
+        for (const item of items) {
+          if (!item || seen.has(item.id)) continue;
+          seen.add(item.id);
+          unique.push({
+            id: item.id,
+            name: item.name || item.id,
+            canFollow: item.canFollow === true,
+            openViaNative: item.openViaNative === true
+          });
+        }
+        const ids = unique.map((item) => item.id);
+        const saved = readSaved();
+        const selected = saved && seen.has(saved) ? saved : snapshot.selected && seen.has(snapshot.selected) ? snapshot.selected : detectActiveFollowEditor(ids) ?? ids[0] ?? null;
+        snapshot = { available: unique, selected, ready: true, saveError: false };
+        notify();
+      },
+      select(id) {
+        if (!snapshot.available.some((item) => item.id === id) || snapshot.selected === id) return;
+        let saveError = false;
+        try {
+          window.localStorage.setItem(preferredEditorKey, id);
+        } catch {
+          saveError = true;
+        }
+        snapshot = { ...snapshot, selected: id, saveError };
+        notify();
+      },
+      reset() {
+        snapshot = { available: [], selected: null, ready: false, saveError: false };
+        notify();
+      }
+    };
+  }
+
+  // src/client/index.js
+  var index_default = {
+    inject: [
+      "slots",
+      "layout",
+      "uiWorkspace",
+      "locale",
+      "contextMenus",
+      "connection",
+      "sessions",
+      "workspaces",
+      "uiSession.sessionStatus",
+      "remote",
+      "remote.sessionStatus"
+    ],
+    apply(ctx) {
+      ctx.effect(() => ctx.locale.register(panel, dictionaries));
+      const t = ctx.locale.bind(panel);
+      const showNative = () => ctx.layout.selectPanel(null);
+      const layout = ctx.layout.panelInfo;
+      const inOverview = () => layout.getSnapshot().activePanelId === panel;
+      const query = new URLSearchParams(window.location.search);
+      let chooseInitialPanel = window.location.pathname === "/" && !query.has("session") && !query.has("workspace");
+      const memory = { unavailable: false };
+      const reveal = {
+        current: null,
+        focused: false,
+        savedExpansion: null,
+        collapsedDefaults: /* @__PURE__ */ new Set(),
+        restoreExpansion: () => restoreWorkspaceExpansion(ctx, reveal)
+      };
+      ctx.effect(() => () => reveal.restoreExpansion());
+      const cardPins = createCardPins();
+      const editorPreference = createEditorPreference();
+      const copyMenu = { open: null };
+      const gitMenu = { open: null, hasRepos: null };
+      const editorNavigation = { enter: null };
+      const openWorkspace = makeOpenWorkspace(ctx, memory, reveal, editorNavigation);
+      ctx.effect(() => ctx.contextMenus.register({
+        id: panel,
+        target: panel,
+        order: 0,
+        resolve: ({ key, workspaceId }) => {
+          const { keys, readable } = cardPins.getSnapshot();
+          const pinned = keys.includes(key);
+          const actions = [{
+            id: "pin-card",
+            label: t(pinned ? "unpin" : "pin"),
+            disabled: !readable,
+            failureLabel: t("pinSaveError"),
+            run: () => cardPins.set(key, !pinned)
+          }];
+          if (workspaceId && copyMenu.open) actions.push({ id: "copy-workspace", label: t("copyWorkspace"), run: () => copyMenu.open?.(workspaceId) });
+          if (workspaceId && gitMenu.open && (gitMenu.hasRepos ? gitMenu.hasRepos(workspaceId) : true)) {
+            actions.push({ id: "git-panel", label: t("gitAction"), run: () => gitMenu.open?.(workspaceId) });
+          }
+          return actions;
+        }
+      }));
+      ctx.effect(() => followWorkspaceInEditor(ctx, t, editorNavigation, editorPreference));
+      const followCompletions = (carrierFailed) => ctx.remote.$stream({
+        name: "DSH \u5DE5\u4F5C\u53F0\u6700\u8FD1\u5DE5\u4F5C\u533A\u4F1A\u8BDD\u72B6\u6001",
+        open: (signal) => ctx.remote.sessionStatus.follow(signal),
+        carrierFailed,
+        ended: () => Object.assign(new Error("\u4F1A\u8BDD\u72B6\u6001\u6D41\u5DF2\u7ED3\u675F"), { code: "gateway/carrier-lost" })
+      });
+      ctx.slots.inject("sidebar.footer.action", () => ctx.slots.register({
+        name: "sidebar.footer.action",
+        id: `${panel}-reveal`,
+        locale: panel
+      }, makeWorkspaceSidebar(ctx, reveal, openWorkspace, (message) => ctx.contextMenus.notify(message), followCompletions)));
+      ctx.slots.inject("conversation.session.header.utilities", () => ctx.slots.register({
+        name: "conversation.session.header.utilities",
+        id: panel
+      }, makeRememberSession(memory)));
+      ctx.slots.inject("sidebar.panellist", () => ctx.slots.register({
+        name: "sidebar.panellist",
+        id: panel,
+        order: -10,
+        label: () => t("overview")
+      }, ({ size }) => (0, import_react7.createElement)(Icon, { name: "board", size })));
+      ctx.slots.inject("sidebar.workspaces", () => {
+        let restore;
+        const sync = () => {
+          if (inOverview()) {
+            if (!restore) {
+              reveal.current = null;
+              reveal.focused = false;
+              restore = ctx.slots.register({ name: "sidebar.workspaces", priority: -1 }, () => null);
+            }
+          } else if (restore) {
+            if (!reveal.focused) reveal.restoreExpansion();
+            restore();
+            restore = void 0;
+          }
+        };
+        const unsubscribe = layout.subscribe(sync);
+        sync();
+        return () => {
+          unsubscribe();
+          restore?.();
+        };
+      });
+      const Overview = makeOverview(ctx, memory, reveal, cardPins, editorPreference, copyMenu, gitMenu, openWorkspace);
+      ctx.slots.inject("main", () => {
+        const dispose = ctx.slots.register({ name: "main", key: panel, locale: panel }, Overview);
+        if (chooseInitialPanel) {
+          chooseInitialPanel = false;
+          if (layout.getSnapshot().activePanelId === null) ctx.layout.selectPanel(panel);
+        }
+        return () => {
+          if (inOverview()) showNative();
+          dispose();
+        };
+      });
+    }
+  };
+  return __toCommonJS(index_exports);
+})();
+    return __dshPanelPlugin.default ?? __dshPanelPlugin;
+  },
+});

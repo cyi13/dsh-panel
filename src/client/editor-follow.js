@@ -1,0 +1,181 @@
+import { editorRoute, followKey, legacyFollowKey, panel, workspaceFollowKey } from './constants.js'
+
+export function followWorkspaceInEditor(ctx, t, editorNavigation, editorPreference) {
+  // 仅本机页面联动编辑器。
+  if (!ctx.connection.isLoopback) {
+    editorPreference.reset()
+    return
+  }
+  const sessions = ctx.sessions.list
+  const workspaces = ctx.workspaces.list
+  const layout = ctx.layout.panelInfo
+  const lifetime = new AbortController()
+  const isMac = navigator.platform.startsWith('Mac')
+
+  async function editorRequest(body, signal) {
+    const response = await fetch(editorRoute, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body), signal,
+    })
+    if (!response.ok) throw new Error(`Editor request failed: HTTP ${response.status}`)
+    return response.json()
+  }
+
+  // macOS 统一从 Host 编辑器注册表探测已安装编辑器与联动能力；非 macOS 回退到 DSH 原生打开列表。
+  const installed = isMac
+    ? editorRequest({ action: 'capabilities' }, lifetime.signal)
+      .then(data => (Array.isArray(data?.editors) ? data.editors : [])
+        .map(item => ({ id: item.id, name: item.name || item.id, canFollow: item.canFollow === true })))
+      .catch(() => [])
+    : fetch('open-in-app/apps', { signal: lifetime.signal })
+      .then(response => response.ok ? response.json() : null)
+      .then(data => Array.isArray(data?.apps)
+        ? data.apps.filter(id => id === 'zed').map(id => ({ id, name: 'Zed', canFollow: false, openViaNative: true }))
+        : [], () => [])
+
+  function following(workspaceId) {
+    // 联动按工作区统一保存，切换默认编辑器后无需重新逐个工作区开启；
+    // 旧版按编辑器分键保存的开启状态自动兼容迁移。
+    try {
+      const unified = window.localStorage.getItem(workspaceFollowKey(workspaceId))
+      if (unified === '1') return true
+      if (unified === '0') return false
+      const { available } = editorPreference.getSnapshot()
+      for (const { id } of available) {
+        if ((window.localStorage.getItem(followKey(id, workspaceId))
+          ?? window.localStorage.getItem(legacyFollowKey(id, workspaceId))) === '1') return true
+      }
+      return false
+    } catch { return false }
+  }
+
+  function setFollowing(workspaceId, enabled) {
+    window.localStorage.setItem(workspaceFollowKey(workspaceId), enabled ? '1' : '0')
+    const { available } = editorPreference.getSnapshot()
+    for (const { id } of available) {
+      window.localStorage.removeItem(followKey(id, workspaceId))
+      window.localStorage.removeItem(legacyFollowKey(id, workspaceId))
+    }
+  }
+
+  function selectedEditor() {
+    const { available, selected } = editorPreference.getSnapshot()
+    return available.find(item => item.id === selected) ?? null
+  }
+
+  async function open(editorItem, workspaceId, signal) {
+    if (!editorItem.openViaNative) {
+      return editorRequest({ action: 'open', editor: editorItem.id, workspaceId }, signal)
+    }
+    const workspace = workspaces.getSnapshot().items.find(item => item.workspaceId === workspaceId)
+    if (!workspace) throw new Error('Workspace no longer registered')
+    const response = await fetch('open-in-app/open', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ app: editorItem.id, path: workspace.path }), signal,
+    })
+    if (!response.ok) throw new Error(`${editorItem.name} launch failed: HTTP ${response.status}`)
+  }
+
+  let removeMenu
+  void installed.then(available => {
+    if (lifetime.signal.aborted) return
+    editorPreference.setAvailable(available)
+    if (available.length === 0) return
+    removeMenu = ctx.contextMenus.register({
+      id: `${panel}-editors`, target: panel, order: 10,
+      resolve: ({ workspaceId }) => {
+        if (!workspaceId) return []
+        const chosen = selectedEditor()
+        if (!chosen) return []
+        const { id: editor, name, canFollow } = chosen
+        const enabled = following(workspaceId)
+        const variables = { editor: name }
+        const items = [{
+          id: `open-in-${editor}`, label: t('openInEditor', variables), separatorBefore: true,
+          failureLabel: t('openInEditorFailed', variables), run: () => open(chosen, workspaceId, lifetime.signal),
+        }]
+        // 没有命令行或复用窗口能力的编辑器只提供手动打开。
+        if (canFollow) items.push({
+          id: `${editor}-follow`, label: t(enabled ? 'disableEditorFollow' : 'enableEditorFollow', variables),
+          failureLabel: t('editorPreferenceFailed', variables), run: () => setFollowing(workspaceId, !enabled),
+        })
+        return items
+      },
+    })
+  })
+
+  let sessionId
+  let workspaceId
+  let userSwitch = false
+  let cardEntry
+  let pending
+  let scheduled = false
+  function reconcile() {
+    scheduled = false
+    if (lifetime.signal.aborted) return
+    const inConversation = layout.getSnapshot().activePanelId === null
+    const nextSession = Object.values(sessions.getSnapshot().byId).find(row => (row.retainedBy.mainView ?? 0) > 0)
+    const sessionChanged = nextSession?.id !== sessionId
+    if (sessionChanged) {
+      sessionId = nextSession?.id
+      // 恢复上次会话和后台活动只建立基线，不抢焦点。
+      userSwitch = inConversation && document.hasFocus() && navigator.userActivation.isActive
+    }
+    if (!inConversation) userSwitch = false
+    // 主动从卡片进入，即使复用同一条会话也要判断是否联动；仅返回原版视图则不用。
+    if (cardEntry && Date.now() - cardEntry.at > 2000) cardEntry = undefined
+    const enteredWorkspaceId = inConversation && cardEntry && cardEntry.sessionId === sessionId ? cardEntry.workspaceId : undefined
+    if (enteredWorkspaceId !== undefined || (inConversation && sessionChanged && cardEntry && cardEntry.sessionId !== sessionId)) {
+      cardEntry = undefined
+    }
+    const nextWorkspaceId = enteredWorkspaceId ?? (nextSession && workspaces.getSnapshot().items
+      .find(item => item.sessionIds.includes(nextSession.id))?.workspaceId)
+    if (!inConversation || (nextWorkspaceId === undefined ? sessionChanged : nextWorkspaceId !== workspaceId)) pending?.abort()
+    if (nextWorkspaceId === undefined) return // 新会话的工作区登记可能稍晚到达。
+    const shouldOpen = inConversation && (enteredWorkspaceId !== undefined || (userSwitch && nextWorkspaceId !== workspaceId))
+    workspaceId = nextWorkspaceId
+    userSwitch = false
+    // 可用编辑器列表可能还没解析完；此时继续，由 installed 之后再次判断是否真的联动。
+    const pref = editorPreference.getSnapshot()
+    const current = pref.available.find(item => item.id === pref.selected)
+    if (!shouldOpen || (pref.ready && (!current?.canFollow || !following(nextWorkspaceId)))) return
+
+    pending?.abort()
+    const request = new AbortController()
+    pending = request
+    void installed.then(async () => {
+      if (request.signal.aborted) return
+      const chosen = selectedEditor()
+      if (chosen?.canFollow && following(nextWorkspaceId)) {
+        await editorRequest({ action: 'follow', workspaceId: nextWorkspaceId, editors: [chosen.id] }, request.signal)
+      }
+    }).catch(() => {
+      if (!request.signal.aborted) ctx.contextMenus.notify(t('editorFollowFailed'))
+    }).finally(() => { if (pending === request) pending = undefined })
+  }
+  function schedule() {
+    // 原生导航先保留新主会话，再释放旧主会话；读取本次导航结束后的状态。
+    if (scheduled) return
+    scheduled = true
+    queueMicrotask(reconcile)
+  }
+  // 挂载时只记住现状，即使插件是在一次点击中启用的。
+  const initial = Object.values(sessions.getSnapshot().byId).find(row => (row.retainedBy.mainView ?? 0) > 0)
+  sessionId = initial?.id
+  reconcile()
+  const stops = [sessions.subscribe(schedule), workspaces.subscribe(schedule), layout.subscribe(schedule)]
+  editorNavigation.enter = (nextWorkspaceId, nextSessionId) => {
+    cardEntry = { workspaceId: nextWorkspaceId, sessionId: nextSessionId, at: Date.now() }
+    schedule()
+  }
+  editorNavigation.cancel = () => { cardEntry = undefined }
+  return () => {
+    editorNavigation.enter = null
+    editorNavigation.cancel = null
+    lifetime.abort()
+    pending?.abort()
+    removeMenu?.()
+    editorPreference.reset()
+    for (const stop of stops) stop()
+  }
+}

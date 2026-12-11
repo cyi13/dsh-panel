@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="36" height="36" viewBox="0 0 36 36" fill="none">
+  <g stroke="url(#dsh-panel-ink)" stroke-width="2.1">
+    <rect x="7.5" y="8" width="21" height="8" rx="2.5" />
+    <rect x="7.5" y="20" width="9" height="8" rx="2.5" />
+    <rect x="19.5" y="20" width="9" height="8" rx="2.5" />
+    <path d="M12 12h8" stroke-linecap="round" />
+  </g>
+  <circle cx="24.5" cy="12" r="1.2" fill="#5DAFF0" />
+  <defs>
+    <linearGradient id="dsh-panel-ink" x1="18" y1="8" x2="18" y2="28" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#67B9FA" />
+      <stop offset="1" stop-color="#526FE9" />
+    </linearGradient>
+  </defs>
+</svg>

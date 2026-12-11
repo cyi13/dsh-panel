@@ -1,0 +1,389 @@
+import { createElement as h, useEffect, useMemo, useRef, useState } from 'react'
+import { creationRoute } from './constants.js'
+import { dictionaries } from './i18n.js'
+import { Icon } from './icons.js'
+import { Search } from './utils.js'
+
+async function creationRequest(body, signal) {
+  const response = await fetch(creationRoute, {
+    method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body), signal,
+  })
+  if (response.status === 401 || response.status === 403) return { state: 'error', code: 'forbidden' }
+  return response.json()
+}
+
+export function createWorkspaceOperation() {
+  let snapshot = null
+  const listeners = new Set()
+  const set = value => {
+    snapshot = value
+    for (const listener of listeners) listener()
+  }
+  return {
+    getSnapshot: () => snapshot,
+    subscribe(listener) {
+      listeners.add(listener)
+      return () => listeners.delete(listener)
+    },
+    clear() { if (snapshot?.state !== 'creating') set(null) },
+    async run(body, owner) {
+      if (snapshot?.state === 'creating') return
+      const detail = { name: body.name, owner, action: 'create' }
+      set({ ...detail, state: 'creating' })
+      try { set({ ...await creationRequest(body), ...detail }) }
+      catch { set({ ...detail, state: 'error', code: 'unknown' }) }
+    },
+  }
+}
+
+export function CreationError({ error, t, language, elementRef }) {
+  const key = `creation.${error.code}`
+  const message = error.code === 'forbidden' ? t('creatorNotAllowed')
+    : error.code === 'duplicate' ? t('duplicateRepository')
+      : error.code === 'picker' ? t('pickerFailed')
+        : error.message && language.startsWith('zh') ? error.message
+          : Object.hasOwn(dictionaries.en, key) ? dictionaries.en[key]
+            : error.action === 'inspect' ? t('repositoryInspectFailed')
+              : error.action === 'copy-inspect' ? t('copyFailed')
+                : error.action === 'catalog-list' ? t('catalogReadFailed')
+                  : error.action === 'catalog-scan' ? t('scanFailed')
+                    : error.action?.startsWith('catalog-') ? t('catalogChangeFailed')
+                      : t(error.code === 'unknown' ? 'creationUnknown' : 'creationFailed')
+  return h('div', {
+    ref: elementRef, id: elementRef ? 'ddw-creation-error' : undefined,
+    className: 'ddw-creation-error ddw-error', role: 'alert', tabIndex: -1,
+  },
+  message, error.repository && h('p', null, h('code', null, error.repository)),
+  error.residual?.length > 0 && h('div', null, h('p', null, t('creationResidual')),
+    h('ul', null, ...error.residual.map((item, index) => h('li', { key: index },
+      `${t(`residual.${item.kind}`)}: `, h('code', null, item.path), item.branch && ` (${item.branch})`)))))
+}
+
+function RepositoryDirectoryPicker({ renderFactorySlot, onPick, onCancel, onError, t }) {
+  return renderFactorySlot('directory.browser', { open: true, busy: false, onPicked: onPick, onCancel, onError }, {
+    fallback: h('div', { className: 'ddw-creation-error', role: 'alert' }, t('pickerUnavailable'), ' ',
+      h('button', { type: 'button', className: 'ddw-control', onClick: onCancel }, t('cancelCreation'))),
+  })
+}
+
+function useRepositoryCatalog() {
+  const [state, setState] = useState({ repositories: [], busy: 'catalog-list', error: null })
+  const pending = useRef(null)
+  async function run(action, fields) {
+    if (pending.current) return
+    const request = new AbortController()
+    pending.current = request
+    setState(current => ({ ...current, busy: action, error: null }))
+    try {
+      const result = await creationRequest({ action, ...fields }, request.signal)
+      if (request.signal.aborted) return
+      if (result.state === 'ready') {
+        setState({ repositories: result.repositories, busy: null, error: null })
+        return true
+      }
+      setState(current => ({ ...current, busy: null, error: { ...result, action } }))
+    } catch {
+      if (!request.signal.aborted) setState(current => ({ ...current, busy: null, error: { code: 'unknown', action } }))
+    } finally {
+      if (pending.current === request) pending.current = null
+    }
+  }
+  useEffect(() => {
+    void run('catalog-list')
+    return () => { pending.current?.abort(); pending.current = null }
+  }, [])
+  return { ...state, run }
+}
+
+function SavedRepositoryList({ catalog, selectedPaths, onChoose, onRemove, t, language, autoFocus }) {
+  const [query, setQuery] = useState('')
+  const search = query.trim().toLowerCase()
+  const visible = catalog.repositories.filter(repo => [repo.name, repo.path].some(value => value.toLowerCase().includes(search)))
+  return h('div', { className: 'ddw-library' },
+    h(Search, { value: query, setValue: setQuery, label: t('catalogSearch'), autoFocus }),
+    catalog.busy && h('div', { role: 'status', className: 'ddw-loading' },
+      h('progress', { 'aria-label': t(catalog.busy === 'catalog-list' ? 'catalogLoading' : 'catalogSaving') }),
+      t(catalog.busy === 'catalog-list' ? 'catalogLoading' : 'catalogSaving')),
+    catalog.error && h(CreationError, { error: catalog.error, t, language }),
+    !catalog.busy && !catalog.error && visible.length === 0 && h('p', { className: 'ddw-meta' }, t(search ? 'catalogNoMatches' : 'catalogEmpty')),
+    visible.length > 0 && h('ul', { className: 'ddw-library-list' }, ...visible.map(repo => {
+      const selected = selectedPaths?.includes(repo.path)
+      return h('li', { key: repo.path },
+        h('span', { className: 'ddw-library-item' }, h('strong', null, repo.name), h('code', { className: 'ddw-meta' }, repo.path)),
+        onChoose ? h('button', {
+          type: 'button', className: 'ddw-control', disabled: selected || Boolean(catalog.busy),
+          'aria-label': selected ? undefined : t('catalogSelectNamed', { name: repo.name }), onClick: () => onChoose(repo.path),
+        }, t(selected ? 'catalogSelected' : 'catalogSelect'))
+          : h('button', {
+            type: 'button', className: 'ddw-control', disabled: Boolean(catalog.busy),
+            'aria-label': t('catalogRemoveNamed', { name: repo.name }), onClick: () => onRemove(repo.path),
+          }, t('catalogRemove')))
+    })))
+}
+
+function RepositoryScanResults({ result, catalog, onAdd, onBack, t, language }) {
+  const [query, setQuery] = useState('')
+  const [selected, setSelected] = useState(new Set())
+  const saved = new Set(catalog.repositories.map(repo => repo.path))
+  const term = query.trim().toLowerCase()
+  const visible = result.repositories.filter(repo => [repo.name, repo.relativePath].some(text => text.toLowerCase().includes(term)))
+  const selectable = visible.filter(repo => !saved.has(repo.path))
+  const allSelected = selectable.length > 0 && selectable.every(repo => selected.has(repo.path))
+  const paths = [...selected].filter(path => !saved.has(path))
+  const busy = Boolean(catalog.busy)
+  function select(targetPaths, checked) {
+    setSelected(current => {
+      const next = new Set(current)
+      for (const path of targetPaths) {
+        if (checked) next.add(path)
+        else next.delete(path)
+      }
+      return next
+    })
+  }
+  return h('div', { className: 'ddw-library' },
+    h('p', { className: 'ddw-meta ddw-scan-path' }, h('code', null, result.root)),
+    h('p', { role: 'status', className: 'ddw-meta' }, t('scanSummary', { total: result.repositories.length, selected: paths.length })),
+    result.skippedDirectories > 0 && h('p', { className: 'ddw-meta' }, t('scanSkippedDirectories', { n: result.skippedDirectories })),
+    result.skippedRepositories > 0 && h('p', { className: 'ddw-meta' }, t('scanSkippedRepositories', { n: result.skippedRepositories })),
+    result.repositories.length > 0 ? h('div', { className: 'ddw-section-head' },
+      h(Search, { value: query, setValue: setQuery, label: t('catalogSearch'), autoFocus: true }),
+      selectable.length > 0 && h('button', {
+        type: 'button', className: 'ddw-control', disabled: busy,
+        onClick: () => select(selectable.map(repo => repo.path), !allSelected),
+      }, t(allSelected ? 'scanDeselectAll' : 'scanSelectAll')))
+      : h('p', { className: 'ddw-meta' }, t('scanNoRepositories')),
+    visible.length === 0 && result.repositories.length > 0 && h('p', { className: 'ddw-meta' }, t('catalogNoMatches')),
+    visible.length > 0 && h('ul', { className: 'ddw-library-list' }, visible.map(repo => {
+      const alreadySaved = saved.has(repo.path)
+      return h('li', { key: repo.path },
+        h('label', { className: 'ddw-scan-choice' },
+          h('input', {
+            type: 'checkbox', checked: alreadySaved || selected.has(repo.path), disabled: alreadySaved || busy,
+            onChange: event => select([repo.path], event.target.checked),
+          }),
+          h('span', { className: 'ddw-library-item' }, h('strong', null, repo.name), h('code', { className: 'ddw-meta' }, repo.relativePath)),
+          alreadySaved && h('span', { className: 'ddw-meta' }, t('scanSaved'))))
+    })),
+    catalog.error && h(CreationError, { error: catalog.error, t, language }),
+    busy && h('div', { role: 'status', className: 'ddw-loading' },
+      h('progress', { 'aria-label': t('catalogSaving') }), t('catalogSaving')),
+    h('div', { className: 'ddw-actions ddw-create-actions' },
+      h('button', { type: 'button', className: 'ddw-control', disabled: busy, onClick: onBack }, t('scanBack')),
+      h('button', {
+        type: 'button', className: 'ddw-control ddw-primary', disabled: busy || paths.length === 0,
+        onClick: () => onAdd(paths),
+      }, t('scanAddSelected', { n: paths.length }))))
+}
+
+export function RepositoryCatalogPanel({ renderFactorySlot, onClose, t, language }) {
+  const catalog = useRepositoryCatalog()
+  const [picking, setPicking] = useState(false)
+  const [pickerError, setPickerError] = useState(false)
+  const [scan, setScan] = useState(null)
+  const [imported, setImported] = useState(false)
+  const pendingScan = useRef(null)
+  useEffect(() => () => pendingScan.current?.abort(), [])
+
+  async function scanDirectory(path) {
+    setPicking(false)
+    setImported(false)
+    const request = new AbortController()
+    pendingScan.current = request
+    setScan({ path, pending: true })
+    try {
+      const result = await creationRequest({ action: 'catalog-scan', path }, request.signal)
+      if (!request.signal.aborted) setScan(result.state === 'ready' ? { result } : { error: { ...result, action: 'catalog-scan' } })
+    } catch {
+      if (!request.signal.aborted) setScan({ error: { code: 'unknown', action: 'catalog-scan' } })
+    } finally {
+      if (pendingScan.current === request) pendingScan.current = null
+    }
+  }
+  function closeScan() {
+    pendingScan.current?.abort()
+    pendingScan.current = null
+    setScan(null)
+    if (catalog.error?.action === 'catalog-add-many') void catalog.run('catalog-list')
+  }
+  async function importRepositories(paths) {
+    if (await catalog.run('catalog-add-many', { paths })) {
+      setScan(null)
+      setImported(true)
+    }
+  }
+  return h('section', { className: 'ddw-creator', 'aria-labelledby': 'ddw-catalog-title' },
+    h('div', { className: 'ddw-section-head' },
+      h('div', null, h('h2', { id: 'ddw-catalog-title' }, t(scan ? 'scanTitle' : 'repositoryCatalog')),
+        !scan && h('p', { className: 'ddw-meta' }, t('catalogHint'))),
+      h('div', { className: 'ddw-actions' },
+        !scan && h('button', { type: 'button', className: 'ddw-control', onClick: onClose }, t('catalogReturn')),
+        (!scan || scan.error) && h('button', {
+          type: 'button', className: 'ddw-control ddw-primary', 'aria-haspopup': 'dialog',
+          disabled: Boolean(catalog.busy) || picking, onClick: () => { setPickerError(false); setPicking(true) },
+        }, h(Icon, { name: 'plus' }), t('catalogAdd')))),
+    !scan ? h('div', null,
+      imported && h('p', { className: 'ddw-meta', role: 'status' }, t('scanAdded')),
+      h(SavedRepositoryList, { catalog, onRemove: path => { setImported(false); void catalog.run('catalog-remove', { path }) }, t, language, autoFocus: true }),
+      h('p', { className: 'ddw-meta' }, t('catalogStorageHint')))
+      : scan.result ? h(RepositoryScanResults, { result: scan.result, catalog, onAdd: importRepositories, onBack: closeScan, t, language })
+        : h('div', { className: 'ddw-library' },
+          scan.pending ? h('div', null,
+            h('p', { className: 'ddw-meta ddw-scan-path' }, h('code', null, scan.path)),
+            h('div', { role: 'status', className: 'ddw-loading' }, h('progress', { 'aria-label': t('scanWorking') }), t('scanWorking')))
+            : h(CreationError, { error: scan.error, t, language }),
+          h('div', { className: 'ddw-actions ddw-create-actions' },
+            h('button', { type: 'button', className: 'ddw-control', onClick: closeScan }, t(scan.pending ? 'scanCancel' : 'scanBack')))),
+    pickerError && h(CreationError, { error: { code: 'picker' }, t, language }),
+    picking && h(RepositoryDirectoryPicker, {
+      renderFactorySlot, t,
+      onPick: scanDirectory,
+      onCancel: () => setPicking(false), onError: () => { setPicking(false); setPickerError(true) },
+    }))
+}
+
+export function CreateWorkspaceForm({ renderFactorySlot, operation, sources, copyIntent, onCancel, onCreate, t, language }) {
+  const copySourceId = copyIntent?.workspaceId
+  const choosingSource = Boolean(copyIntent && !copySourceId && sources.length)
+  const [name, setName] = useState('')
+  const [sharedBranch, setSharedBranch] = useState('')
+  const [repositories, setRepositories] = useState([])
+  const [picking, setPicking] = useState(false)
+  const [inspecting, setInspecting] = useState(copySourceId ? 'copy-inspect' : null)
+  const [inspectError, setInspectError] = useState(null)
+  const [copiedFrom, setCopiedFrom] = useState(null)
+  const [selectedCopyId, setSelectedCopyId] = useState(copySourceId ?? '')
+  const catalog = useRepositoryCatalog()
+  const pending = useRef(null)
+  const formRef = useRef(null)
+  const errorRef = useRef(null)
+  const branchInput = useRef(null)
+  const titleCounts = useMemo(() => {
+    const counts = new Map()
+    for (const { title } of sources) counts.set(title, (counts.get(title) ?? 0) + 1)
+    return counts
+  }, [sources])
+  const busy = operation?.state === 'creating' ? 'create' : inspecting
+  const error = inspectError ?? (operation?.state === 'error' ? operation : null)
+  const unknownResult = error?.action === 'create' && error.code === 'unknown'
+  useEffect(() => {
+    if (copySourceId) void prepare({ action: 'copy-inspect', workspaceId: copySourceId })
+    return () => { pending.current?.abort(); pending.current = null }
+  }, [copySourceId])
+  useEffect(() => {
+    if (!error) return
+    const field = formRef.current?.querySelector('[aria-invalid="true"]')
+    ;(field ?? errorRef.current)?.focus()
+  }, [error])
+  useEffect(() => { if (copiedFrom !== null) branchInput.current?.focus() }, [copiedFrom])
+
+  const branchFor = repo => repo.branch.trim() || sharedBranch.trim()
+  const ready = name.trim() !== '' && repositories.length > 0 && repositories.every(repo => branchFor(repo))
+  const updateRepository = (path, changes) => setRepositories(current => current.map(repo =>
+    repo.path === path ? { ...repo, ...changes } : repo))
+  const invalid = (repo, field) => error?.repository === repo.path && error?.field === field
+    ? { 'aria-invalid': true, 'aria-describedby': 'ddw-creation-error' } : {}
+  const readyRepository = repo => ({ ...repo, base: repo.suggestedBase, branch: '' })
+  async function prepare(body) {
+    setPicking(false)
+    if (pending.current) return
+    const request = new AbortController()
+    pending.current = request
+    setInspectError(null)
+    setInspecting(body.action)
+    try {
+      const result = await creationRequest(body, request.signal)
+      if (request.signal.aborted) return
+      if (result.state !== 'ready') setInspectError({ ...result, action: body.action })
+      else if (body.action === 'copy-inspect') {
+        setName(current => current.trim() ? current : t('copyName', { name: result.title }))
+        setRepositories(result.repositories.map(readyRepository))
+        setCopiedFrom(result.title)
+      } else if (repositories.some(repo => repo.path === result.repository.path)) setInspectError({ code: 'duplicate' })
+      else setRepositories(current => [...current, readyRepository(result.repository)])
+    } catch {
+      if (!request.signal.aborted) setInspectError({ action: body.action, code: 'unknown' })
+    } finally {
+      if (pending.current === request) pending.current = null
+      if (!request.signal.aborted) setInspecting(null)
+    }
+  }
+  const submit = event => {
+    event.preventDefault()
+    if (!ready || busy || picking || unknownResult) return
+    setInspectError(null)
+    onCreate({
+      action: 'create', name: name.trim(),
+      repositories: repositories.map(repo => ({ path: repo.path, base: repo.base, branch: branchFor(repo) })),
+    })
+  }
+  const busyLabel = busy === 'create' ? 'creatingWorkspace' : busy === 'copy-inspect' ? 'copyLoading' : 'inspectingRepository'
+  return h('section', { className: 'ddw-creator', id: 'ddw-creator', 'aria-labelledby': 'ddw-creator-title' },
+    h('h2', { id: 'ddw-creator-title' }, t('createWorkspace')),
+    h('p', { className: 'ddw-meta' }, t('creationScope')),
+    h('form', { ref: formRef, onSubmit: submit, 'aria-busy': Boolean(busy) },
+      h('fieldset', { className: 'ddw-create-fields', disabled: Boolean(busy) },
+        h('div', { className: 'ddw-field-grid' },
+          h('label', null, t('workspaceName'), h('input', {
+            value: name, onChange: event => setName(event.target.value), placeholder: t('workspaceNameExample'), required: true, autoFocus: !choosingSource,
+          })),
+          h('label', null, t('sharedBranch'), h('input', {
+            ref: branchInput, value: sharedBranch, onChange: event => setSharedBranch(event.target.value), placeholder: t('sharedBranchExample'), spellCheck: false,
+          }))),
+        repositories.length === 0 && h('div', { className: 'ddw-field-grid ddw-copy-source' },
+          h('label', null, t('copyFromWorkspace'), h('select', {
+            value: selectedCopyId, disabled: sources.length === 0, autoFocus: choosingSource, onChange: event => setSelectedCopyId(event.target.value),
+          }, h('option', { value: '', disabled: true }, t(sources.length ? 'pickCopySource' : 'noCopySource')),
+          sources.map(source => h('option', { key: source.workspaceId, value: source.workspaceId },
+            titleCounts.get(source.title) > 1 ? `${source.title} — ${source.path}` : source.title)))),
+          h('button', {
+            type: 'button', className: 'ddw-control', disabled: !sources.some(source => source.workspaceId === selectedCopyId),
+            onClick: () => { void prepare({ action: 'copy-inspect', workspaceId: selectedCopyId }) },
+          }, t('loadCopySource'))),
+        copiedFrom !== null && repositories.length > 0 && h('p', { className: 'ddw-meta', role: 'status' }, t('copyLoaded', { name: copiedFrom })),
+        h('div', { className: 'ddw-section-head' },
+          h('div', null, h('h3', null, t('localRepositories')), h('p', { className: 'ddw-meta' }, t('chooseRepositories'))),
+          h('button', {
+            type: 'button', className: 'ddw-control', 'aria-haspopup': 'dialog',
+            onClick: () => setPicking(true),
+          }, h(Icon, { name: 'plus' }), t('chooseOtherRepository'))),
+        h('div', null, h('h3', null, t('savedRepositories')),
+          h(SavedRepositoryList, {
+            catalog, t, language, selectedPaths: repositories.map(repo => repo.path),
+            onChoose: path => { void prepare({ action: 'inspect', path }) },
+          })),
+        ...repositories.map(repo => h('fieldset', { key: repo.path, className: 'ddw-repository' },
+          h('legend', null, repo.name),
+          h('div', { className: 'ddw-section-head' }, h('code', { className: 'ddw-meta' }, repo.path),
+            h('button', {
+              type: 'button', className: 'ddw-control', onClick: () => {
+                if (repositories.length === 1) setCopiedFrom(null)
+                setRepositories(current => current.filter(item => item.path !== repo.path))
+              },
+            }, t('removeRepository', { name: repo.name }))),
+          h('div', { className: 'ddw-field-grid' },
+            h('label', null, t('baseBranch'), h('select', {
+              value: repo.base, onChange: event => updateRepository(repo.path, { base: event.target.value }), ...invalid(repo, 'base'),
+            }, ...repo.branches.map(branch => h('option', { key: branch, value: branch }, branch)))),
+            h('label', null, t('overrideBranch'), h('input', {
+              value: repo.branch, onChange: event => updateRepository(repo.path, { branch: event.target.value }),
+              placeholder: sharedBranch.trim() || t('useSharedBranch'), spellCheck: false, ...invalid(repo, 'branch'),
+            }))))),
+        h('p', { className: 'ddw-meta' }, t('gitPermissions'))),
+      busy && h('div', { role: 'status', className: 'ddw-loading' }, h('progress', { 'aria-label': t(busyLabel) }), t(busyLabel)),
+      error && h(CreationError, { error, t, language, elementRef: errorRef }),
+      h('div', { className: 'ddw-actions ddw-create-actions' },
+        h('button', {
+          type: 'button', className: unknownResult ? 'ddw-control ddw-primary' : 'ddw-control',
+          disabled: busy === 'create', onClick: onCancel,
+        }, t(unknownResult ? 'verifyCreation' : 'cancelCreation')),
+        !unknownResult && h('button', {
+          type: 'submit', className: 'ddw-control ddw-primary', disabled: !ready || Boolean(busy) || picking,
+        }, t('confirmCreation')))),
+    picking && h(RepositoryDirectoryPicker, {
+      renderFactorySlot, t,
+      onPick: path => { void prepare({ action: 'inspect', path }) }, onCancel: () => setPicking(false),
+      onError: () => { setPicking(false); setInspectError({ code: 'picker' }) },
+    }))
+}
