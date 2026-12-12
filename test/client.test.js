@@ -1187,13 +1187,25 @@ test('跨工作区活动覆盖最近五组之外的会话，空闲会话只放�
     const session = id => buttons().find(node => node.props['data-ddw-session-id'] === id)
     const workspace = name => buttons().find(node => node.props.className === 'ddw-recent-workspace' && node.props.title.startsWith(name))
     const stateOf = id => findNodes(session(id), node => node.props.className === 'ddw-recent-dot')[0].props['data-state']
+    const more = id => buttons().find(node => node.props['data-ddw-more'] === id)
+    const toggle = () => buttons().find(node => node.props.className === 'ddw-recent-toggle')
     assert.equal(workspace('Current'), undefined)
     assert.equal(buttons().filter(node => node.props.className === 'ddw-recent-workspace').length, 5)
     assert.equal(workspace('extra-2'), undefined)
     assert.deepEqual(findNodes(env.renderSidebar(), node => node.props['data-ddw-activity']).map(node => node.props['data-ddw-activity']),
-      ['waiting', 'failed', 'running', 'unread'])
+      ['waiting', 'failed', 'unread', 'running'])
     assert.deepEqual(buttons().flatMap(node => node.props['data-ddw-session-id'] ?? []),
-      ['wait', 'extra-2', 'recent-failure', 'newer-run', 'older-run', 'single-task', 'ended-task', 'recent-idle', 'extra-4', 'extra-3'])
+      ['wait', 'extra-2', 'recent-failure', 'single-task', 'newer-run', 'older-run', 'ended-task', 'recent-idle', 'extra-4', 'extra-3'])
+    assert.equal(more('ws-history'), undefined, '归档、草稿、子会话与未读失败不进入空闲会话')
+    assert.equal(toggle().props['aria-expanded'], true)
+    toggle().props.onClick()
+    assert.equal(toggle().props['aria-expanded'], false)
+    assert.equal(env.localStorage.getItem('dsh-panel.recent-collapsed'), '1')
+    assert.equal(workspace('History'), undefined)
+    assert.deepEqual(buttons().flatMap(node => node.props['data-ddw-session-id'] ?? []),
+      ['wait', 'extra-2', 'recent-failure', 'single-task', 'newer-run', 'older-run'])
+    toggle().props.onClick()
+    assert.equal(env.localStorage.getItem('dsh-panel.recent-collapsed'), null)
     assert.equal(stateOf('wait'), 'waiting')
     assert.equal(stateOf('newer-run'), 'running')
     assert.equal(stateOf('recent-failure'), 'failed')
@@ -1206,6 +1218,8 @@ test('跨工作区活动覆盖最近五组之外的会话，空闲会话只放�
       .set('single-task', { completionUnread: false }))
     assert.equal(stateOf('recent-failure'), 'idle', '读过的失败不继续显示红点')
     assert.equal(stateOf('single-task'), 'idle', '读过的正常结果不继续显示绿点')
+    assert.equal(session('ended-task'), undefined, '每个工作区默认只列出一条最新空闲会话')
+    assert.equal(more('ws-history').props['aria-expanded'], false)
     const time = findNodes(session('wait'), node => node.type === 'time')[0]
     assert.equal(time.props.dateTime, new Date(10).toISOString())
     assert.match(time.children[0], /^recentTime\./)
@@ -1216,6 +1230,9 @@ test('跨工作区活动覆盖最近五组之外的会话，空闲会话只放�
     assert.equal(env.sessionObs.getSnapshot().byId['newer-run'].retainedBy.mainView, 1)
     assert.equal(workspace('Active'), undefined)
     assert.ok(workspace('Current'))
+    more('ws-history').props.onClick()
+    assert.equal(more('ws-history').props['aria-expanded'], true)
+    assert.equal(env.sessionObs.getSnapshot().byId['newer-run'].retainedBy.mainView, 1, '展开不会跳转')
     session('ended-task').props.onClick()
     await flushMicrotasks()
     assert.equal(env.sessionObs.getSnapshot().byId['ended-task'].retainedBy.mainView, 1)
@@ -1226,9 +1243,15 @@ test('跨工作区活动覆盖最近五组之外的会话，空闲会话只放�
       'older-run': { ...state.byId['older-run'], running: false }, 'newer-run': { ...state.byId['newer-run'], running: false },
     } }))
     assert.equal(stateOf('newer-run'), 'failed', '运行结束后未读失败进入失败分组')
+    assert.equal(session('older-run'), undefined)
+    more('ws-active').props.onClick()
     assert.equal(stateOf('older-run'), 'idle')
     env.statusObs.set(current => new Map(current).set('newer-run', { completionUnread: false }))
-    assert.ok(session('wait') && session('recent-idle') && session('newer-run'))
+    assert.ok(session('wait') && session('recent-idle') && session('newer-run') && session('older-run'))
+    assert.equal(buttons().filter(node => node.props['data-ddw-session-id'] === 'newer-run').length, 1)
+    more('ws-active').props.onClick()
+    assert.ok(session('wait') && session('recent-idle'))
+    assert.equal(session('newer-run'), undefined)
     assert.equal(session('older-run'), undefined)
     session('extra-2').props.onClick()
     await flushMicrotasks()
@@ -1236,6 +1259,30 @@ test('跨工作区活动覆盖最近五组之外的会话，空闲会话只放�
   } finally {
     env.dispose()
   }
+})
+
+test('最近工作区恢复折叠后仍展示新增待处理，点击提醒能直达对应会话', async () => {
+  const env = mountClient({
+    storage: { 'dsh-panel.recent-collapsed': '1' },
+    workspaces: [{ workspaceId: 'a', title: 'Workspace A', path: '/tmp/a', sessionIds: ['old', 'latest'] }],
+    sessions: {
+      old: { id: 'old', displayTitle: '待确认的较长会话标题', updatedAt: 1, retainedBy: {} },
+      latest: { id: 'latest', displayTitle: 'latest', updatedAt: 2, retainedBy: {} },
+    },
+  })
+  try {
+    const nodes = predicate => findNodes(env.renderSidebar(), predicate)
+    assert.equal(nodes(node => node.props.className === 'ddw-recent-toggle')[0].props['aria-expanded'], false)
+    assert.equal(nodes(node => node.props['data-ddw-session-id']).length, 0)
+    env.statusObs.set(new Map([['old', { pendingInteraction: true }]]))
+    const [alert] = nodes(node => node.props['data-ddw-session-id'] === 'old')
+    assert.ok(alert.props['aria-label'].includes('待确认的较长会话标题'))
+    assert.equal(nodes(node => node.props['data-ddw-session-id'] === 'latest').length, 0)
+    alert.props.onClick()
+    await flushMicrotasks()
+    assert.equal(env.sessionObs.getSnapshot().byId.old.retainedBy.mainView, 1)
+    assert.equal(env.localStorage.getItem('dsh-panel.recent-collapsed'), '1')
+  } finally { env.dispose() }
 })
 
 test('总览按状态筛选并直达会话，标题搜索排除归档和子会话，普通卡片仍恢复上次打开', async () => {

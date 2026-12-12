@@ -10,6 +10,7 @@ export const activeStates = ['waiting', 'running', 'failed', 'unread']
 export const memoryKey = workspaceId => `dsh-panel.last-session:${workspaceId}`
 export const legacyMemoryKey = workspaceId => `dsh.devdesk-workspace-cards.last-session:${workspaceId}`
 export const cardPinsKey = 'dsh-panel.pinned'
+export const recentCollapsedKey = 'dsh-panel.recent-collapsed'
 export const legacyCardPinsKey = 'dsh.devdesk-workspace-cards.pinned'
 export const preferredEditorKey = 'dsh-panel.preferred-editor'
 export const globalFollowKey = 'dsh-panel.editor-follow'

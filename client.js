@@ -61,6 +61,7 @@ var __dshPanelPlugin = (() => {
   var memoryKey = (workspaceId) => `dsh-panel.last-session:${workspaceId}`;
   var legacyMemoryKey = (workspaceId) => `dsh.devdesk-workspace-cards.last-session:${workspaceId}`;
   var cardPinsKey = "dsh-panel.pinned";
+  var recentCollapsedKey = "dsh-panel.recent-collapsed";
   var legacyCardPinsKey = "dsh.devdesk-workspace-cards.pinned";
   var preferredEditorKey = "dsh-panel.preferred-editor";
   var globalFollowKey = "dsh-panel.editor-follow";
@@ -1841,6 +1842,9 @@ var __dshPanelPlugin = (() => {
       recentWorkspaces: "\u6700\u8FD1\u5DE5\u4F5C\u533A",
       ended: "\u5DF2\u7ED3\u675F",
       moreActiveSessions: "\u53E6\u6709 {n} \u4E2A\u8FDB\u884C\u4E2D\u7684\u4F1A\u8BDD",
+      moreSessions: "\u5C55\u5F00 {name} \u7684\u53E6\u5916 {n} \u4E2A\u4F1A\u8BDD",
+      lessSessions: "\u6536\u8D77 {name} \u7684\u5176\u4ED6\u4F1A\u8BDD",
+      recentSaveError: "\u65E0\u6CD5\u8BB0\u4F4F\u6700\u8FD1\u5DE5\u4F5C\u533A\u7684\u6298\u53E0\u72B6\u6001\u3002",
       "recentTime.now": "\u521A\u521A",
       "recentTime.minutes": "{n}\u5206\u949F",
       "recentTime.hours": "{n}\u5C0F\u65F6",
@@ -2101,6 +2105,9 @@ var __dshPanelPlugin = (() => {
       recentWorkspaces: "Recent workspaces",
       ended: "Finished",
       moreActiveSessions: "{n} more active sessions",
+      moreSessions: "Show {n} more sessions in {name}",
+      lessSessions: "Show fewer sessions in {name}",
+      recentSaveError: "Could not save the recent workspaces expansion state.",
       "recentTime.now": "now",
       "recentTime.minutes": "{n}min",
       "recentTime.hours": "{n}h",
@@ -3259,7 +3266,7 @@ var __dshPanelPlugin = (() => {
   var import_react11 = __toESM(require_react(), 1);
 
   // src/client/recent.css
-  var recent_default = '.ddw-recent { box-sizing: border-box; flex: 1 1 0; min-width: 0; padding: 6px 8px; border-top: 1px solid var(--dsw-alias-border-l1); }\n.ddw-recent h2 { margin: 0; padding: 3px 8px; font-size: 12px; font-weight: 500; color: var(--dsw-alias-label-secondary); }\n.ddw-recent ul { list-style: none; margin: 0; padding: 0; }\n/* \u9AD8\u7A97\u6309\u5185\u5BB9\u653E\u6EE1\u4E94\u7EC4\uFF1B\u7ED9\u4E0A\u65B9\u5BFC\u822A\u3001\u4F1A\u8BDD\u5217\u8868\u548C\u8D26\u53F7\u533A\u7559\u51FA\u7A7A\u95F4\uFF0C\u77ED\u7A97\u4FDD\u6301\u539F\u6765\u7684\u6BD4\u4F8B\u3002 */\n.ddw-recent .ddw-recent-list { display: grid; gap: 3px; margin-top: 2px; padding: 2px; max-height: max(30dvh, calc(100dvh - 22rem)); overflow: auto; }\n.ddw-recent .ddw-recent-sessions { padding-inline-start: 10px; }\n.ddw-recent li { min-width: 0; }\n.ddw-recent button { display: grid; grid-template-columns: 16px minmax(0, 1fr) auto; align-items: center; gap: 8px; width: 100%; padding: 0 6px; border: 0; border-radius: var(--dsw-radius-md); background: transparent; color: var(--dsw-alias-label-primary); font: inherit; text-align: start; cursor: pointer; }\n.ddw-recent .ddw-recent-workspace { min-height: 26px; font-size: 12px; color: var(--dsw-alias-label-secondary); }\n.ddw-recent .ddw-recent-session { min-height: 32px; font-size: 14px; line-height: 20px; }\n.ddw-recent [data-ddw-activity] { padding-bottom: 6px; border-bottom: 1px solid var(--dsw-alias-border-l1); }\n.ddw-recent [data-ddw-activity] button { padding-block: 4px; }\n.ddw-recent-label small { display: block; font-size: 11px; line-height: 16px; color: var(--dsw-alias-label-secondary); }\n.ddw-recent button:hover:not([aria-disabled]) { background: var(--dsw-alias-interactive-bg-hover); }\n.ddw-recent button[aria-disabled] { cursor: default; }\n.ddw-recent button:focus-visible { outline: 2px solid var(--dsw-alias-brand-primary); outline-offset: -2px; }\n.ddw-recent-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }\n.ddw-recent-meta { color: var(--dsw-alias-label-tertiary); font-size: 10px; line-height: 16px; white-space: nowrap; font-variant-numeric: tabular-nums; }\n.ddw-recent-dot { justify-self: center; width: 6px; height: 6px; border-radius: 50%; background: var(--dsw-alias-state-idle-primary); }\n.ddw-recent-dot[data-state="waiting"] { background: var(--dsw-alias-state-warn-primary); }\n.ddw-recent-dot[data-state="unread"] { background: var(--dsw-alias-state-success-primary); }\n.ddw-recent-dot[data-state="failed"] { background: var(--dsw-alias-state-error-primary); }\n.ddw-recent-dot[data-state="running"] { box-sizing: border-box; width: 12px; height: 12px; background: transparent; border: 1px solid var(--dsw-alias-border-l2); border-top-color: var(--dsw-alias-label-tertiary); animation: ddw-recent-spin 1.5s linear infinite; }\n@keyframes ddw-recent-spin { to { transform: rotate(1turn); } }\n@media (prefers-reduced-motion: reduce) { .ddw-recent-dot[data-state="running"] { animation: none; } }\n';
+  var recent_default = '.ddw-recent { box-sizing: border-box; flex: 1 1 0; min-width: 0; padding: 6px 8px; border-top: 1px solid var(--dsw-alias-border-l1); }\n.ddw-recent h2 { margin: 0; flex: none; font-size: 12px; font-weight: 500; color: var(--dsw-alias-label-secondary); }\n.ddw-recent ul { list-style: none; margin: 0; padding: 0; }\n/* \u6D3B\u52A8\u4E0E\u5386\u53F2\u5206\u522B\u6EDA\u52A8\uFF0C\u5386\u53F2\u5148\u8BA9\u51FA\u7A7A\u95F4\uFF1B\u6807\u9898\u59CB\u7EC8\u53EF\u89C1\uFF0C\u6536\u8D77\u540E\u4E0D\u518D\u5360\u7528\u5217\u8868\u9AD8\u5EA6\u3002 */\n.ddw-recent-list {\n  --list-height: max(30dvh, calc(100dvh - 22rem));\n  --toggle-height: 30px;\n  --history-space: 0px;\n  display: flex; flex-direction: column; padding: 0 2px; max-height: var(--list-height);\n}\n.ddw-recent-list:has(> .ddw-recent-groups) { --history-space: min(58px, 10dvh); }\n.ddw-activities,.ddw-recent-groups { overflow-y: auto; overscroll-behavior: contain; }\n.ddw-activities { box-sizing: border-box; flex: none; max-height: calc(var(--list-height) - var(--toggle-height) - var(--history-space) - 4px); padding-bottom: 6px; border-bottom: 1px solid var(--dsw-alias-border-l1); margin-bottom: 4px; }\n.ddw-activities h2 { padding: 5px 7px 2px; }\n.ddw-recent-groups { min-height: 0; }\n.ddw-recent-groups > li + li { margin-top: 5px; }\n.ddw-recent-head { display: flex; align-items: center; }\n.ddw-recent li { min-width: 0; }\n.ddw-recent button { box-sizing: border-box; display: grid; grid-template-columns: 16px minmax(0, 1fr) auto; align-items: center; gap: 8px; width: 100%; min-width: 0; padding: 0 7px; border: 0; border-radius: var(--dsw-radius-md); background: transparent; color: var(--dsw-alias-label-primary); font: inherit; text-align: start; cursor: pointer; }\n.ddw-recent .ddw-recent-toggle { grid-template-columns: 1fr auto; height: var(--toggle-height); color: inherit; font-weight: 600; }\n.ddw-recent .ddw-recent-more { flex: 0 0 28px; height: 26px; display: grid; place-items: center; grid-template-columns: 1fr; color: var(--dsw-alias-label-secondary); }\n.ddw-recent button[aria-expanded=false] svg { transform: rotate(-90deg); }\n.ddw-recent .ddw-recent-workspace { grid-template-columns: 16px minmax(0, 1fr); min-height: 26px; font-size: 12px; color: var(--dsw-alias-label-secondary); }\n.ddw-recent .ddw-recent-session { min-height: 29px; font-size: 13px; line-height: 19px; }\n.ddw-recent .ddw-recent-sessions button { grid-template-columns: minmax(0, 1fr) auto; padding-inline-start: 31px; }\n.ddw-recent-sessions .ddw-recent-dot { display: none; }\n.ddw-activities .ddw-recent-session { padding-block: 6px; row-gap: 2px; }\n.ddw-activities button > span.ddw-recent-label { grid-column: 2 / -1; }\n.ddw-activities [data-ddw-activity]:not([data-ddw-activity="running"]) button > span.ddw-recent-label { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; white-space: normal; overflow-wrap: anywhere; }\n.ddw-activities .ddw-recent-dot { align-self: start; margin-top: 7px; }\n.ddw-activities .ddw-recent-dot[data-state="running"] { margin-top: 4px; }\n.ddw-activities small { grid-column: 2; font-size: 11px; line-height: 16px; color: var(--dsw-alias-label-secondary); }\n.ddw-recent button:hover:not([aria-disabled]) { background: var(--dsw-alias-interactive-bg-hover); }\n.ddw-recent button[aria-disabled] { cursor: default; }\n.ddw-recent button:focus-visible { outline: 2px solid var(--dsw-alias-brand-primary); outline-offset: -2px; }\n.ddw-recent-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }\n.ddw-recent-meta { color: var(--dsw-alias-label-tertiary); font-size: 10px; line-height: 16px; white-space: nowrap; font-variant-numeric: tabular-nums; }\n.ddw-recent-dot { justify-self: center; width: 6px; height: 6px; border-radius: 50%; background: var(--dsw-alias-state-idle-primary); }\n.ddw-recent-dot[data-state="waiting"] { background: var(--dsw-alias-state-warn-primary); }\n.ddw-recent-dot[data-state="unread"] { background: var(--dsw-alias-state-success-primary); }\n.ddw-recent-dot[data-state="failed"] { background: var(--dsw-alias-state-error-primary); }\n.ddw-recent-dot[data-state="running"] { box-sizing: border-box; width: 12px; height: 12px; background: transparent; border: 1px solid var(--dsw-alias-border-l2); border-top-color: var(--dsw-alias-label-tertiary); animation: ddw-recent-spin 1.5s linear infinite; }\n@keyframes ddw-recent-spin { to { transform: rotate(1turn); } }\n@media (prefers-reduced-motion: reduce) { .ddw-recent-dot[data-state="running"] { animation: none; } }\n';
 
   // src/client/sidebar.js
   function makeRememberSession(memory) {
@@ -3425,6 +3432,43 @@ var __dshPanelPlugin = (() => {
     if (days < 365) return t("recentTime.months", { n: Math.floor(days / 30) });
     return t("recentTime.years", { n: Math.floor(days / 365) });
   }
+  function RecentWorkspace({ card, opening, select, sessionButton, t }) {
+    const [expanded, setExpanded] = (0, import_react11.useState)(false);
+    const { workspaceId, title } = card.workspace;
+    const idle = card.rows.filter((row) => row.state === "idle").sort((a, b) => b.updatedAt - a.updatedAt);
+    const action = t(expanded ? "lessSessions" : "moreSessions", { name: title, n: idle.length - 1 });
+    return (0, import_react11.createElement)(
+      "li",
+      null,
+      (0, import_react11.createElement)(
+        "div",
+        { className: "ddw-recent-head" },
+        (0, import_react11.createElement)("button", {
+          type: "button",
+          className: "ddw-recent-workspace",
+          title,
+          "aria-disabled": opening || void 0,
+          onClick: () => {
+            void select(workspaceId);
+          }
+        }, (0, import_react11.createElement)(Icon, { name: "folder", size: 14 }), (0, import_react11.createElement)("span", { className: "ddw-recent-label" }, title)),
+        idle.length > 1 && (0, import_react11.createElement)("button", {
+          type: "button",
+          className: "ddw-recent-more",
+          "data-ddw-more": workspaceId,
+          title: action,
+          "aria-label": action,
+          "aria-expanded": expanded,
+          onClick: () => setExpanded(!expanded)
+        }, (0, import_react11.createElement)(Icon, { name: "chevronDown", size: 14 }))
+      ),
+      idle.length > 0 && (0, import_react11.createElement)(
+        "ul",
+        { className: "ddw-recent-sessions", "aria-label": title },
+        (expanded ? idle : [idle[0]]).map((row) => sessionButton(card, row, false))
+      )
+    );
+  }
   function RecentWorkspaces({ useSessions, useWorkspaces, useSessionStatus, currentWorkspaceId, openWorkspace, notify, t }) {
     const workspaces = useWorkspaces((state) => state.items);
     const archived = useWorkspaces((state) => state.archivedSessionIds);
@@ -3432,6 +3476,22 @@ var __dshPanelPlugin = (() => {
     const statuses = useSessionStatus((state) => state);
     const cards = (0, import_react11.useMemo)(() => buildBoard(workspaces.filter((item) => item.workspaceId !== currentWorkspaceId), summaries, statuses, archived).filter((card) => card.latest).sort((a, b) => b.latest.updatedAt - a.latest.updatedAt), [workspaces, summaries, archived, statuses, currentWorkspaceId]);
     const [opening, setOpening] = (0, import_react11.useState)(false);
+    const [collapsed, setCollapsed] = (0, import_react11.useState)(() => {
+      try {
+        return window.localStorage.getItem(recentCollapsedKey) === "1";
+      } catch {
+        return false;
+      }
+    });
+    function toggleRecent() {
+      setCollapsed(!collapsed);
+      try {
+        if (collapsed) window.localStorage.removeItem(recentCollapsedKey);
+        else window.localStorage.setItem(recentCollapsedKey, "1");
+      } catch {
+        notify(t("recentSaveError"));
+      }
+    }
     async function select(workspaceId, sessionId) {
       if (opening) return;
       setOpening(true);
@@ -3463,16 +3523,12 @@ var __dshPanelPlugin = (() => {
           }
         },
         (0, import_react11.createElement)("span", { className: "ddw-recent-dot", "data-state": row.state, "aria-hidden": true }),
-        (0, import_react11.createElement)(
-          "span",
-          { className: "ddw-recent-label" },
-          row.title,
-          showGroup && (0, import_react11.createElement)("small", { className: "ddw-recent-label" }, card.title)
-        ),
+        (0, import_react11.createElement)("span", { className: "ddw-recent-label" }, row.title),
+        showGroup && (0, import_react11.createElement)("small", { className: "ddw-recent-label" }, card.title),
         (0, import_react11.createElement)("time", { className: "ddw-recent-meta", dateTime: new Date(row.updatedAt).toISOString() }, time)
       ));
     }
-    const groups = ["waiting", "failed", "running", "unread"].map((state) => {
+    const groups = ["waiting", "failed", "unread", "running"].map((state) => {
       const matches = matchingSessions(cards, state);
       if (!matches.length) return null;
       return (0, import_react11.createElement)(
@@ -3481,7 +3537,7 @@ var __dshPanelPlugin = (() => {
         (0, import_react11.createElement)("h2", null, t(`count.${state}`, { n: matches.length })),
         (0, import_react11.createElement)("ul", null, matches.map(({ card, row }) => sessionButton(card, row, true)))
       );
-    });
+    }).filter(Boolean);
     return (0, import_react11.createElement)(
       "nav",
       { className: "ddw-recent", "aria-label": title, "aria-busy": opening || void 0 },
@@ -3489,26 +3545,21 @@ var __dshPanelPlugin = (() => {
       (0, import_react11.createElement)(
         "div",
         { className: "ddw-recent-list" },
-        groups,
-        (0, import_react11.createElement)("h2", null, title),
-        (0, import_react11.createElement)("ul", null, cards.slice(0, 5).map((card) => {
-          const { workspaceId, title: label } = card.workspace;
-          const items = card.rows.filter((row) => row.state === "idle").sort((a, b) => b.updatedAt - a.updatedAt).slice(0, 2);
-          return (0, import_react11.createElement)(
-            "li",
-            { key: workspaceId },
-            (0, import_react11.createElement)("button", {
-              type: "button",
-              className: "ddw-recent-workspace",
-              title: label,
-              "aria-disabled": opening || void 0,
-              onClick: () => {
-                void select(workspaceId);
-              }
-            }, (0, import_react11.createElement)(Icon, { name: "folder", size: 14 }), (0, import_react11.createElement)("span", { className: "ddw-recent-label" }, label)),
-            items.length > 0 && (0, import_react11.createElement)("ul", { className: "ddw-recent-sessions", "aria-label": label }, items.map((row) => sessionButton(card, row, false)))
-          );
-        }))
+        groups.length > 0 && (0, import_react11.createElement)("div", { className: "ddw-activities" }, groups),
+        (0, import_react11.createElement)("h2", null, (0, import_react11.createElement)("button", {
+          type: "button",
+          className: "ddw-recent-toggle",
+          "aria-expanded": !collapsed,
+          onClick: toggleRecent
+        }, title, (0, import_react11.createElement)(Icon, { name: "chevronDown", size: 14 }))),
+        !collapsed && (0, import_react11.createElement)("ul", { className: "ddw-recent-groups" }, cards.slice(0, 5).map((card) => (0, import_react11.createElement)(RecentWorkspace, {
+          key: card.key,
+          card,
+          opening,
+          select,
+          sessionButton,
+          t
+        })))
       )
     );
   }

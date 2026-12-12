@@ -1,5 +1,5 @@
 import { createElement as h, Fragment, useEffect, useMemo, useState, useSyncExternalStore } from 'react'
-import { legacyMemoryKey, memoryKey } from './constants.js'
+import { legacyMemoryKey, memoryKey, recentCollapsedKey } from './constants.js'
 import { Icon } from './icons.js'
 import recentStyles from './recent.css'
 import { buildBoard, firstSession, focusedSessionId, matchingSessions, ordinary, workspaceSessions } from './utils.js'
@@ -191,6 +191,25 @@ function recentTimeLabel(at, now, t) {
   return t('recentTime.years', { n: Math.floor(days / 365) })
 }
 
+function RecentWorkspace({ card, opening, select, sessionButton, t }) {
+  const [expanded, setExpanded] = useState(false)
+  const { workspaceId, title } = card.workspace
+  const idle = card.rows.filter(row => row.state === 'idle').sort((a, b) => b.updatedAt - a.updatedAt)
+  const action = t(expanded ? 'lessSessions' : 'moreSessions', { name: title, n: idle.length - 1 })
+  return h('li', null,
+    h('div', { className: 'ddw-recent-head' },
+      h('button', {
+        type: 'button', className: 'ddw-recent-workspace', title, 'aria-disabled': opening || undefined,
+        onClick: () => { void select(workspaceId) },
+      }, h(Icon, { name: 'folder', size: 14 }), h('span', { className: 'ddw-recent-label' }, title)),
+      idle.length > 1 && h('button', {
+        type: 'button', className: 'ddw-recent-more', 'data-ddw-more': workspaceId,
+        title: action, 'aria-label': action, 'aria-expanded': expanded, onClick: () => setExpanded(!expanded),
+      }, h(Icon, { name: 'chevronDown', size: 14 }))),
+    idle.length > 0 && h('ul', { className: 'ddw-recent-sessions', 'aria-label': title },
+      (expanded ? idle : [idle[0]]).map(row => sessionButton(card, row, false))))
+}
+
 function RecentWorkspaces({ useSessions, useWorkspaces, useSessionStatus, currentWorkspaceId, openWorkspace, notify, t }) {
   const workspaces = useWorkspaces(state => state.items)
   const archived = useWorkspaces(state => state.archivedSessionIds)
@@ -199,6 +218,17 @@ function RecentWorkspaces({ useSessions, useWorkspaces, useSessionStatus, curren
   const cards = useMemo(() => buildBoard(workspaces.filter(item => item.workspaceId !== currentWorkspaceId), summaries, statuses, archived)
     .filter(card => card.latest).sort((a, b) => b.latest.updatedAt - a.latest.updatedAt), [workspaces, summaries, archived, statuses, currentWorkspaceId])
   const [opening, setOpening] = useState(false)
+  const [collapsed, setCollapsed] = useState(() => {
+    try { return window.localStorage.getItem(recentCollapsedKey) === '1' }
+    catch { return false }
+  })
+  function toggleRecent() {
+    setCollapsed(!collapsed)
+    try {
+      if (collapsed) window.localStorage.removeItem(recentCollapsedKey)
+      else window.localStorage.setItem(recentCollapsedKey, '1')
+    } catch { notify(t('recentSaveError')) }
+  }
   async function select(workspaceId, sessionId) {
     if (opening) return
     setOpening(true)
@@ -217,30 +247,28 @@ function RecentWorkspaces({ useSessions, useWorkspaces, useSessionStatus, curren
       'aria-disabled': opening || undefined, 'data-ddw-session-id': row.id,
       onClick: () => { void select(card.workspace.workspaceId, row.id) },
     }, h('span', { className: 'ddw-recent-dot', 'data-state': row.state, 'aria-hidden': true }),
-    h('span', { className: 'ddw-recent-label' }, row.title,
-      showGroup && h('small', { className: 'ddw-recent-label' }, card.title)),
+    h('span', { className: 'ddw-recent-label' }, row.title),
+    showGroup && h('small', { className: 'ddw-recent-label' }, card.title),
     h('time', { className: 'ddw-recent-meta', dateTime: new Date(row.updatedAt).toISOString() }, time)))
   }
   // 先取所有工作区的非空闲会话，再限制最近分组数量，旧工作区的待处理不会被挤掉。
-  const groups = ['waiting', 'failed', 'running', 'unread'].map(state => {
+  const groups = ['waiting', 'failed', 'unread', 'running'].map(state => {
     const matches = matchingSessions(cards, state)
     if (!matches.length) return null
     return h('section', { key: state, 'data-ddw-activity': state },
       h('h2', null, t(`count.${state}`, { n: matches.length })),
       h('ul', null, matches.map(({ card, row }) => sessionButton(card, row, true))))
-  })
+  }).filter(Boolean)
   return h('nav', { className: 'ddw-recent', 'aria-label': title, 'aria-busy': opening || undefined },
-    h('style', null, recentStyles), h('div', { className: 'ddw-recent-list' }, groups, h('h2', null, title),
-    h('ul', null, cards.slice(0, 5).map(card => {
-      const { workspaceId, title: label } = card.workspace
-      const items = card.rows.filter(row => row.state === 'idle').sort((a, b) => b.updatedAt - a.updatedAt).slice(0, 2)
-      return h('li', { key: workspaceId }, h('button', {
-        type: 'button', className: 'ddw-recent-workspace', title: label,
-        'aria-disabled': opening || undefined,
-        onClick: () => { void select(workspaceId) },
-      }, h(Icon, { name: 'folder', size: 14 }), h('span', { className: 'ddw-recent-label' }, label)),
-      items.length > 0 && h('ul', { className: 'ddw-recent-sessions', 'aria-label': label }, items.map(row => sessionButton(card, row, false))))
-    }))))
+    h('style', null, recentStyles),
+    h('div', { className: 'ddw-recent-list' },
+      groups.length > 0 && h('div', { className: 'ddw-activities' }, groups),
+      h('h2', null, h('button', {
+        type: 'button', className: 'ddw-recent-toggle', 'aria-expanded': !collapsed, onClick: toggleRecent,
+      }, title, h(Icon, { name: 'chevronDown', size: 14 }))),
+      !collapsed && h('ul', { className: 'ddw-recent-groups' }, cards.slice(0, 5).map(card => h(RecentWorkspace, {
+        key: card.key, card, opening, select, sessionButton, t,
+      })))))
 }
 
 export function makeWorkspaceSidebar(ctx, reveal, openWorkspace, notify) {
