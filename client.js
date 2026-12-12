@@ -49,7 +49,7 @@ var __dshPanelPlugin = (() => {
   __export(index_exports, {
     default: () => index_default
   });
-  var import_react15 = __toESM(require_react(), 1);
+  var import_react16 = __toESM(require_react(), 1);
 
   // src/client/constants.js
   var panel = "dsh-panel";
@@ -69,6 +69,68 @@ var __dshPanelPlugin = (() => {
   var gitTargetKey = (workspaceId) => `dsh-panel.git-target:${workspaceId}`;
 
   // src/client/editor-follow.js
+  var import_react2 = __toESM(require_react(), 1);
+
+  // src/client/icons.js
+  var import_react = __toESM(require_react(), 1);
+  var symbols = {
+    board: "M4 4h16v6H4zM4 14h6v6H4zM14 14h6v6h-6z",
+    folder: "M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z",
+    next: "m9 6 6 6-6 6",
+    search: "M20 20l-4-4m2-5a7 7 0 1 1-14 0 7 7 0 0 1 14 0Z",
+    refresh: "M20 4v5h-5M4 20v-5h5m11-3a8 8 0 0 0-14-5l-2 2m16 6-2 2a8 8 0 0 1-14-5",
+    list: "M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01",
+    pin: "m12 16-5-5m5 5 3-3 4-1 2-2-7-7-2 2-1 4-4 4 5 5m0-2-7 7",
+    unpin: "m3 3 18 18M9 9l-5 2 9 9 2-5M10 5l2-2 9 9-2 2M9 15l-6 6",
+    details: "M5 3h14v18H5zM9 8h6m-6 4h6m-6 4h3",
+    editor: "m7 7-5 5 5 5m10-10 5 5-5 5M14 4l-4 16",
+    link: "M10 13a5 5 0 0 0 7 .1l3-3a5 5 0 0 0-7-7l-1.7 1.7M14 11a5 5 0 0 0-7-.1l-3 3a5 5 0 0 0 7 7l1.7-1.7",
+    unlink: "M8 9l-4 4a5 5 0 0 0 7 7l4-4M16 15l4-4a5 5 0 0 0-7-7L9 8M3 3l18 18",
+    chat: "M5 4h14a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H9l-6 4V6a2 2 0 0 1 2-2Z",
+    activity: "M4 20V10m8 10V4m8 16V8",
+    external: "M14 4h6v6m0-6L10 14M9 5H5a1 1 0 0 0-1 1v13a1 1 0 0 0 1 1h13a1 1 0 0 0 1-1v-4",
+    plus: "M12 5v14M5 12h14",
+    copy: "M8 8h12v12H8zM16 8V4H4v12h4",
+    chevronDown: "m6 9 6 6 6-6",
+    close: "M18 6 6 18M6 6l12 12",
+    branch: "M6 3v12M18 9a3 3 0 1 0 0-6 3 3 0 0 0 0 6ZM6 21a3 3 0 1 0 0-6 3 3 0 0 0 0 6ZM18 9a9 9 0 0 1-9 9"
+  };
+  function Icon({ name, size = 16 }) {
+    return (0, import_react.createElement)("svg", {
+      width: size,
+      height: size,
+      viewBox: "0 0 24 24",
+      fill: "none",
+      stroke: "currentColor",
+      strokeWidth: 1.6,
+      strokeLinecap: "round",
+      strokeLinejoin: "round",
+      "aria-hidden": true
+    }, (0, import_react.createElement)("path", { d: symbols[name] }));
+  }
+
+  // src/client/editor-follow.js
+  function EditorButton({ ctx, editorNavigation, editor, workspaceId, compact, t }) {
+    const [opening, setOpening] = (0, import_react2.useState)(false);
+    const label = opening ? t("opening") : t("openInEditor", { editor: editor.name });
+    async function openEditor() {
+      setOpening(true);
+      try {
+        await editorNavigation.open(workspaceId);
+      } catch {
+        if (editorNavigation.open) ctx.contextMenus.notify(t("openInEditorFailed", { editor: editor.name }));
+      } finally {
+        setOpening(false);
+      }
+    }
+    return (0, import_react2.createElement)("button", {
+      type: "button",
+      disabled: opening,
+      onClick: openEditor,
+      "aria-busy": opening,
+      ...compact ? { className: "ddw-card-editor", title: label, "aria-label": label } : { "data-ddw-environment-editor": true }
+    }, (0, import_react2.createElement)(Icon, { name: compact ? "editor" : "folder", size: compact ? 16 : 13 }), !compact && label);
+  }
   function followWorkspaceInEditor(ctx, t, editorNavigation, editorPreference) {
     if (!ctx.connection.isLoopback) {
       editorPreference.reset();
@@ -150,12 +212,14 @@ var __dshPanelPlugin = (() => {
             id: `open-in-${editor}`,
             label: t("openInEditor", variables),
             separatorBefore: true,
+            icon: { key: `${panel}.editor` },
             failureLabel: t("openInEditorFailed", variables),
             run: () => open(chosen, workspaceId2, lifetime.signal)
           }];
           if (canFollow) items.push({
             id: `${editor}-follow`,
             label: t(enabled ? "disableEditorFollow" : "enableEditorFollow", variables),
+            icon: { key: `${panel}.${enabled ? "unlink" : "link"}` },
             failureLabel: t("editorPreferenceFailed", variables),
             run: () => setFollowing(workspaceId2, !enabled)
           });
@@ -243,16 +307,16 @@ var __dshPanelPlugin = (() => {
   }
 
   // src/client/environment.js
-  var import_react6 = __toESM(require_react(), 1);
+  var import_react7 = __toESM(require_react(), 1);
 
   // src/client/environment.css
   var environment_default = ".ddw-environment { display: grid; min-width: 0; gap: 6px; padding-block: 4px; color: var(--dsw-alias-label-secondary); font-size: 12px; line-height: 1.5; overflow-wrap: anywhere; }\n.ddw-environment ul { display: grid; gap: 6px; list-style: none; margin: 0; padding: 0; }\n.ddw-environment li, .ddw-env-actions, .ddw-env-flags { display: flex; align-items: center; flex-wrap: wrap; gap: 2px 8px; }\n.ddw-environment strong { color: var(--dsw-alias-label-primary); font-weight: 550; }\n.ddw-env-head, .ddw-env-head > span, .ddw-env-branch, .ddw-environment button { display: flex; align-items: center; gap: 4px; }\n.ddw-env-head { justify-content: space-between; }\n.ddw-env-head progress { width: 32px; height: 4px; accent-color: var(--dsw-alias-brand-primary); }\n.ddw-environment svg { flex: none; }\n.ddw-env-flags { flex-basis: 100%; font-size: 11px; }\n.ddw-env-dirty { color: var(--dsw-alias-state-warn-primary); }\n.ddw-env-error { color: var(--dsw-alias-state-error-primary); }\n.ddw-environment button { border: 0; border-radius: 6px; background: transparent; padding: 5px; color: inherit; font: inherit; cursor: pointer; }\n.ddw-env-actions { gap: 6px; }\n.ddw-env-actions button { border: 1px solid var(--dsw-alias-border-l1); color: var(--dsw-alias-label-primary); padding: 4px 7px; }\n.ddw-environment button:hover:not(:disabled) { background: var(--dsw-alias-bg-layer-2); }\n.ddw-environment button:focus-visible { outline: 2px solid var(--dsw-alias-brand-primary); outline-offset: 1px; }\n.ddw-environment button:disabled { opacity: .6; cursor: wait; }\n.ddw-env-dialog { display: contents; color: var(--dsw-alias-label-primary); }\n";
 
   // src/client/git-panel.js
-  var import_react4 = __toESM(require_react(), 1);
+  var import_react5 = __toESM(require_react(), 1);
 
   // src/client/delivery.js
-  var import_react = __toESM(require_react(), 1);
+  var import_react3 = __toESM(require_react(), 1);
   function report(data, action, t) {
     if (data.state === "choose-remote") return { tone: "warn", text: t("batchSkipRemote") };
     if (data.state !== "ready") {
@@ -294,23 +358,23 @@ var __dshPanelPlugin = (() => {
     }) };
   }
   function BatchLine({ row }) {
-    return (0, import_react.createElement)(
+    return (0, import_react3.createElement)(
       "li",
       { "data-tone": row.tone },
-      (0, import_react.createElement)("strong", null, row.label),
-      (0, import_react.createElement)("span", null, row.text),
-      row.mr && (0, import_react.createElement)("a", { href: row.mr.url, target: "_blank", rel: "noopener noreferrer" }, `!${row.mr.iid}`),
-      row.mr?.pipeline?.url && (0, import_react.createElement)("a", { href: row.mr.pipeline.url, target: "_blank", rel: "noopener noreferrer" }, "CI")
+      (0, import_react3.createElement)("strong", null, row.label),
+      (0, import_react3.createElement)("span", null, row.text),
+      row.mr && (0, import_react3.createElement)("a", { href: row.mr.url, target: "_blank", rel: "noopener noreferrer" }, `!${row.mr.iid}`),
+      row.mr?.pipeline?.url && (0, import_react3.createElement)("a", { href: row.mr.pipeline.url, target: "_blank", rel: "noopener noreferrer" }, "CI")
     );
   }
   function Delivery({ card, repositories, repositoryLabel, target, request, busy, loading, onStart, onEnd, onChanged, t }) {
     const { workspaceId } = card.workspace;
-    const [excluded, setExcluded] = (0, import_react.useState)(() => /* @__PURE__ */ new Set());
-    const [round, setRound] = (0, import_react.useState)(null);
-    const [checks, setChecks] = (0, import_react.useState)(() => /* @__PURE__ */ new Map());
-    const [copy, setCopy] = (0, import_react.useState)(null);
-    const mounted = (0, import_react.useRef)(true);
-    (0, import_react.useEffect)(() => {
+    const [excluded, setExcluded] = (0, import_react3.useState)(() => /* @__PURE__ */ new Set());
+    const [round, setRound] = (0, import_react3.useState)(null);
+    const [checks, setChecks] = (0, import_react3.useState)(() => /* @__PURE__ */ new Map());
+    const [copy, setCopy] = (0, import_react3.useState)(null);
+    const mounted = (0, import_react3.useRef)(true);
+    (0, import_react3.useEffect)(() => {
       mounted.current = true;
       return () => {
         mounted.current = false;
@@ -406,7 +470,7 @@ var __dshPanelPlugin = (() => {
     }
     const counts = { ok: 0, errors: 0, skipped: 0 };
     for (const row of rows) counts[row.tone === "ok" || row.tone === "skipped" ? row.tone : "errors"]++;
-    const button = (action, label) => (0, import_react.createElement)("button", {
+    const button = (action, label) => (0, import_react3.createElement)("button", {
       type: "button",
       className: "ddw-control ddw-control-sm",
       "data-ddw-batch": action,
@@ -415,20 +479,20 @@ var __dshPanelPlugin = (() => {
         void run(action);
       }
     }, label);
-    return (0, import_react.createElement)(
+    return (0, import_react3.createElement)(
       "details",
       { className: "ddw-delivery" },
-      (0, import_react.createElement)("summary", null, t("delivery")),
-      (0, import_react.createElement)(
+      (0, import_react3.createElement)("summary", null, t("delivery")),
+      (0, import_react3.createElement)(
         "div",
         { className: "ddw-actions", role: "group", "aria-label": t("selectRepos") },
-        (0, import_react.createElement)("label", null, (0, import_react.createElement)("input", {
+        (0, import_react3.createElement)("label", null, (0, import_react3.createElement)("input", {
           type: "checkbox",
           disabled: locked || !available.length,
           checked: selected.length > 0 && selected.length === available.length,
           onChange: (event) => select(event.target.checked ? [] : available.map((item) => item.repositoryId))
         }), t("selectAllRepos")),
-        available.map((repo) => (0, import_react.createElement)("label", { key: repo.repositoryId }, (0, import_react.createElement)("input", {
+        available.map((repo) => (0, import_react3.createElement)("label", { key: repo.repositoryId }, (0, import_react3.createElement)("input", {
           type: "checkbox",
           disabled: locked,
           checked: !excluded.has(repo.repositoryId),
@@ -441,43 +505,43 @@ var __dshPanelPlugin = (() => {
           }
         }), repositoryLabel(repo)))
       ),
-      (0, import_react.createElement)(
+      (0, import_react3.createElement)(
         "div",
         { className: "ddw-actions" },
         button("fetch", t("batchFetch")),
         button("push-preview", t("batchPush")),
         button("merge-preview", t("batchMerge", { branch: target })),
         button("delivery-status", t("checkDelivery")),
-        (0, import_react.createElement)("button", {
+        (0, import_react3.createElement)("button", {
           type: "button",
           className: "ddw-control ddw-control-sm",
           disabled: locked || !selected.length,
           onClick: copyReport
         }, t("copyDelivery"))
       ),
-      currentCopy && (0, import_react.createElement)(
+      currentCopy && (0, import_react3.createElement)(
         "div",
         { role: "status" },
         t(copy.ok ? "copyDone" : "copyFailed"),
-        !copy.ok && (0, import_react.createElement)("textarea", { readOnly: true, value: copy.text, "aria-label": t("copyDelivery") })
+        !copy.ok && (0, import_react3.createElement)("textarea", { readOnly: true, value: copy.text, "aria-label": t("copyDelivery") })
       ),
-      round && (0, import_react.createElement)(
+      round && (0, import_react3.createElement)(
         "div",
         { role: "status", tabIndex: -1, "data-ddw-batch-result": true },
-        running && (0, import_react.createElement)("progress", { value: round.done, max: round.total }),
+        running && (0, import_react3.createElement)("progress", { value: round.done, max: round.total }),
         t(running ? "batchProgress" : stale ? isPreview ? "deliveryStale" : "checkStale" : isPreview ? "batchDone" : "batchComplete", running || isPreview ? {
           name: round.name ?? "",
           done: round.done,
           total: round.total
         } : counts)
       ),
-      !stale && rows.length > 0 && (0, import_react.createElement)("ul", null, rows.map((row) => (0, import_react.createElement)(BatchLine, { row, key: row.id }))),
-      confirmed.length > 0 && !running && (0, import_react.createElement)(
+      !stale && rows.length > 0 && (0, import_react3.createElement)("ul", null, rows.map((row) => (0, import_react3.createElement)(BatchLine, { row, key: row.id }))),
+      confirmed.length > 0 && !running && (0, import_react3.createElement)(
         "div",
         { className: "ddw-actions" },
-        (0, import_react.createElement)("span", { className: "ddw-meta" }, t("batchHint")),
-        (0, import_react.createElement)("button", { type: "button", className: "ddw-control ddw-control-sm", disabled: locked, onClick: () => setRound(null) }, t("gitCancel")),
-        (0, import_react.createElement)(
+        (0, import_react3.createElement)("span", { className: "ddw-meta" }, t("batchHint")),
+        (0, import_react3.createElement)("button", { type: "button", className: "ddw-control ddw-control-sm", disabled: locked, onClick: () => setRound(null) }, t("gitCancel")),
+        (0, import_react3.createElement)(
           "button",
           {
             type: "button",
@@ -495,7 +559,7 @@ var __dshPanelPlugin = (() => {
   }
 
   // src/client/git-history.js
-  var import_react2 = __toESM(require_react(), 1);
+  var import_react4 = __toESM(require_react(), 1);
   var actions = /* @__PURE__ */ new Map([["fetch", "gitFetch"], ["push", "gitPush"], ["merge", "historyMerge"], ["mr-open-or-create", "mrOpenOrCreate"]]);
   var outcomes = ["ok", "partial", "failed", "unknown", "created", "found", "unchanged"];
   function readHistory(key) {
@@ -515,7 +579,7 @@ var __dshPanelPlugin = (() => {
   }
   function useGitHistory(workspaceId) {
     const key = `dsh-panel.history:${workspaceId}`;
-    const [history, setHistory] = (0, import_react2.useState)(() => {
+    const [history, setHistory] = (0, import_react4.useState)(() => {
       try {
         return { items: readHistory(key) };
       } catch {
@@ -536,56 +600,26 @@ var __dshPanelPlugin = (() => {
     return { history, record };
   }
   function GitHistory({ history, t }) {
-    return (0, import_react2.createElement)(
+    return (0, import_react4.createElement)(
       "div",
       { className: "ddw-history" },
-      history.error && (0, import_react2.createElement)("p", { role: "alert", className: "ddw-warn" }, t("historyStorageError")),
-      history.items.length > 0 && (0, import_react2.createElement)(
+      history.error && (0, import_react4.createElement)("p", { role: "alert", className: "ddw-warn" }, t("historyStorageError")),
+      history.items.length > 0 && (0, import_react4.createElement)(
         "details",
         { className: "ddw-delivery" },
-        (0, import_react2.createElement)("summary", null, t("historyTitle", { n: history.items.length })),
-        (0, import_react2.createElement)("ul", null, history.items.map(({ action, name, detail, outcome, time }, index) => (0, import_react2.createElement)(
+        (0, import_react4.createElement)("summary", null, t("historyTitle", { n: history.items.length })),
+        (0, import_react4.createElement)("ul", null, history.items.map(({ action, name, detail, outcome, time }, index) => (0, import_react4.createElement)(
           "li",
           {
             key: index,
             "data-tone": outcome === "failed" ? "error" : ["partial", "unknown"].includes(outcome) ? "warn" : "ok"
           },
-          (0, import_react2.createElement)("strong", null, name),
-          (0, import_react2.createElement)("span", null, [t(actions.get(action)), detail, t(`outcome.${outcome}`)].filter(Boolean).join(" \xB7 ")),
-          (0, import_react2.createElement)("time", { dateTime: new Date(time).toISOString() }, new Date(time).toLocaleString())
+          (0, import_react4.createElement)("strong", null, name),
+          (0, import_react4.createElement)("span", null, [t(actions.get(action)), detail, t(`outcome.${outcome}`)].filter(Boolean).join(" \xB7 ")),
+          (0, import_react4.createElement)("time", { dateTime: new Date(time).toISOString() }, new Date(time).toLocaleString())
         )))
       )
     );
-  }
-
-  // src/client/icons.js
-  var import_react3 = __toESM(require_react(), 1);
-  var symbols = {
-    board: "M4 4h16v6H4zM4 14h6v6H4zM14 14h6v6h-6z",
-    folder: "M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z",
-    next: "m9 6 6 6-6 6",
-    search: "M20 20l-4-4m2-5a7 7 0 1 1-14 0 7 7 0 0 1 14 0Z",
-    refresh: "M20 4v5h-5M4 20v-5h5m11-3a8 8 0 0 0-14-5l-2 2m16 6-2 2a8 8 0 0 1-14-5",
-    list: "M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01",
-    pin: "m12 16-5-5m5 5 3-3 4-1 2-2-7-7-2 2-1 4-4 4 5 5m0-2-7 7",
-    plus: "M12 5v14M5 12h14",
-    copy: "M8 8h12v12H8zM16 8V4H4v12h4",
-    chevronDown: "m6 9 6 6 6-6",
-    close: "M18 6 6 18M6 6l12 12",
-    branch: "M6 3v12M18 9a3 3 0 1 0 0-6 3 3 0 0 0 0 6ZM6 21a3 3 0 1 0 0-6 3 3 0 0 0 0 6ZM18 9a9 9 0 0 1-9 9"
-  };
-  function Icon({ name, size = 16 }) {
-    return (0, import_react3.createElement)("svg", {
-      width: size,
-      height: size,
-      viewBox: "0 0 24 24",
-      fill: "none",
-      stroke: "currentColor",
-      strokeWidth: 1.6,
-      strokeLinecap: "round",
-      strokeLinejoin: "round",
-      "aria-hidden": true
-    }, (0, import_react3.createElement)("path", { d: symbols[name] }));
   }
 
   // src/client/git-panel.js
@@ -637,47 +671,47 @@ var __dshPanelPlugin = (() => {
     merge: "mergeRunning"
   };
   function GitProgressLog({ trace, busy, showRepository = false, t }) {
-    const logRef = (0, import_react4.useRef)(null);
+    const logRef = (0, import_react5.useRef)(null);
     const active = Boolean(busy);
-    (0, import_react4.useEffect)(() => {
+    (0, import_react5.useEffect)(() => {
       const log = logRef.current;
       if (!log) return;
       log.scrollTop = log.scrollHeight;
       if (active) log.scrollIntoView({ block: "nearest" });
     }, [active, trace.entries.length]);
     const title = showRepository ? `${trace.repository} \xB7 ${t("gitProgressLog")}` : t("gitProgressLog");
-    return (0, import_react4.createElement)(
+    return (0, import_react5.createElement)(
       "div",
       { className: "ddw-git-log" },
-      (0, import_react4.createElement)(
+      (0, import_react5.createElement)(
         "div",
         { className: "ddw-git-log-header" },
-        (0, import_react4.createElement)("strong", null, title),
-        (0, import_react4.createElement)(
+        (0, import_react5.createElement)("strong", null, title),
+        (0, import_react5.createElement)(
           "span",
           { className: "ddw-git-progress", role: "status" },
-          busy ? (0, import_react4.createElement)("progress", { "aria-label": t("gitBusy") }) : null,
+          busy ? (0, import_react5.createElement)("progress", { "aria-label": t("gitBusy") }) : null,
           t(busy ? progressByAction[busy.action] : "ended")
         )
       ),
-      (0, import_react4.createElement)(
+      (0, import_react5.createElement)(
         "ol",
         { className: "ddw-git-log-list", ref: logRef, role: "log", "aria-label": title },
-        ...trace.entries.map(({ step, params, tone, at }, index) => (0, import_react4.createElement)(
+        ...trace.entries.map(({ step, params, tone, at }, index) => (0, import_react5.createElement)(
           "li",
           {
             key: index,
             className: tone === "warn" ? "ddw-warn" : void 0
           },
-          (0, import_react4.createElement)("time", { dateTime: new Date(at).toISOString() }, new Date(at).toLocaleTimeString([], { hour12: false })),
-          (0, import_react4.createElement)("span", null, t(`gitProgress.${step}`, params))
+          (0, import_react5.createElement)("time", { dateTime: new Date(at).toISOString() }, new Date(at).toLocaleTimeString([], { hour12: false })),
+          (0, import_react5.createElement)("span", null, t(`gitProgress.${step}`, params))
         ))
       )
     );
   }
   function RemoteChoice({ action, remotes, onRequest, onCancel, t }) {
-    const [remote, setRemote] = (0, import_react4.useState)("");
-    return (0, import_react4.createElement)(
+    const [remote, setRemote] = (0, import_react5.useState)("");
+    return (0, import_react5.createElement)(
       "form",
       {
         className: "ddw-git-detail ddw-git-detail-actions",
@@ -686,40 +720,40 @@ var __dshPanelPlugin = (() => {
           if (remote) onRequest(action, { remote });
         }
       },
-      (0, import_react4.createElement)(
+      (0, import_react5.createElement)(
         "label",
         { className: "ddw-git-target" },
         t("gitChooseRemote"),
-        (0, import_react4.createElement)(
+        (0, import_react5.createElement)(
           "select",
           { value: remote, onChange: (event) => setRemote(event.target.value) },
-          (0, import_react4.createElement)("option", { value: "", disabled: true }, t("gitSelectRemote")),
-          ...remotes.map((name) => (0, import_react4.createElement)("option", { key: name, value: name }, name))
+          (0, import_react5.createElement)("option", { value: "", disabled: true }, t("gitSelectRemote")),
+          ...remotes.map((name) => (0, import_react5.createElement)("option", { key: name, value: name }, name))
         )
       ),
-      (0, import_react4.createElement)(
+      (0, import_react5.createElement)(
         "button",
         { type: "submit", className: "ddw-control ddw-control-sm", disabled: !remote },
         t(action === "fetch" ? "gitFetch" : "gitPreflightPush")
       ),
-      (0, import_react4.createElement)("button", { type: "button", className: "ddw-control ddw-control-sm", onClick: onCancel }, t("gitCancel"))
+      (0, import_react5.createElement)("button", { type: "button", className: "ddw-control ddw-control-sm", onClick: onCancel }, t("gitCancel"))
     );
   }
   function GitPreview({ action, preview, onRequest, onCancel, title, t }) {
     const { sourceBranch, sourceCommit, targetBranch, remote, token } = preview;
     if (action === "mr-open-or-create") {
-      return (0, import_react4.createElement)(
+      return (0, import_react5.createElement)(
         "div",
         { className: "ddw-git-detail", role: "group", "aria-label": t("mrReview") },
-        (0, import_react4.createElement)("strong", { className: "ddw-warn" }, t("mrReview")),
-        (0, import_react4.createElement)("div", { className: "ddw-git-preview-refs" }, `${remote}/${preview.remoteSourceBranch} \u2192 ${targetBranch}`),
-        (0, import_react4.createElement)("div", null, t("gitProgress.mrRemoteDiffers", { localCommit: sourceCommit.slice(0, 8), remoteCommit: preview.remoteCommit.slice(0, 8) })),
-        (0, import_react4.createElement)(
+        (0, import_react5.createElement)("strong", { className: "ddw-warn" }, t("mrReview")),
+        (0, import_react5.createElement)("div", { className: "ddw-git-preview-refs" }, `${remote}/${preview.remoteSourceBranch} \u2192 ${targetBranch}`),
+        (0, import_react5.createElement)("div", null, t("gitProgress.mrRemoteDiffers", { localCommit: sourceCommit.slice(0, 8), remoteCommit: preview.remoteCommit.slice(0, 8) })),
+        (0, import_react5.createElement)(
           "div",
           { className: "ddw-git-detail-actions" },
-          (0, import_react4.createElement)("button", { type: "button", className: "ddw-control ddw-control-sm", onClick: onCancel }, t("gitCancel")),
-          (0, import_react4.createElement)("button", { type: "button", className: "ddw-control ddw-control-sm", onClick: () => onRequest("push-preview") }, t("gitPreflightPush")),
-          (0, import_react4.createElement)("button", {
+          (0, import_react5.createElement)("button", { type: "button", className: "ddw-control ddw-control-sm", onClick: onCancel }, t("gitCancel")),
+          (0, import_react5.createElement)("button", { type: "button", className: "ddw-control ddw-control-sm", onClick: () => onRequest("push-preview") }, t("gitPreflightPush")),
+          (0, import_react5.createElement)("button", {
             type: "button",
             className: "ddw-control ddw-control-sm ddw-primary",
             onClick: () => onRequest(action, { expectedBranch: sourceBranch, title, token })
@@ -731,52 +765,52 @@ var __dshPanelPlugin = (() => {
     const isPush = action === "push-preview";
     const confirmAction = isPush ? "push" : "merge";
     const confirmArgs = isPush ? { remote, token } : { targetBranch, remote, token };
-    return (0, import_react4.createElement)(
+    return (0, import_react5.createElement)(
       "div",
       { className: "ddw-git-detail", role: "group", "aria-label": t("gitPreflight") },
-      (0, import_react4.createElement)("strong", null, t(isPush ? "gitPreflightPush" : "mergePreflight")),
-      (0, import_react4.createElement)(
+      (0, import_react5.createElement)("strong", null, t(isPush ? "gitPreflightPush" : "mergePreflight")),
+      (0, import_react5.createElement)(
         "div",
         { className: "ddw-git-preview-refs" },
         sourceBranch,
         " \xB7 ",
-        (0, import_react4.createElement)("code", { title: sourceCommit }, sourceCommit.slice(0, 8)),
+        (0, import_react5.createElement)("code", { title: sourceCommit }, sourceCommit.slice(0, 8)),
         " \u2192 ",
         target
       ),
-      isPush && (0, import_react4.createElement)(
+      isPush && (0, import_react5.createElement)(
         "div",
         { className: "ddw-meta" },
         preview.ahead === null ? t("gitPushNoComparison") : t("gitPushAhead", { n: preview.ahead }),
         preview.behind > 0 ? ` \xB7 ${t("gitBehind", { n: preview.behind })}` : null
       ),
-      isPush && preview.upstreamNew && (0, import_react4.createElement)("div", null, t("gitSetUpstream", { branch: target })),
-      !isPush && (0, import_react4.createElement)(
+      isPush && preview.upstreamNew && (0, import_react5.createElement)("div", null, t("gitSetUpstream", { branch: target })),
+      !isPush && (0, import_react5.createElement)(
         "div",
         { className: preview.dirty ? "ddw-warn" : "ddw-meta" },
         t(preview.dirty ? "mergeDirtyHint" : "mergeCommittedHint")
       ),
-      (0, import_react4.createElement)(
+      (0, import_react5.createElement)(
         "div",
         { className: "ddw-git-detail-actions" },
-        (0, import_react4.createElement)("button", {
+        (0, import_react5.createElement)("button", {
           type: "button",
           className: "ddw-control ddw-control-sm ddw-primary",
           onClick: () => onRequest(confirmAction, confirmArgs)
         }, t(isPush ? "gitPushConfirm" : "mergeConfirm")),
-        (0, import_react4.createElement)("button", { type: "button", className: "ddw-control ddw-control-sm", onClick: onCancel }, t("gitCancel"))
+        (0, import_react5.createElement)("button", { type: "button", className: "ddw-control ddw-control-sm", onClick: onCancel }, t("gitCancel"))
       )
     );
   }
   function ActionNotice({ notice, showRepository = false, t }) {
     const { tone, repository, text, mrURL } = notice;
     const color = tone === "error" ? "ddw-error" : tone === "warn" ? "ddw-warn" : "ddw-meta";
-    return (0, import_react4.createElement)(
+    return (0, import_react5.createElement)(
       "p",
       { role: tone === "error" ? "alert" : "status", className: `ddw-git-message ${color}` },
       showRepository ? `${repository}: ` : null,
       text,
-      mrURL && (0, import_react4.createElement)("button", {
+      mrURL && (0, import_react5.createElement)("button", {
         type: "button",
         className: "ddw-control ddw-control-sm",
         onClick: () => window.open(mrURL, "_blank", "noopener")
@@ -785,23 +819,23 @@ var __dshPanelPlugin = (() => {
   }
   function GitPanel({ card, statuses, loading, statusError, onClose, onChanged, t }) {
     const workspaceId = card.workspace.workspaceId;
-    const [targetBranch, setTargetBranch] = (0, import_react4.useState)(() => {
+    const [targetBranch, setTargetBranch] = (0, import_react5.useState)(() => {
       try {
         return window.localStorage.getItem(gitTargetKey(workspaceId)) || "test";
       } catch {
         return "test";
       }
     });
-    const [busy, setBusy] = (0, import_react4.useState)(null);
-    const [trace, setTrace] = (0, import_react4.useState)(null);
-    const [notice, setNotice] = (0, import_react4.useState)(null);
-    const [requests, setRequests] = (0, import_react4.useState)({});
-    const [followUp, setFollowUp] = (0, import_react4.useState)(null);
-    const dialogRef = (0, import_react4.useRef)(null);
-    const closeRef = (0, import_react4.useRef)(null);
-    const followUpRef = (0, import_react4.useRef)(null);
-    const triggerRef = (0, import_react4.useRef)(null);
-    const batchFocus = (0, import_react4.useRef)(false);
+    const [busy, setBusy] = (0, import_react5.useState)(null);
+    const [trace, setTrace] = (0, import_react5.useState)(null);
+    const [notice, setNotice] = (0, import_react5.useState)(null);
+    const [requests, setRequests] = (0, import_react5.useState)({});
+    const [followUp, setFollowUp] = (0, import_react5.useState)(null);
+    const dialogRef = (0, import_react5.useRef)(null);
+    const closeRef = (0, import_react5.useRef)(null);
+    const followUpRef = (0, import_react5.useRef)(null);
+    const triggerRef = (0, import_react5.useRef)(null);
+    const batchFocus = (0, import_react5.useRef)(false);
     const repositories = statuses ?? [];
     const target = targetBranch.trim() || "test";
     const failed = statusError === true && repositories.length === 0;
@@ -828,7 +862,7 @@ var __dshPanelPlugin = (() => {
       } catch {
       }
     }
-    (0, import_react4.useEffect)(() => {
+    (0, import_react5.useEffect)(() => {
       if (busy) dialogRef.current?.focus();
       else if (batchFocus.current) {
         batchFocus.current = false;
@@ -837,7 +871,7 @@ var __dshPanelPlugin = (() => {
       else if (triggerRef.current?.isConnected) triggerRef.current.focus();
       else if (!dialogRef.current?.contains(document.activeElement) || document.activeElement === dialogRef.current) closeRef.current?.focus();
     }, [busy, followUp]);
-    (0, import_react4.useEffect)(() => {
+    (0, import_react5.useEffect)(() => {
       if (!dialogRef.current?.contains(document.activeElement)) dialogRef.current?.focus();
     }, [loading, statuses]);
     function handleKeyDown(event) {
@@ -914,12 +948,12 @@ var __dshPanelPlugin = (() => {
     const title = t("gitPanelTitle");
     const dirtyCount = repositories.filter((item) => !item.unavailable && item.dirty).length;
     const missingTraceRow = trace && !repositories.some((item) => item.repositoryId === trace.repositoryId);
-    return (0, import_react4.createElement)(
+    return (0, import_react5.createElement)(
       "div",
       { className: "ddw-overlay", onClick: (event) => {
         if (event.target === event.currentTarget && !busy) onClose();
       } },
-      (0, import_react4.createElement)(
+      (0, import_react5.createElement)(
         "section",
         {
           ref: dialogRef,
@@ -931,45 +965,45 @@ var __dshPanelPlugin = (() => {
           tabIndex: -1,
           onKeyDown: handleKeyDown
         },
-        (0, import_react4.createElement)(
+        (0, import_react5.createElement)(
           "header",
           { className: "ddw-git-header" },
-          (0, import_react4.createElement)(
+          (0, import_react5.createElement)(
             "div",
             { className: "ddw-git-title-group" },
-            (0, import_react4.createElement)(
+            (0, import_react5.createElement)(
               "div",
               { className: "ddw-git-title-row" },
-              (0, import_react4.createElement)("h2", null, title),
-              (0, import_react4.createElement)("span", { className: "ddw-git-workspace-pill" }, card.title)
+              (0, import_react5.createElement)("h2", null, title),
+              (0, import_react5.createElement)("span", { className: "ddw-git-workspace-pill" }, card.title)
             ),
-            (0, import_react4.createElement)("p", { className: "ddw-meta" }, [
+            (0, import_react5.createElement)("p", { className: "ddw-meta" }, [
               t("repos", { n: repositories.length }),
               dirtyCount > 0 ? `${dirtyCount} ${t("gitDirty")}` : void 0
             ].filter(Boolean).join(" \xB7 "))
           ),
-          (0, import_react4.createElement)(
+          (0, import_react5.createElement)(
             "button",
             { type: "button", ref: closeRef, className: "ddw-control ddw-icon-btn", "aria-label": t("gitClose"), title: t("gitClose"), disabled: Boolean(busy), onClick: onClose },
-            (0, import_react4.createElement)(Icon, { name: "close", size: 15 })
+            (0, import_react5.createElement)(Icon, { name: "close", size: 15 })
           )
         ),
-        (0, import_react4.createElement)(
+        (0, import_react5.createElement)(
           "div",
           { className: "ddw-git-toolbar" },
-          (0, import_react4.createElement)(
+          (0, import_react5.createElement)(
             "label",
             { className: "ddw-git-target" },
-            (0, import_react4.createElement)(Icon, { name: "branch", size: 14 }),
-            (0, import_react4.createElement)("span", null, t("gitTarget")),
-            (0, import_react4.createElement)("input", {
+            (0, import_react5.createElement)(Icon, { name: "branch", size: 14 }),
+            (0, import_react5.createElement)("span", null, t("gitTarget")),
+            (0, import_react5.createElement)("input", {
               value: targetBranch,
               spellCheck: false,
               disabled: Boolean(busy),
               onChange: (event) => updateTargetBranch(event.target.value)
             })
           ),
-          (0, import_react4.createElement)("button", {
+          (0, import_react5.createElement)("button", {
             type: "button",
             className: "ddw-control ddw-control-sm",
             disabled: Boolean(busy) || loading,
@@ -978,12 +1012,12 @@ var __dshPanelPlugin = (() => {
               setFollowUp(null);
               onChanged?.();
             }
-          }, (0, import_react4.createElement)(Icon, { name: "refresh", size: 13 }), t("gitRefresh"))
+          }, (0, import_react5.createElement)(Icon, { name: "refresh", size: 13 }), t("gitRefresh"))
         ),
-        (0, import_react4.createElement)(
+        (0, import_react5.createElement)(
           "div",
           { className: "ddw-git-body" },
-          (0, import_react4.createElement)(Delivery, {
+          (0, import_react5.createElement)(Delivery, {
             card,
             repositories,
             repositoryLabel,
@@ -1005,11 +1039,11 @@ var __dshPanelPlugin = (() => {
               setBusy(null);
             }
           }),
-          (0, import_react4.createElement)(GitHistory, { history, t }),
-          missingTraceRow && (0, import_react4.createElement)(GitProgressLog, { trace, busy, showRepository: true, t }),
-          notice && !repositories.some((item) => item.repositoryId === notice.repositoryId) && (0, import_react4.createElement)(ActionNotice, { notice, showRepository: true, t }),
-          loading && repositories.length === 0 ? (0, import_react4.createElement)("p", { className: "ddw-empty", role: "status" }, t("gitLoading")) : failed ? (0, import_react4.createElement)("p", { className: "ddw-empty ddw-error", role: "alert" }, t("gitUnavailable")) : repositories.length === 0 && (0, import_react4.createElement)("p", { className: "ddw-empty" }, t("gitNoRepos")),
-          repositories.length > 0 && (0, import_react4.createElement)("ul", { className: "ddw-git-list" }, ...repositories.map((repository) => {
+          (0, import_react5.createElement)(GitHistory, { history, t }),
+          missingTraceRow && (0, import_react5.createElement)(GitProgressLog, { trace, busy, showRepository: true, t }),
+          notice && !repositories.some((item) => item.repositoryId === notice.repositoryId) && (0, import_react5.createElement)(ActionNotice, { notice, showRepository: true, t }),
+          loading && repositories.length === 0 ? (0, import_react5.createElement)("p", { className: "ddw-empty", role: "status" }, t("gitLoading")) : failed ? (0, import_react5.createElement)("p", { className: "ddw-empty ddw-error", role: "alert" }, t("gitUnavailable")) : repositories.length === 0 && (0, import_react5.createElement)("p", { className: "ddw-empty" }, t("gitNoRepos")),
+          repositories.length > 0 && (0, import_react5.createElement)("ul", { className: "ddw-git-list" }, ...repositories.map((repository) => {
             const { repositoryId } = repository;
             const checked = requests[repositoryId];
             const request2 = checked?.branch === repository.branch ? checked?.mr : void 0;
@@ -1027,104 +1061,104 @@ var __dshPanelPlugin = (() => {
               void runAction(repository, action, args);
             };
             const onCancel = () => setFollowUp(null);
-            return (0, import_react4.createElement)(
+            return (0, import_react5.createElement)(
               "li",
               { key: repository.repositoryId, className: "ddw-git-repo" },
-              (0, import_react4.createElement)(
+              (0, import_react5.createElement)(
                 "div",
                 { className: "ddw-git-row" },
-                (0, import_react4.createElement)(
+                (0, import_react5.createElement)(
                   "div",
                   { className: "ddw-git-info" },
-                  (0, import_react4.createElement)(
+                  (0, import_react5.createElement)(
                     "div",
                     { className: "ddw-git-head" },
-                    (0, import_react4.createElement)("strong", null, repositoryLabel(repository)),
-                    (0, import_react4.createElement)(
+                    (0, import_react5.createElement)("strong", null, repositoryLabel(repository)),
+                    (0, import_react5.createElement)(
                       "span",
                       { className: `ddw-git-branch${repository.unavailable ? " ddw-error" : ""}` },
-                      (0, import_react4.createElement)(Icon, { name: "branch", size: 12 }),
+                      (0, import_react5.createElement)(Icon, { name: "branch", size: 12 }),
                       statusLine(repository)
                     )
                   ),
-                  !repository.unavailable && (0, import_react4.createElement)(
+                  !repository.unavailable && (0, import_react5.createElement)(
                     "div",
                     { className: "ddw-git-flags" },
-                    (0, import_react4.createElement)(
+                    (0, import_react5.createElement)(
                       "span",
                       { className: repository.dirty ? "ddw-git-flag ddw-warn" : "ddw-git-flag ddw-meta" },
-                      (0, import_react4.createElement)("span", { className: "ddw-git-flag-dot", "aria-hidden": true }),
+                      (0, import_react5.createElement)("span", { className: "ddw-git-flag-dot", "aria-hidden": true }),
                       t(repository.dirty ? "gitDirty" : "gitClean")
                     ),
-                    (0, import_react4.createElement)("span", { className: "ddw-meta" }, repository.upstream ? t("gitUpstream", { branch: repository.upstream }) : t("gitNoUpstream")),
-                    repository.ahead > 0 && (0, import_react4.createElement)("span", { className: "ddw-git-chip" }, t("gitAhead", { n: repository.ahead })),
-                    repository.behind > 0 && (0, import_react4.createElement)("span", { className: "ddw-git-chip" }, t("gitBehind", { n: repository.behind })),
-                    repository.metadataError ? (0, import_react4.createElement)("span", { className: "ddw-error" }, t("mrMetadataError")) : (0, import_react4.createElement)("span", { className: "ddw-meta" }, t("mrBase", { branch: repository.mrTarget || t("mrDefaultTarget") }))
+                    (0, import_react5.createElement)("span", { className: "ddw-meta" }, repository.upstream ? t("gitUpstream", { branch: repository.upstream }) : t("gitNoUpstream")),
+                    repository.ahead > 0 && (0, import_react5.createElement)("span", { className: "ddw-git-chip" }, t("gitAhead", { n: repository.ahead })),
+                    repository.behind > 0 && (0, import_react5.createElement)("span", { className: "ddw-git-chip" }, t("gitBehind", { n: repository.behind })),
+                    repository.metadataError ? (0, import_react5.createElement)("span", { className: "ddw-error" }, t("mrMetadataError")) : (0, import_react5.createElement)("span", { className: "ddw-meta" }, t("mrBase", { branch: repository.mrTarget || t("mrDefaultTarget") }))
                   ),
-                  repository.unavailable && (0, import_react4.createElement)("p", { className: "ddw-error ddw-git-reason" }, repository.reason)
+                  repository.unavailable && (0, import_react5.createElement)("p", { className: "ddw-error ddw-git-reason" }, repository.reason)
                 ),
-                (0, import_react4.createElement)(
+                (0, import_react5.createElement)(
                   "div",
                   { className: "ddw-git-actions" },
-                  (0, import_react4.createElement)("button", {
+                  (0, import_react5.createElement)("button", {
                     type: "button",
                     className: "ddw-control ddw-control-sm",
                     disabled: blocked,
                     onClick: begin("fetch")
-                  }, (0, import_react4.createElement)(Icon, { name: "refresh", size: 13 }), t("gitFetch")),
-                  (0, import_react4.createElement)("button", {
+                  }, (0, import_react5.createElement)(Icon, { name: "refresh", size: 13 }), t("gitFetch")),
+                  (0, import_react5.createElement)("button", {
                     type: "button",
                     className: "ddw-control ddw-control-sm",
                     disabled: blocked || noBranch,
                     onClick: begin("push-preview")
                   }, t("gitPush")),
-                  (0, import_react4.createElement)("button", {
+                  (0, import_react5.createElement)("button", {
                     type: "button",
                     className: "ddw-control ddw-control-sm",
                     disabled: blocked || noBranch || repository.metadataError,
                     title: t(repository.metadataError ? "mrMetadataError" : "mrOpenOrCreateHint"),
                     onClick: begin("mr-open-or-create", { expectedBranch: repository.branch, title: card.title })
-                  }, (0, import_react4.createElement)(Icon, { name: "search", size: 13 }), t("mrOpenOrCreate")),
-                  (0, import_react4.createElement)("button", {
+                  }, (0, import_react5.createElement)(Icon, { name: "search", size: 13 }), t("mrOpenOrCreate")),
+                  (0, import_react5.createElement)("button", {
                     type: "button",
                     className: "ddw-control ddw-control-sm",
                     disabled: blocked || noBranch,
                     onClick: begin("merge-preview", { targetBranch: target })
-                  }, (0, import_react4.createElement)(Icon, { name: "branch", size: 13 }), t("mergeAction", { branch: target }))
+                  }, (0, import_react5.createElement)(Icon, { name: "branch", size: 13 }), t("mergeAction", { branch: target }))
                 )
               ),
-              rowTrace && (0, import_react4.createElement)(GitProgressLog, { trace: rowTrace, busy: rowBusy, t }),
-              rowNotice && (!rowNotice.mrURL || !request2) && (0, import_react4.createElement)(ActionNotice, { notice: rowNotice, t }),
-              request2 && (0, import_react4.createElement)(
+              rowTrace && (0, import_react5.createElement)(GitProgressLog, { trace: rowTrace, busy: rowBusy, t }),
+              rowNotice && (!rowNotice.mrURL || !request2) && (0, import_react5.createElement)(ActionNotice, { notice: rowNotice, t }),
+              request2 && (0, import_react5.createElement)(
                 "div",
                 { className: "ddw-git-mr" },
-                (0, import_react4.createElement)(
+                (0, import_react5.createElement)(
                   "div",
                   { className: "ddw-git-mr-meta" },
-                  (0, import_react4.createElement)("span", { className: "ddw-git-mr-id" }, t(request2.created ? "mrCreated" : "mrFound", { iid: request2.iid })),
-                  (0, import_react4.createElement)("span", { className: "ddw-meta" }, t("mrTarget", { branch: request2.target }))
+                  (0, import_react5.createElement)("span", { className: "ddw-git-mr-id" }, t(request2.created ? "mrCreated" : "mrFound", { iid: request2.iid })),
+                  (0, import_react5.createElement)("span", { className: "ddw-meta" }, t("mrTarget", { branch: request2.target }))
                 ),
-                (0, import_react4.createElement)(
+                (0, import_react5.createElement)(
                   "button",
                   { type: "button", className: "ddw-control ddw-control-sm", onClick: () => window.open(request2.url, "_blank", "noopener") },
                   t("mrOpen")
                 )
               ),
-              step && (0, import_react4.createElement)("div", { ref: followUpRef, tabIndex: -1 }, step.remotes ? (0, import_react4.createElement)(RemoteChoice, { action: step.action, remotes: step.remotes, onRequest, onCancel, t }) : (0, import_react4.createElement)(GitPreview, { action: step.action, preview: step.preview, title: card.title, onRequest, onCancel, t }))
+              step && (0, import_react5.createElement)("div", { ref: followUpRef, tabIndex: -1 }, step.remotes ? (0, import_react5.createElement)(RemoteChoice, { action: step.action, remotes: step.remotes, onRequest, onCancel, t }) : (0, import_react5.createElement)(GitPreview, { action: step.action, preview: step.preview, title: card.title, onRequest, onCancel, t }))
             );
           }))
         ),
-        (0, import_react4.createElement)(
+        (0, import_react5.createElement)(
           "footer",
           { className: "ddw-git-footer" },
-          (0, import_react4.createElement)("p", { className: "ddw-meta" }, t("gitHint"))
+          (0, import_react5.createElement)("p", { className: "ddw-meta" }, t("gitHint"))
         )
       )
     );
   }
 
   // src/client/git-status.js
-  var import_react5 = __toESM(require_react(), 1);
+  var import_react6 = __toESM(require_react(), 1);
   async function readStatuses(workspaceId, signal, fresh = true) {
     const response = await fetch(gitRoute, {
       method: "POST",
@@ -1138,9 +1172,9 @@ var __dshPanelPlugin = (() => {
     return workspaceId ? data.repositories.filter((item) => item.workspaceId === workspaceId) : data.repositories;
   }
   function useBoardGit(workspaces, ready) {
-    const [states, setStates] = (0, import_react5.useState)(() => /* @__PURE__ */ new Map());
-    const requests = (0, import_react5.useRef)(/* @__PURE__ */ new Map());
-    const paths = (0, import_react5.useRef)(null);
+    const [states, setStates] = (0, import_react6.useState)(() => /* @__PURE__ */ new Map());
+    const requests = (0, import_react6.useRef)(/* @__PURE__ */ new Map());
+    const paths = (0, import_react6.useRef)(null);
     const registryKey = JSON.stringify(workspaces.map(({ workspaceId, path }) => [workspaceId, path]));
     async function refresh(workspaceId, fresh = true) {
       const ids = workspaceId ? [workspaceId] : workspaces.map((item) => item.workspaceId);
@@ -1171,12 +1205,12 @@ var __dshPanelPlugin = (() => {
         return next;
       });
     }
-    (0, import_react5.useEffect)(() => () => {
+    (0, import_react6.useEffect)(() => () => {
       for (const request of requests.current.values()) request.abort();
       requests.current.clear();
       paths.current = null;
     }, []);
-    (0, import_react5.useEffect)(() => {
+    (0, import_react6.useEffect)(() => {
       if (!ready) return;
       const old = paths.current;
       const current = new Map(workspaces.map((item) => [item.workspaceId, item.path]));
@@ -1195,10 +1229,8 @@ var __dshPanelPlugin = (() => {
   var styles_default = `.ddw-panel { flex: 1; min-height: 0; overflow: auto; color: var(--dsw-alias-label-primary); background: var(--dsw-alias-bg-base); }
 .ddw-content { box-sizing: border-box; width: 100%; max-width: 1320px; margin-inline: auto; padding: 32px clamp(14px, 3vw, 40px) 44px; }
 .ddw-header,.ddw-toolbar,.ddw-section-head { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px 16px; }
-.ddw-header { align-items: flex-start; margin-bottom: 24px; }
-.ddw-heading { min-width: 0; }
-.ddw-kicker { color: var(--dsw-alias-brand-primary); font-size: 11px; font-weight: 650; letter-spacing: .1em; }
-.ddw-panel h1 { font-size: clamp(22px, 2.5vw, 30px); line-height: 1.25; margin: 5px 0; overflow-wrap: anywhere; }
+.ddw-header { margin-bottom: 22px; }
+.ddw-panel h1 { font-size: clamp(21px, 2vw, 25px); font-weight: 650; line-height: 1.3; margin: 0; overflow-wrap: anywhere; }
 .ddw-panel h2 { font-size: 15px; font-weight: 650; margin: 0; overflow-wrap: anywhere; }
 .ddw-panel p { margin: 6px 0 0; }
 .ddw-meta,.ddw-total,.ddw-latest { font-size: 12px; color: var(--dsw-alias-label-secondary); }
@@ -1223,15 +1255,21 @@ var __dshPanelPlugin = (() => {
 .ddw-search:focus-within { border-color: var(--dsw-alias-brand-primary); }
 .ddw-search input { width: 100%; min-width: 0; padding: 8px 0; border: 0; outline: 0; background: transparent; color: var(--dsw-alias-label-primary); font: inherit; font-size: 13px; }
 .ddw-search input::placeholder { color: var(--dsw-alias-label-secondary); }
-.ddw-toolbar { margin-bottom: 20px; }
-.ddw-board-tools { flex: 1 1 500px; }
-.ddw-board-tools .ddw-search { flex: 1 1 240px; max-width: 380px; }
-.ddw-group + .ddw-group { margin-top: 24px; }
-.ddw-group .ddw-section-head { margin-bottom: 9px; }
-.ddw-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 246px), 1fr)); gap: 10px; }
-.ddw-card { text-align: start; min-width: 0; display: flex; flex-direction: column; align-items: stretch; gap: 8px; padding: 12px; border: 1px solid var(--dsw-alias-border-l1); border-radius: 12px; background: var(--dsw-alias-bg-layer-1); }
-.ddw-card { position: relative; }
-.ddw-card:hover { background: var(--dsw-alias-bg-layer-2); border-color: var(--dsw-alias-border-l2); }
+.ddw-toolbar { margin-bottom: 22px; padding-block-end: 18px; border-bottom: 1px solid var(--dsw-alias-border-l1); }
+.ddw-board-tools { flex: 1 1 500px; min-width: 0; }
+.ddw-board-tools .ddw-search { flex: 1 1 240px; min-width: 0; max-width: 380px; }
+.ddw-board-tools .ddw-control { height: 36px; }
+.ddw-board-tools .ddw-icon-btn { width: 36px; }
+.ddw-filters { gap: 3px; }
+.ddw-filter.ddw-control { background: transparent; border-color: transparent; color: var(--dsw-alias-label-secondary); padding-inline: 9px; height: 32px; font-variant-numeric: tabular-nums; }
+.ddw-filter[data-empty] .ddw-badge { color: inherit; }
+.ddw-filter[aria-pressed=true] { background: var(--dsw-alias-bg-layer-2); color: var(--dsw-alias-label-primary); font-weight: 600; border-color: var(--dsw-alias-border-l2); }
+.ddw-group + .ddw-group { margin-top: 26px; }
+.ddw-group .ddw-section-head { margin-bottom: 12px; }
+.ddw-section-count { display: inline-block; vertical-align: 1px; font-size: 12px; font-weight: 500; line-height: 19px; padding: 0 7px; margin-inline-start: 8px; border-radius: 6px; color: var(--dsw-alias-label-secondary); background: var(--dsw-alias-bg-layer-2); }
+.ddw-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr)); gap: 12px; container-type: inline-size; }
+.ddw-card { position: relative; text-align: start; min-width: 0; display: flex; flex-direction: column; align-items: stretch; gap: 9px; padding: 14px 15px 12px; border: 1px solid var(--dsw-alias-border-l1); border-radius: 13px; background: var(--dsw-alias-bg-layer-1); }
+.ddw-card:hover,.ddw-card:focus-within { border-color: var(--dsw-alias-border-l2); background: color-mix(in srgb, var(--dsw-alias-bg-layer-1) 65%, var(--dsw-alias-bg-layer-2)); }
 .ddw-card-head,.ddw-result,.ddw-inline { padding: 0; text-align: start; border: 0; background: transparent; cursor: pointer; font-family: inherit; }
 .ddw-card-head,.ddw-result { color: inherit; font: inherit; }
 .ddw-card-head::after { content: ''; position: absolute; inset: 0; border-radius: 12px; }
@@ -1240,18 +1278,28 @@ var __dshPanelPlugin = (() => {
 .ddw-inline:hover { text-decoration: underline; }
 .ddw-inline:focus-visible,.ddw-result:focus-visible,.ddw-card-head:focus-visible::after { outline: 2px solid var(--dsw-alias-brand-primary); outline-offset: 2px; }
 .ddw-card-head:focus-visible { outline: 0; }
-.ddw-filter[aria-pressed=true] { background: var(--dsw-alias-bg-layer-2); border-color: var(--dsw-alias-brand-primary); }
 .ddw-result { display: flex; align-items: center; gap: 12px; width: 100%; padding: 11px 8px; font-size: 13px; border-bottom: 1px solid var(--dsw-alias-border-l1); }
 .ddw-result:hover { background: var(--dsw-alias-interactive-bg-hover); }
 .ddw-result > :first-child { flex: 0 1 22%; }
 .ddw-result > :nth-child(2) { flex: 1; }
 @media(max-width:700px) { .ddw-result time { display: none; } }
 .ddw-card-head,.ddw-latest { display: flex; align-items: center; gap: 8px; min-width: 0; }
-.ddw-card-head > svg { flex: none; color: var(--dsw-alias-label-secondary); }
-.ddw-pin { display: flex; color: var(--dsw-alias-brand-primary); }
-.ddw-folder { display: grid; place-items: center; flex: 0 0 28px; height: 28px; border: 1px solid var(--dsw-alias-border-l1); border-radius: 7px; color: var(--dsw-alias-brand-primary); }
-.ddw-card-title { flex: 1; min-width: 0; overflow-wrap: anywhere; font-size: 14px; font-weight: 650; }
-.ddw-card-stats { font-size: 12px; min-height: 20px; }
+.ddw-card-head { margin-inline-end: 58px; margin-block-end: 2px; }
+.ddw-folder { display: grid; place-items: center; flex: 0 0 28px; height: 28px; border-radius: 8px; background: var(--dsw-alias-bg-layer-2); color: var(--dsw-alias-label-secondary); }
+.ddw-card[data-pinned=true] .ddw-folder { color: var(--dsw-alias-brand-primary); background: color-mix(in srgb, currentColor 8%, transparent); }
+.ddw-card-title { font-size: 14px; font-weight: 650; }
+.ddw-card-tools { position: absolute; top: 14px; inset-inline-end: 10px; display: flex; align-items: center; gap: 1px; }
+.ddw-card-editor { width: 28px; height: 28px; display: grid; place-items: center; padding: 0; cursor: pointer; border-radius: 7px; border: 0; background: transparent; color: var(--dsw-alias-label-secondary); }
+.ddw-card-editor:hover { color: var(--dsw-alias-label-primary); background: var(--dsw-alias-interactive-bg-hover); }
+.ddw-card-editor:disabled { cursor: wait; opacity: .55; }
+.ddw-card-editor:focus-visible { outline: 2px solid var(--dsw-alias-brand-primary); }
+.ddw-card-stats,.ddw-card-git { display: flex; align-items: center; gap: 7px; font-size: 12px; min-height: 20px; min-width: 0; line-height: 1.5; }
+.ddw-card-git { width: 100%; }
+.ddw-card-git > svg,.ddw-card-stats > svg { flex: none; color: var(--dsw-alias-label-secondary); }
+.ddw-card-git .ddw-error,.ddw-changes { margin-inline-start: auto; font-size: 11px; overflow-wrap: anywhere; }
+.ddw-changes { flex: none; white-space: nowrap; border-radius: 5px; padding: 1px 6px; background: var(--dsw-alias-bg-layer-2); color: var(--dsw-alias-label-primary); }
+.ddw-card-stats { flex-wrap: wrap; }
+.ddw-card-stats .ddw-git-chip { margin-inline-start: auto; }
 .ddw-badges { display: inline-flex; flex-wrap: wrap; gap: 4px 8px; }
 .ddw-total .ddw-badges,.ddw-card-stats .ddw-badges:not(:empty) { margin-inline-start: 8px; }
 .ddw-badge { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; font-size: 12px; }
@@ -1353,22 +1401,49 @@ var __dshPanelPlugin = (() => {
 .ddw-delivery [data-tone="warn"] { color: var(--dsw-alias-state-warn-primary); }
 .ddw-delivery [data-tone="skipped"] { color: var(--dsw-alias-label-secondary); }
 .ddw-delivery textarea { display: block; width: 100%; min-height: 6em; color: inherit; background: var(--dsw-alias-bg-base); }
-.ddw-card-head { padding-inline-end: 30px; }
-.ddw-detail-trigger { position: absolute; inset: 10px 10px auto auto; width: 28px; height: 28px; font: inherit; text-align: center; color: var(--dsw-alias-label-secondary); border-radius: 6px; }
-.ddw-detail-trigger:hover { text-decoration: none; color: var(--dsw-alias-label-primary); background: var(--dsw-alias-interactive-bg-hover); }
-.ddw-card-stats .ddw-git-chip { margin-inline-end: 8px; }
-.ddw-details { color: var(--dsw-alias-label-primary); background: var(--dsw-alias-bg-layer-1); border: 1px solid var(--dsw-alias-border-l1); border-radius: 14px; width: min(520px, 90vw); max-height: 85vh; padding: 20px; box-sizing: border-box; font-size: 13px; overflow-wrap: anywhere; }
-.ddw-details::backdrop { background: color-mix(in srgb, var(--dsw-alias-bg-base) 75%, transparent); }
-.ddw-details form { display: grid; gap: 12px; margin-top: 16px; }
-.ddw-details a { color: var(--dsw-alias-brand-primary); }
-.ddw-details > section { border-top: 1px solid var(--dsw-alias-border-l1); margin-top: 16px; padding-top: 14px; }
+.ddw-details { --pad: clamp(16px, 3vw, 24px); color: var(--dsw-alias-label-primary); background: var(--dsw-alias-bg-layer-1); border: 1px solid var(--dsw-alias-border-l2); border-radius: 18px; width: min(640px, 94vw); max-height: 90dvh; padding: 0; box-sizing: border-box; font-size: 13px; line-height: 1.5; overflow-wrap: anywhere; box-shadow: 0 18px 60px color-mix(in srgb, var(--dsw-alias-label-primary) 12%, transparent); }
+.ddw-details[open] { display: flex; flex-direction: column; }
+.ddw-details::backdrop { background: color-mix(in srgb, var(--dsw-alias-bg-base) 67%, transparent); backdrop-filter: blur(4px); }
+.ddw-details header { display: flex; align-items: center; gap: 12px; padding: 18px var(--pad); border-bottom: 1px solid var(--dsw-alias-border-l1); }
+.ddw-details header > div { flex: 1; min-width: 0; }
+.ddw-details h2 { font-size: 17px; }
+.ddw-details header p { margin-top: 2px; }
+.ddw-details header .ddw-folder { flex-basis: 40px; height: 40px; border-radius: 11px; color: inherit; }
+.ddw-details header button { border-color: transparent; }
+.ddw-details-body { overflow-y: auto; overscroll-behavior: contain; padding: 18px var(--pad); container-type: inline-size; }
+.ddw-details form { display: grid; gap: 14px; grid-template-columns: minmax(0, 1fr); }
+.ddw-details .ddw-field-grid { grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); gap: 14px; }
+.ddw-stage,.ddw-task-link { position: relative; min-width: 0; }
+.ddw-details .ddw-stage select { appearance: none; padding-inline-end: 30px; }
+.ddw-details .ddw-field-grid :is(select,input) { height: 36px; min-width: 0; }
+.ddw-stage svg { position: absolute; top: 11px; inset-inline-end: 10px; pointer-events: none; }
+.ddw-task-link a { position: absolute; bottom: 4px; inset-inline-end: 4px; display: grid; place-items: center; height: 28px; width: 28px; border-radius: 6px; color: var(--dsw-alias-label-secondary); }
+.ddw-task-link a:hover { color: inherit; background: var(--dsw-alias-interactive-bg-hover); }
+.ddw-task-link input { padding-inline-end: 34px; }
+.ddw-details textarea { display: block; width: 100%; margin-top: 5px; box-sizing: border-box; resize: vertical; border: 1px solid var(--dsw-alias-border-l2); border-radius: 8px; color: inherit; background: var(--dsw-alias-bg-base); padding: 8px 10px; font: inherit; }
+.ddw-details textarea:focus-visible { outline: 2px solid var(--dsw-alias-brand-primary); outline-offset: 1px; }
+.ddw-archive { display: flex; align-items: center; gap: 8px; cursor: pointer; }
+.ddw-archive input { margin: 0; width: 15px; height: 15px; accent-color: var(--dsw-alias-brand-primary); }
+.ddw-archive span { flex: 1; }
+.ddw-details-body > section { border-top: 1px solid var(--dsw-alias-border-l1); margin-top: 18px; padding-top: 16px; }
+.ddw-details footer { padding: 14px var(--pad); border-top: 1px solid var(--dsw-alias-border-l1); justify-content: flex-end; }
+.ddw-details footer span { margin-inline-end: auto; flex: 1 1 110px; font-size: 12px; }
+.ddw-details footer button { padding-inline: 16px; }
+.ddw-details button:disabled { cursor: not-allowed; }
+.ddw-cleanup { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 16px; }
+.ddw-cleanup .ddw-meta { flex: 1 1 260px; margin: 0; }
+.ddw-cleanup > [role] { width: 100%; }
 .ddw-cleanup [role="status"] { margin-top: 10px; line-height: 1.55; }
-.ddw-details textarea { width: 100%; margin-top: 5px; box-sizing: border-box; resize: vertical; border: 1px solid var(--dsw-alias-border-l2); border-radius: 8px; color: inherit; background: var(--dsw-alias-bg-base); padding: 8px; font: inherit; }
+@container (max-width: 420px) {
+  .ddw-details .ddw-field-grid { grid-template-columns: minmax(0, 1fr); }
+  .ddw-archive { flex-wrap: wrap; }
+  .ddw-archive span { flex-basis: 100%; }
+}
 .ddw-grid[data-layout="list"] { grid-template-columns: minmax(0, 1fr); gap: 4px; }
-.ddw-grid { container-type: inline-size; }
 @container (min-width: 720px) {
-  .ddw-grid[data-layout="list"] .ddw-card { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr) minmax(0, .8fr) minmax(0, 1.2fr); align-items: center; padding: 9px 46px 9px 12px; gap: 6px 12px; border-radius: 8px; }
-  .ddw-grid[data-layout="list"] .ddw-card-head { padding: 0; }
+  .ddw-grid[data-layout="list"] .ddw-card { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr) minmax(0, .8fr) minmax(0, 1.2fr); align-items: center; padding: 9px 80px 9px 12px; gap: 6px 16px; border-radius: 8px; }
+  .ddw-grid[data-layout="list"] .ddw-card-head { margin: 0; }
+  .ddw-grid[data-layout="list"] .ddw-card-tools { top: 9px; }
   .ddw-grid[data-layout="list"] .ddw-latest { margin: 0; padding: 0; border: 0; }
   .ddw-grid[data-layout="list"] .ddw-note { grid-row: 2; grid-column: 1 / -1; }
 }
@@ -1376,20 +1451,20 @@ var __dshPanelPlugin = (() => {
 
   // src/client/environment.js
   function RepositoryList({ statuses, t }) {
-    return (0, import_react6.createElement)("ul", { "aria-label": t("repos", { n: statuses.length }) }, statuses.map((repo) => {
+    return (0, import_react7.createElement)("ul", { "aria-label": t("repos", { n: statuses.length }) }, statuses.map((repo) => {
       const { repositoryId, name, branch, unavailable, dirty, ahead, behind } = repo;
       const duplicate = statuses.some((item) => item.name === name && item.repositoryId !== repositoryId);
-      return (0, import_react6.createElement)(
+      return (0, import_react7.createElement)(
         "li",
         { key: repositoryId, "data-ddw-repository-id": repositoryId },
-        (0, import_react6.createElement)("strong", null, duplicate ? `${name} (${repositoryId})` : name),
-        unavailable ? (0, import_react6.createElement)("span", { className: "ddw-env-error", title: repo.reason }, t("gitUnavailable")) : (0, import_react6.createElement)("span", { className: "ddw-env-branch" }, (0, import_react6.createElement)(Icon, { name: "branch", size: 12 }), branch ?? t("gitDetached")),
-        !unavailable && (0, import_react6.createElement)(
+        (0, import_react7.createElement)("strong", null, duplicate ? `${name} (${repositoryId})` : name),
+        unavailable ? (0, import_react7.createElement)("span", { className: "ddw-env-error", title: repo.reason }, t("gitUnavailable")) : (0, import_react7.createElement)("span", { className: "ddw-env-branch" }, (0, import_react7.createElement)(Icon, { name: "branch", size: 12 }), branch ?? t("gitDetached")),
+        !unavailable && (0, import_react7.createElement)(
           "span",
           { className: "ddw-env-flags" },
-          (0, import_react6.createElement)("span", { className: dirty ? "ddw-env-dirty" : void 0 }, t(dirty ? "gitDirty" : "gitClean")),
-          ahead > 0 && (0, import_react6.createElement)("span", null, t("gitAhead", { n: ahead })),
-          behind > 0 && (0, import_react6.createElement)("span", null, t("gitBehind", { n: behind }))
+          (0, import_react7.createElement)("span", { className: dirty ? "ddw-env-dirty" : void 0 }, t(dirty ? "gitDirty" : "gitClean")),
+          ahead > 0 && (0, import_react7.createElement)("span", null, t("gitAhead", { n: ahead })),
+          behind > 0 && (0, import_react7.createElement)("span", null, t("gitBehind", { n: behind }))
         )
       );
     }));
@@ -1397,14 +1472,13 @@ var __dshPanelPlugin = (() => {
   function makeEnvironment(ctx, editorNavigation, editorPreference) {
     function WorkspaceEnvironment({ workspace, Portal, t }) {
       const { workspaceId } = workspace;
-      const { available, selected } = (0, import_react6.useSyncExternalStore)(editorPreference.subscribe, editorPreference.getSnapshot);
+      const { available, selected } = (0, import_react7.useSyncExternalStore)(editorPreference.subscribe, editorPreference.getSnapshot);
       const editor = editorNavigation.open && available.find((item) => item.id === selected);
-      const [opening, setOpening] = (0, import_react6.useState)(false);
-      const [visible, setVisible] = (0, import_react6.useState)(false);
-      const [revision, setRevision] = (0, import_react6.useState)(0);
-      const [git, setGit] = (0, import_react6.useState)({ loading: true });
-      const trigger = (0, import_react6.useRef)(null);
-      (0, import_react6.useEffect)(() => {
+      const [visible, setVisible] = (0, import_react7.useState)(false);
+      const [revision, setRevision] = (0, import_react7.useState)(0);
+      const [git, setGit] = (0, import_react7.useState)({ loading: true });
+      const trigger = (0, import_react7.useRef)(null);
+      (0, import_react7.useEffect)(() => {
         const request = new AbortController();
         void readStatuses(workspaceId, request.signal).then((statuses2) => {
           if (!request.signal.aborted) setGit({ statuses: statuses2 });
@@ -1417,40 +1491,30 @@ var __dshPanelPlugin = (() => {
         setGit({ loading: true });
         setRevision((value) => value + 1);
       }
-      async function openEditor() {
-        setOpening(true);
-        try {
-          await editorNavigation.open(workspaceId);
-        } catch {
-          if (editorNavigation.open) ctx.contextMenus.notify(t("openInEditorFailed", { editor: editor.name }));
-        } finally {
-          setOpening(false);
-        }
-      }
       const { statuses, loading, statusError } = git;
       const hasRepos = statuses?.length > 0;
       if (!editor && !visible && statuses?.length === 0) return null;
-      return (0, import_react6.createElement)(
+      return (0, import_react7.createElement)(
         "div",
         { className: "ddw-environment", "data-ddw-environment": true, "data-workspace-id": workspaceId },
-        (0, import_react6.createElement)("style", null, environment_default),
-        (hasRepos || loading || statusError) && (0, import_react6.createElement)(
+        (0, import_react7.createElement)("style", null, environment_default),
+        (hasRepos || loading || statusError) && (0, import_react7.createElement)(
           "div",
           { className: "ddw-env-head" },
-          loading ? (0, import_react6.createElement)("span", { role: "status" }, (0, import_react6.createElement)("progress", { "aria-label": t("gitLoading") }), t("gitLoading")) : statusError ? (0, import_react6.createElement)("span", { role: "alert", className: "ddw-env-error" }, t("gitUnavailable")) : (0, import_react6.createElement)("span", null, t("repos", { n: statuses.length })),
-          (0, import_react6.createElement)("button", {
+          loading ? (0, import_react7.createElement)("span", { role: "status" }, (0, import_react7.createElement)("progress", { "aria-label": t("gitLoading") }), t("gitLoading")) : statusError ? (0, import_react7.createElement)("span", { role: "alert", className: "ddw-env-error" }, t("gitUnavailable")) : (0, import_react7.createElement)("span", null, t("repos", { n: statuses.length })),
+          (0, import_react7.createElement)("button", {
             type: "button",
             disabled: loading,
             title: t("gitRefresh"),
             "aria-label": t("gitRefresh"),
             onClick: refresh
-          }, (0, import_react6.createElement)(Icon, { name: "refresh", size: 13 }))
+          }, (0, import_react7.createElement)(Icon, { name: "refresh", size: 13 }))
         ),
-        hasRepos && (0, import_react6.createElement)(RepositoryList, { statuses, t }),
-        (hasRepos || editor || visible) && (0, import_react6.createElement)(
+        hasRepos && (0, import_react7.createElement)(RepositoryList, { statuses, t }),
+        (hasRepos || editor || visible) && (0, import_react7.createElement)(
           "div",
           { className: "ddw-env-actions" },
-          (hasRepos || visible) && (0, import_react6.createElement)("button", {
+          (hasRepos || visible) && (0, import_react7.createElement)("button", {
             type: "button",
             ref: trigger,
             "data-ddw-environment-git": true,
@@ -1459,19 +1523,14 @@ var __dshPanelPlugin = (() => {
               setVisible(true);
               refresh();
             }
-          }, (0, import_react6.createElement)(Icon, { name: "branch", size: 13 }), t("gitAction")),
-          editor && (0, import_react6.createElement)("button", {
-            type: "button",
-            "data-ddw-environment-editor": true,
-            disabled: opening,
-            onClick: openEditor
-          }, (0, import_react6.createElement)(Icon, { name: "folder", size: 13 }), opening ? t("opening") : t("openInEditor", { editor: editor.name }))
+          }, (0, import_react7.createElement)(Icon, { name: "branch", size: 13 }), t("gitAction")),
+          editor && (0, import_react7.createElement)(EditorButton, { ctx, editorNavigation, editor, workspaceId, t })
         ),
-        visible && (0, import_react6.createElement)(Portal, null, (0, import_react6.createElement)(
+        visible && (0, import_react7.createElement)(Portal, null, (0, import_react7.createElement)(
           "div",
           { className: "ddw-env-dialog" },
-          (0, import_react6.createElement)("style", null, `@scope (.ddw-env-dialog) {${styles_default}}`),
-          (0, import_react6.createElement)(GitPanel, {
+          (0, import_react7.createElement)("style", null, `@scope (.ddw-env-dialog) {${styles_default}}`),
+          (0, import_react7.createElement)(GitPanel, {
             card: { title: workspace.title, workspace },
             statuses,
             loading,
@@ -1489,7 +1548,7 @@ var __dshPanelPlugin = (() => {
     return function Environment({ sessionId, useWorkspaces, useDocumentPortal, t }) {
       const workspace = useWorkspaces((state) => state.items.find((item) => item.sessionIds.includes(sessionId)));
       const Portal = useDocumentPortal();
-      return workspace ? (0, import_react6.createElement)(WorkspaceEnvironment, { key: workspace.workspaceId, workspace, Portal, t }) : null;
+      return workspace ? (0, import_react7.createElement)(WorkspaceEnvironment, { key: workspace.workspaceId, workspace, Portal, t }) : null;
     };
   }
 
@@ -1684,7 +1743,10 @@ var __dshPanelPlugin = (() => {
       "stage.release": "\u5F85\u4E0A\u7EBF",
       "stage.done": "\u5DF2\u5B8C\u6210",
       "stage.archived": "\u5DF2\u5F52\u6863",
-      archiveHint: "\u4EC5\u4FDD\u5B58\u5728\u6B64\u6D4F\u89C8\u5668\u3002\u5F52\u6863\u53EA\u4ECE\u9ED8\u8BA4\u603B\u89C8\u9690\u85CF\uFF0C\u4E0D\u505C\u6B62\u4F1A\u8BDD\u3001\u53D6\u6D88\u767B\u8BB0\u6216\u5220\u9664\u6587\u4EF6\u3002",
+      archiveWorkspace: "\u5F52\u6863\u5DE5\u4F5C\u533A",
+      archiveHint: "\u4EC5\u4ECE\u9ED8\u8BA4\u603B\u89C8\u9690\u85CF\uFF0C\u4E0D\u5F71\u54CD\u4F1A\u8BDD\u548C\u6587\u4EF6\u3002",
+      notePlaceholder: "\u8BB0\u5F55\u8FDB\u5C55\u3001\u5F85\u529E\u6216\u4EA4\u63A5\u4FE1\u606F",
+      detailsLocal: "\u4EC5\u4FDD\u5B58\u5728\u5F53\u524D\u6D4F\u89C8\u5668",
       saveDetails: "\u4FDD\u5B58\u8BE6\u60C5",
       openLink: "\u6253\u5F00\u9700\u6C42",
       invalidLink: "\u8BF7\u586B\u5199\u4E0D\u542B\u51ED\u636E\u7684 HTTP \u6216 HTTPS \u94FE\u63A5\u3002",
@@ -1779,7 +1841,6 @@ var __dshPanelPlugin = (() => {
       "gitProgress.mergeFetch": "\u6B63\u5728\u83B7\u53D6 {remote}/{branch} \u7684\u5408\u5E76\u57FA\u7EBF\u3002",
       "gitProgress.mergeWorktree": "\u6B63\u5728\u51C6\u5907\u4E34\u65F6\u5DE5\u4F5C\u6811\u3002",
       "gitProgress.merge": "\u6B63\u5728\u5C06 {commit} \u5408\u5E76\u5230 {remote}/{branch}\u3002",
-      description: "\u67E5\u770B\u5404\u5DE5\u4F5C\u533A\u7684\u4F1A\u8BDD\u8FDB\u5C55\u4E0E Git \u4ED3\u5E93\u72B6\u6001\u3002\u70B9\u51FB\u5361\u7247\uFF0C\u76F4\u63A5\u56DE\u5230\u8BE5\u5DE5\u4F5C\u533A\u4E0A\u6B21\u6253\u5F00\u7684\u4F1A\u8BDD\u3002",
       workspaceSearch: "\u641C\u7D22\u5DE5\u4F5C\u533A\u3001\u4F1A\u8BDD\u3001\u8DEF\u5F84\u3001\u4ED3\u5E93\u6216\u5206\u652F",
       filterActivity: "\u7B5B\u9009\u5DE5\u4F5C\u533A\u4E0E\u4F1A\u8BDD",
       sessionResults: "\u5339\u914D\u7684\u4F1A\u8BDD \xB7 {n}",
@@ -1794,7 +1855,7 @@ var __dshPanelPlugin = (() => {
       pinnedWorkspaces: "\u7F6E\u9876",
       pin: "\u7F6E\u9876\u5DE5\u4F5C\u533A",
       unpin: "\u53D6\u6D88\u7F6E\u9876",
-      cardMenuHint: "\u53F3\u952E\u5361\u7247\u67E5\u770B\u66F4\u591A\u64CD\u4F5C",
+      cardActions: "\u5DE5\u4F5C\u533A\u64CD\u4F5C",
       pinReadError: "\u65E0\u6CD5\u8BFB\u53D6\u6B64\u6D4F\u89C8\u5668\u4FDD\u5B58\u7684\u5DE5\u4F5C\u533A\u7F6E\u9876\u8BBE\u7F6E\u3002",
       pinSaveError: "\u672A\u80FD\u4FDD\u5B58\u5DE5\u4F5C\u533A\u7F6E\u9876\u8BBE\u7F6E\u3002",
       waiting: "\u5F85\u5904\u7406",
@@ -1817,7 +1878,7 @@ var __dshPanelPlugin = (() => {
       enableEditorFollow: "\u5F00\u542F {editor} \u81EA\u52A8\u8054\u52A8",
       disableEditorFollow: "\u5173\u95ED {editor} \u81EA\u52A8\u8054\u52A8",
       editorPreferenceFailed: "\u672A\u80FD\u4FDD\u5B58\u6B64\u5DE5\u4F5C\u533A\u7684 {editor} \u8054\u52A8\u8BBE\u7F6E\u3002",
-      editorFollowFailed: "\u672A\u80FD\u81EA\u52A8\u8054\u52A8\u7F16\u8F91\u5668\uFF0C\u53EF\u4EE5\u53F3\u952E\u5DE5\u4F5C\u533A\u5361\u7247\u624B\u52A8\u6253\u5F00\u3002",
+      editorFollowFailed: "\u672A\u80FD\u81EA\u52A8\u8054\u52A8\u7F16\u8F91\u5668\uFF0C\u53EF\u70B9\u51FB\u5361\u7247\u4E0A\u7684\u7F16\u8F91\u5668\u6309\u94AE\u624B\u52A8\u6253\u5F00\u3002",
       memoryUnavailable: "\u6B64\u6D4F\u89C8\u5668\u65E0\u6CD5\u4FDD\u5B58\u4E0A\u6B21\u6253\u5F00\u7684\u4F1A\u8BDD\uFF0C\u5C06\u6309\u9ED8\u8BA4\u6392\u5E8F\u6253\u5F00\u3002",
       loading: "\u6B63\u5728\u8F7D\u5165\u5DE5\u4F5C\u533A\u548C\u4F1A\u8BDD\u2026",
       syncing: "\u6B63\u5728\u540C\u6B65\u4F1A\u8BDD\u2026",
@@ -1933,7 +1994,10 @@ var __dshPanelPlugin = (() => {
       "stage.release": "Awaiting release",
       "stage.done": "Done",
       "stage.archived": "Archived",
-      archiveHint: "Saved in this browser only. Archiving hides a card from the default overview. It does not stop sessions, unregister workspaces or delete files.",
+      archiveWorkspace: "Archive workspace",
+      archiveHint: "Hides it from the default view. Sessions and files are unaffected.",
+      notePlaceholder: "Add progress, next steps or handover notes",
+      detailsLocal: "Saved in this browser only",
       saveDetails: "Save details",
       openLink: "Open task link",
       invalidLink: "Use an HTTP or HTTPS link without embedded credentials.",
@@ -2028,7 +2092,6 @@ var __dshPanelPlugin = (() => {
       "gitProgress.mergeFetch": "Fetching the merge base from {remote}/{branch}.",
       "gitProgress.mergeWorktree": "Preparing a temporary worktree.",
       "gitProgress.merge": "Merging {commit} into {remote}/{branch}.",
-      description: "See session activity and Git repository status across workspaces. Select a card to return to its last opened session.",
       workspaceSearch: "Search workspaces, sessions, paths, repos or branches",
       filterActivity: "Filter workspaces and sessions",
       sessionResults: "Matching sessions \xB7 {n}",
@@ -2043,7 +2106,7 @@ var __dshPanelPlugin = (() => {
       pinnedWorkspaces: "Pinned",
       pin: "Pin workspace",
       unpin: "Unpin workspace",
-      cardMenuHint: "Right-click a card for more actions",
+      cardActions: "Workspace actions",
       pinReadError: "Could not read this browser\u2019s workspace pins.",
       pinSaveError: "Could not save workspace pins.",
       waiting: "Needs input",
@@ -2171,16 +2234,16 @@ var __dshPanelPlugin = (() => {
   };
 
   // src/client/overview.js
-  var import_react13 = __toESM(require_react(), 1);
+  var import_react14 = __toESM(require_react(), 1);
 
   // src/client/cleanup.js
-  var import_react7 = __toESM(require_react(), 1);
+  var import_react8 = __toESM(require_react(), 1);
   function Cleanup({ card, t }) {
-    const [check, setCheck] = (0, import_react7.useState)(null);
-    const pending = (0, import_react7.useRef)(null);
-    (0, import_react7.useEffect)(() => () => pending.current?.abort(), []);
+    const [check, setCheck] = (0, import_react8.useState)(null);
+    const pending = (0, import_react8.useRef)(null);
+    (0, import_react8.useEffect)(() => () => pending.current?.abort(), []);
     const activity = JSON.stringify(card.rows.map((row) => [row.id, row.updatedAt, row.state === "running" || row.state === "waiting"]));
-    (0, import_react7.useEffect)(() => {
+    (0, import_react8.useEffect)(() => {
       pending.current?.abort();
       setCheck((previous) => previous ? { state: "stale" } : null);
     }, [activity]);
@@ -2205,25 +2268,25 @@ var __dshPanelPlugin = (() => {
     const active = card.counts.running + card.counts.waiting;
     const ready = check?.state === "ready";
     const issues = active > 0 || !check?.managed || check.extraFiles || !check.repositories.length || check.repositories.some((repo) => !repo.managed || repo.unavailable || !repo.clean || repo.ahead !== 0 || !repo.merged);
-    return (0, import_react7.createElement)(
+    return (0, import_react8.createElement)(
       "section",
       { className: "ddw-cleanup" },
-      (0, import_react7.createElement)("button", { type: "button", className: "ddw-control", disabled: check?.state === "loading", onClick: inspect }, t("cleanupCheck")),
-      (0, import_react7.createElement)("p", { className: "ddw-meta" }, t("cleanupScope")),
-      check?.state === "loading" && (0, import_react7.createElement)("progress", { "aria-label": t("cleanupCheck") }),
-      check?.state === "error" && (0, import_react7.createElement)("p", { className: "ddw-error", role: "alert" }, t("cleanupError")),
-      check?.state === "stale" && (0, import_react7.createElement)("p", { className: "ddw-warn", role: "status" }, t("cleanupStale")),
-      ready && (0, import_react7.createElement)(
+      (0, import_react8.createElement)("button", { type: "button", className: "ddw-control", disabled: check?.state === "loading", onClick: inspect }, t("cleanupCheck")),
+      (0, import_react8.createElement)("p", { className: "ddw-meta" }, t("cleanupScope")),
+      check?.state === "loading" && (0, import_react8.createElement)("progress", { "aria-label": t("cleanupCheck") }),
+      check?.state === "error" && (0, import_react8.createElement)("p", { className: "ddw-error", role: "alert" }, t("cleanupError")),
+      check?.state === "stale" && (0, import_react8.createElement)("p", { className: "ddw-warn", role: "status" }, t("cleanupStale")),
+      ready && (0, import_react8.createElement)(
         "div",
         { role: "status", "data-ddw-check": issues ? "review" : "checked" },
-        (0, import_react7.createElement)("strong", { className: issues ? "ddw-warn" : void 0 }, t(issues ? "cleanupReview" : "cleanupChecked")),
-        active > 0 && (0, import_react7.createElement)("p", null, t("cleanupActive", { n: active })),
-        !check.managed && (0, import_react7.createElement)("p", null, t("cleanupOwnership")),
-        check.extraFiles && (0, import_react7.createElement)("p", null, t("cleanupExtra")),
-        check.repositories.map((repo) => (0, import_react7.createElement)(
+        (0, import_react8.createElement)("strong", { className: issues ? "ddw-warn" : void 0 }, t(issues ? "cleanupReview" : "cleanupChecked")),
+        active > 0 && (0, import_react8.createElement)("p", null, t("cleanupActive", { n: active })),
+        !check.managed && (0, import_react8.createElement)("p", null, t("cleanupOwnership")),
+        check.extraFiles && (0, import_react8.createElement)("p", null, t("cleanupExtra")),
+        check.repositories.map((repo) => (0, import_react8.createElement)(
           "p",
           { key: repo.name },
-          (0, import_react7.createElement)("strong", null, repo.name),
+          (0, import_react8.createElement)("strong", null, repo.name),
           " \xB7 ",
           repo.unavailable ? t("gitUnavailable") : [
             repo.branch ?? t("gitDetached"),
@@ -2238,7 +2301,7 @@ var __dshPanelPlugin = (() => {
   }
 
   // src/client/create-workspace.js
-  var import_react9 = __toESM(require_react(), 1);
+  var import_react10 = __toESM(require_react(), 1);
 
   // src/client/templates.js
   var templatesKey = "dsh-panel.templates";
@@ -2319,7 +2382,7 @@ var __dshPanelPlugin = (() => {
   }
 
   // src/client/utils.js
-  var import_react8 = __toESM(require_react(), 1);
+  var import_react9 = __toESM(require_react(), 1);
   function sessionState(summary, statuses) {
     const status = statuses.get(summary.id);
     if (status?.pendingInteraction) return "waiting";
@@ -2378,11 +2441,11 @@ var __dshPanelPlugin = (() => {
     return session?.id;
   }
   function Search({ value, setValue, label, autoFocus }) {
-    return (0, import_react8.createElement)(
+    return (0, import_react9.createElement)(
       "label",
       { className: "ddw-search" },
-      (0, import_react8.createElement)(Icon, { name: "search" }),
-      (0, import_react8.createElement)("input", {
+      (0, import_react9.createElement)(Icon, { name: "search" }),
+      (0, import_react9.createElement)("input", {
         type: "search",
         value,
         "aria-label": label,
@@ -2393,10 +2456,10 @@ var __dshPanelPlugin = (() => {
     );
   }
   function Badge({ state, children }) {
-    return (0, import_react8.createElement)("span", { className: "ddw-badge", "data-tone": state }, (0, import_react8.createElement)("span", { className: "ddw-dot", "aria-hidden": true }), children);
+    return (0, import_react9.createElement)("span", { className: "ddw-badge", "data-tone": state }, (0, import_react9.createElement)("span", { className: "ddw-dot", "aria-hidden": true }), children);
   }
   function Summary({ counts, t, onSelect, disabled }) {
-    return (0, import_react8.createElement)("span", { className: "ddw-badges" }, ...activeStates.filter((state) => counts[state] > 0).map((state) => (0, import_react8.createElement)(
+    return (0, import_react9.createElement)("span", { className: "ddw-badges" }, ...activeStates.filter((state) => counts[state] > 0).map((state) => (0, import_react9.createElement)(
       "button",
       {
         key: state,
@@ -2406,7 +2469,7 @@ var __dshPanelPlugin = (() => {
         "data-ddw-state": state,
         onClick: () => onSelect(state)
       },
-      (0, import_react8.createElement)(Badge, { state }, t(`count.${state}`, { n: counts[state] }))
+      (0, import_react9.createElement)(Badge, { state }, t(`count.${state}`, { n: counts[state] }))
     )));
   }
 
@@ -2453,7 +2516,7 @@ var __dshPanelPlugin = (() => {
   function CreationError({ error, t, language, elementRef }) {
     const key = `creation.${error.code}`;
     const message = error.code === "forbidden" ? t("creatorNotAllowed") : error.code === "duplicate" ? t("duplicateRepository") : error.code === "picker" ? t("pickerFailed") : error.message && language.startsWith("zh") ? error.message : Object.hasOwn(dictionaries.en, key) ? dictionaries.en[key] : error.action === "inspect" ? t("repositoryInspectFailed") : error.action === "copy-inspect" ? t("copyFailed") : error.action === "catalog-list" ? t("catalogReadFailed") : error.action === "catalog-scan" ? t("scanFailed") : error.action?.startsWith("catalog-") ? t("catalogChangeFailed") : t(error.code === "unknown" ? "creationUnknown" : "creationFailed");
-    return (0, import_react9.createElement)(
+    return (0, import_react10.createElement)(
       "div",
       {
         ref: elementRef,
@@ -2463,16 +2526,16 @@ var __dshPanelPlugin = (() => {
         tabIndex: -1
       },
       message,
-      error.repository && (0, import_react9.createElement)("p", null, (0, import_react9.createElement)("code", null, error.repository)),
-      error.residual?.length > 0 && (0, import_react9.createElement)(
+      error.repository && (0, import_react10.createElement)("p", null, (0, import_react10.createElement)("code", null, error.repository)),
+      error.residual?.length > 0 && (0, import_react10.createElement)(
         "div",
         null,
-        (0, import_react9.createElement)("p", null, t("creationResidual")),
-        (0, import_react9.createElement)("ul", null, ...error.residual.map((item, index) => (0, import_react9.createElement)(
+        (0, import_react10.createElement)("p", null, t("creationResidual")),
+        (0, import_react10.createElement)("ul", null, ...error.residual.map((item, index) => (0, import_react10.createElement)(
           "li",
           { key: index },
           `${t(`residual.${item.kind}`)}: `,
-          (0, import_react9.createElement)("code", null, item.path),
+          (0, import_react10.createElement)("code", null, item.path),
           item.branch && ` (${item.branch})`
         )))
       )
@@ -2480,18 +2543,18 @@ var __dshPanelPlugin = (() => {
   }
   function RepositoryDirectoryPicker({ renderFactorySlot, onPick, onCancel, onError, t }) {
     return renderFactorySlot("directory.browser", { open: true, busy: false, onPicked: onPick, onCancel, onError }, {
-      fallback: (0, import_react9.createElement)(
+      fallback: (0, import_react10.createElement)(
         "div",
         { className: "ddw-creation-error", role: "alert" },
         t("pickerUnavailable"),
         " ",
-        (0, import_react9.createElement)("button", { type: "button", className: "ddw-control", onClick: onCancel }, t("cancelCreation"))
+        (0, import_react10.createElement)("button", { type: "button", className: "ddw-control", onClick: onCancel }, t("cancelCreation"))
       )
     });
   }
   function useRepositoryCatalog() {
-    const [state, setState] = (0, import_react9.useState)({ repositories: [], busy: "catalog-list", error: null });
-    const pending = (0, import_react9.useRef)(null);
+    const [state, setState] = (0, import_react10.useState)({ repositories: [], busy: "catalog-list", error: null });
+    const pending = (0, import_react10.useRef)(null);
     async function run(action, fields) {
       if (pending.current) return;
       const request = new AbortController();
@@ -2511,7 +2574,7 @@ var __dshPanelPlugin = (() => {
         if (pending.current === request) pending.current = null;
       }
     }
-    (0, import_react9.useEffect)(() => {
+    (0, import_react10.useEffect)(() => {
       void run("catalog-list");
       return () => {
         pending.current?.abort();
@@ -2521,34 +2584,34 @@ var __dshPanelPlugin = (() => {
     return { ...state, run };
   }
   function SavedRepositoryList({ catalog, selectedPaths, onChoose, onRemove, t, language, autoFocus }) {
-    const [query, setQuery] = (0, import_react9.useState)("");
+    const [query, setQuery] = (0, import_react10.useState)("");
     const search = query.trim().toLowerCase();
     const visible = catalog.repositories.filter((repo) => [repo.name, repo.path].some((value) => value.toLowerCase().includes(search)));
-    return (0, import_react9.createElement)(
+    return (0, import_react10.createElement)(
       "div",
       { className: "ddw-library" },
-      (0, import_react9.createElement)(Search, { value: query, setValue: setQuery, label: t("catalogSearch"), autoFocus }),
-      catalog.busy && (0, import_react9.createElement)(
+      (0, import_react10.createElement)(Search, { value: query, setValue: setQuery, label: t("catalogSearch"), autoFocus }),
+      catalog.busy && (0, import_react10.createElement)(
         "div",
         { role: "status", className: "ddw-loading" },
-        (0, import_react9.createElement)("progress", { "aria-label": t(catalog.busy === "catalog-list" ? "catalogLoading" : "catalogSaving") }),
+        (0, import_react10.createElement)("progress", { "aria-label": t(catalog.busy === "catalog-list" ? "catalogLoading" : "catalogSaving") }),
         t(catalog.busy === "catalog-list" ? "catalogLoading" : "catalogSaving")
       ),
-      catalog.error && (0, import_react9.createElement)(CreationError, { error: catalog.error, t, language }),
-      !catalog.busy && !catalog.error && visible.length === 0 && (0, import_react9.createElement)("p", { className: "ddw-meta" }, t(search ? "catalogNoMatches" : "catalogEmpty")),
-      visible.length > 0 && (0, import_react9.createElement)("ul", { className: "ddw-library-list" }, ...visible.map((repo) => {
+      catalog.error && (0, import_react10.createElement)(CreationError, { error: catalog.error, t, language }),
+      !catalog.busy && !catalog.error && visible.length === 0 && (0, import_react10.createElement)("p", { className: "ddw-meta" }, t(search ? "catalogNoMatches" : "catalogEmpty")),
+      visible.length > 0 && (0, import_react10.createElement)("ul", { className: "ddw-library-list" }, ...visible.map((repo) => {
         const selected = selectedPaths?.includes(repo.path);
-        return (0, import_react9.createElement)(
+        return (0, import_react10.createElement)(
           "li",
           { key: repo.path },
-          (0, import_react9.createElement)("span", { className: "ddw-library-item" }, (0, import_react9.createElement)("strong", null, repo.name), (0, import_react9.createElement)("code", { className: "ddw-meta" }, repo.path)),
-          onChoose ? (0, import_react9.createElement)("button", {
+          (0, import_react10.createElement)("span", { className: "ddw-library-item" }, (0, import_react10.createElement)("strong", null, repo.name), (0, import_react10.createElement)("code", { className: "ddw-meta" }, repo.path)),
+          onChoose ? (0, import_react10.createElement)("button", {
             type: "button",
             className: "ddw-control",
             disabled: selected || Boolean(catalog.busy),
             "aria-label": selected ? void 0 : t("catalogSelectNamed", { name: repo.name }),
             onClick: () => onChoose(repo.path)
-          }, t(selected ? "catalogSelected" : "catalogSelect")) : (0, import_react9.createElement)("button", {
+          }, t(selected ? "catalogSelected" : "catalogSelect")) : (0, import_react10.createElement)("button", {
             type: "button",
             className: "ddw-control",
             disabled: Boolean(catalog.busy),
@@ -2560,8 +2623,8 @@ var __dshPanelPlugin = (() => {
     );
   }
   function RepositoryScanResults({ result, catalog, onAdd, onBack, t, language }) {
-    const [query, setQuery] = (0, import_react9.useState)("");
-    const [selected, setSelected] = (0, import_react9.useState)(/* @__PURE__ */ new Set());
+    const [query, setQuery] = (0, import_react10.useState)("");
+    const [selected, setSelected] = (0, import_react10.useState)(/* @__PURE__ */ new Set());
     const saved = new Set(catalog.repositories.map((repo) => repo.path));
     const term = query.trim().toLowerCase();
     const visible = result.repositories.filter((repo) => [repo.name, repo.relativePath].some((text) => text.toLowerCase().includes(term)));
@@ -2579,56 +2642,56 @@ var __dshPanelPlugin = (() => {
         return next;
       });
     }
-    return (0, import_react9.createElement)(
+    return (0, import_react10.createElement)(
       "div",
       { className: "ddw-library" },
-      (0, import_react9.createElement)("p", { className: "ddw-meta ddw-scan-path" }, (0, import_react9.createElement)("code", null, result.root)),
-      (0, import_react9.createElement)("p", { role: "status", className: "ddw-meta" }, t("scanSummary", { total: result.repositories.length, selected: paths.length })),
-      result.skippedDirectories > 0 && (0, import_react9.createElement)("p", { className: "ddw-meta" }, t("scanSkippedDirectories", { n: result.skippedDirectories })),
-      result.skippedRepositories > 0 && (0, import_react9.createElement)("p", { className: "ddw-meta" }, t("scanSkippedRepositories", { n: result.skippedRepositories })),
-      result.repositories.length > 0 ? (0, import_react9.createElement)(
+      (0, import_react10.createElement)("p", { className: "ddw-meta ddw-scan-path" }, (0, import_react10.createElement)("code", null, result.root)),
+      (0, import_react10.createElement)("p", { role: "status", className: "ddw-meta" }, t("scanSummary", { total: result.repositories.length, selected: paths.length })),
+      result.skippedDirectories > 0 && (0, import_react10.createElement)("p", { className: "ddw-meta" }, t("scanSkippedDirectories", { n: result.skippedDirectories })),
+      result.skippedRepositories > 0 && (0, import_react10.createElement)("p", { className: "ddw-meta" }, t("scanSkippedRepositories", { n: result.skippedRepositories })),
+      result.repositories.length > 0 ? (0, import_react10.createElement)(
         "div",
         { className: "ddw-section-head" },
-        (0, import_react9.createElement)(Search, { value: query, setValue: setQuery, label: t("catalogSearch"), autoFocus: true }),
-        selectable.length > 0 && (0, import_react9.createElement)("button", {
+        (0, import_react10.createElement)(Search, { value: query, setValue: setQuery, label: t("catalogSearch"), autoFocus: true }),
+        selectable.length > 0 && (0, import_react10.createElement)("button", {
           type: "button",
           className: "ddw-control",
           disabled: busy,
           onClick: () => select(selectable.map((repo) => repo.path), !allSelected)
         }, t(allSelected ? "scanDeselectAll" : "scanSelectAll"))
-      ) : (0, import_react9.createElement)("p", { className: "ddw-meta" }, t("scanNoRepositories")),
-      visible.length === 0 && result.repositories.length > 0 && (0, import_react9.createElement)("p", { className: "ddw-meta" }, t("catalogNoMatches")),
-      visible.length > 0 && (0, import_react9.createElement)("ul", { className: "ddw-library-list" }, visible.map((repo) => {
+      ) : (0, import_react10.createElement)("p", { className: "ddw-meta" }, t("scanNoRepositories")),
+      visible.length === 0 && result.repositories.length > 0 && (0, import_react10.createElement)("p", { className: "ddw-meta" }, t("catalogNoMatches")),
+      visible.length > 0 && (0, import_react10.createElement)("ul", { className: "ddw-library-list" }, visible.map((repo) => {
         const alreadySaved = saved.has(repo.path);
-        return (0, import_react9.createElement)(
+        return (0, import_react10.createElement)(
           "li",
           { key: repo.path },
-          (0, import_react9.createElement)(
+          (0, import_react10.createElement)(
             "label",
             { className: "ddw-scan-choice" },
-            (0, import_react9.createElement)("input", {
+            (0, import_react10.createElement)("input", {
               type: "checkbox",
               checked: alreadySaved || selected.has(repo.path),
               disabled: alreadySaved || busy,
               onChange: (event) => select([repo.path], event.target.checked)
             }),
-            (0, import_react9.createElement)("span", { className: "ddw-library-item" }, (0, import_react9.createElement)("strong", null, repo.name), (0, import_react9.createElement)("code", { className: "ddw-meta" }, repo.relativePath)),
-            alreadySaved && (0, import_react9.createElement)("span", { className: "ddw-meta" }, t("scanSaved"))
+            (0, import_react10.createElement)("span", { className: "ddw-library-item" }, (0, import_react10.createElement)("strong", null, repo.name), (0, import_react10.createElement)("code", { className: "ddw-meta" }, repo.relativePath)),
+            alreadySaved && (0, import_react10.createElement)("span", { className: "ddw-meta" }, t("scanSaved"))
           )
         );
       })),
-      catalog.error && (0, import_react9.createElement)(CreationError, { error: catalog.error, t, language }),
-      busy && (0, import_react9.createElement)(
+      catalog.error && (0, import_react10.createElement)(CreationError, { error: catalog.error, t, language }),
+      busy && (0, import_react10.createElement)(
         "div",
         { role: "status", className: "ddw-loading" },
-        (0, import_react9.createElement)("progress", { "aria-label": t("catalogSaving") }),
+        (0, import_react10.createElement)("progress", { "aria-label": t("catalogSaving") }),
         t("catalogSaving")
       ),
-      (0, import_react9.createElement)(
+      (0, import_react10.createElement)(
         "div",
         { className: "ddw-actions ddw-create-actions" },
-        (0, import_react9.createElement)("button", { type: "button", className: "ddw-control", disabled: busy, onClick: onBack }, t("scanBack")),
-        (0, import_react9.createElement)("button", {
+        (0, import_react10.createElement)("button", { type: "button", className: "ddw-control", disabled: busy, onClick: onBack }, t("scanBack")),
+        (0, import_react10.createElement)("button", {
           type: "button",
           className: "ddw-control ddw-primary",
           disabled: busy || paths.length === 0,
@@ -2639,12 +2702,12 @@ var __dshPanelPlugin = (() => {
   }
   function RepositoryCatalogPanel({ renderFactorySlot, onClose, t, language }) {
     const catalog = useRepositoryCatalog();
-    const [picking, setPicking] = (0, import_react9.useState)(false);
-    const [pickerError, setPickerError] = (0, import_react9.useState)(false);
-    const [scan, setScan] = (0, import_react9.useState)(null);
-    const [imported, setImported] = (0, import_react9.useState)(false);
-    const pendingScan = (0, import_react9.useRef)(null);
-    (0, import_react9.useEffect)(() => () => pendingScan.current?.abort(), []);
+    const [picking, setPicking] = (0, import_react10.useState)(false);
+    const [pickerError, setPickerError] = (0, import_react10.useState)(false);
+    const [scan, setScan] = (0, import_react10.useState)(null);
+    const [imported, setImported] = (0, import_react10.useState)(false);
+    const pendingScan = (0, import_react10.useRef)(null);
+    (0, import_react10.useEffect)(() => () => pendingScan.current?.abort(), []);
     async function scanDirectory(path) {
       setPicking(false);
       setImported(false);
@@ -2672,23 +2735,23 @@ var __dshPanelPlugin = (() => {
         setImported(true);
       }
     }
-    return (0, import_react9.createElement)(
+    return (0, import_react10.createElement)(
       "section",
       { className: "ddw-creator", "aria-labelledby": "ddw-catalog-title" },
-      (0, import_react9.createElement)(
+      (0, import_react10.createElement)(
         "div",
         { className: "ddw-section-head" },
-        (0, import_react9.createElement)(
+        (0, import_react10.createElement)(
           "div",
           null,
-          (0, import_react9.createElement)("h2", { id: "ddw-catalog-title" }, t(scan ? "scanTitle" : "repositoryCatalog")),
-          !scan && (0, import_react9.createElement)("p", { className: "ddw-meta" }, t("catalogHint"))
+          (0, import_react10.createElement)("h2", { id: "ddw-catalog-title" }, t(scan ? "scanTitle" : "repositoryCatalog")),
+          !scan && (0, import_react10.createElement)("p", { className: "ddw-meta" }, t("catalogHint"))
         ),
-        (0, import_react9.createElement)(
+        (0, import_react10.createElement)(
           "div",
           { className: "ddw-actions" },
-          !scan && (0, import_react9.createElement)("button", { type: "button", className: "ddw-control", onClick: onClose }, t("catalogReturn")),
-          (!scan || scan.error) && (0, import_react9.createElement)("button", {
+          !scan && (0, import_react10.createElement)("button", { type: "button", className: "ddw-control", onClick: onClose }, t("catalogReturn")),
+          (!scan || scan.error) && (0, import_react10.createElement)("button", {
             type: "button",
             className: "ddw-control ddw-primary",
             "aria-haspopup": "dialog",
@@ -2697,35 +2760,35 @@ var __dshPanelPlugin = (() => {
               setPickerError(false);
               setPicking(true);
             }
-          }, (0, import_react9.createElement)(Icon, { name: "plus" }), t("catalogAdd"))
+          }, (0, import_react10.createElement)(Icon, { name: "plus" }), t("catalogAdd"))
         )
       ),
-      !scan ? (0, import_react9.createElement)(
+      !scan ? (0, import_react10.createElement)(
         "div",
         null,
-        imported && (0, import_react9.createElement)("p", { className: "ddw-meta", role: "status" }, t("scanAdded")),
-        (0, import_react9.createElement)(SavedRepositoryList, { catalog, onRemove: (path) => {
+        imported && (0, import_react10.createElement)("p", { className: "ddw-meta", role: "status" }, t("scanAdded")),
+        (0, import_react10.createElement)(SavedRepositoryList, { catalog, onRemove: (path) => {
           setImported(false);
           void catalog.run("catalog-remove", { path });
         }, t, language, autoFocus: true }),
-        (0, import_react9.createElement)("p", { className: "ddw-meta" }, t("catalogStorageHint"))
-      ) : scan.result ? (0, import_react9.createElement)(RepositoryScanResults, { result: scan.result, catalog, onAdd: importRepositories, onBack: closeScan, t, language }) : (0, import_react9.createElement)(
+        (0, import_react10.createElement)("p", { className: "ddw-meta" }, t("catalogStorageHint"))
+      ) : scan.result ? (0, import_react10.createElement)(RepositoryScanResults, { result: scan.result, catalog, onAdd: importRepositories, onBack: closeScan, t, language }) : (0, import_react10.createElement)(
         "div",
         { className: "ddw-library" },
-        scan.pending ? (0, import_react9.createElement)(
+        scan.pending ? (0, import_react10.createElement)(
           "div",
           null,
-          (0, import_react9.createElement)("p", { className: "ddw-meta ddw-scan-path" }, (0, import_react9.createElement)("code", null, scan.path)),
-          (0, import_react9.createElement)("div", { role: "status", className: "ddw-loading" }, (0, import_react9.createElement)("progress", { "aria-label": t("scanWorking") }), t("scanWorking"))
-        ) : (0, import_react9.createElement)(CreationError, { error: scan.error, t, language }),
-        (0, import_react9.createElement)(
+          (0, import_react10.createElement)("p", { className: "ddw-meta ddw-scan-path" }, (0, import_react10.createElement)("code", null, scan.path)),
+          (0, import_react10.createElement)("div", { role: "status", className: "ddw-loading" }, (0, import_react10.createElement)("progress", { "aria-label": t("scanWorking") }), t("scanWorking"))
+        ) : (0, import_react10.createElement)(CreationError, { error: scan.error, t, language }),
+        (0, import_react10.createElement)(
           "div",
           { className: "ddw-actions ddw-create-actions" },
-          (0, import_react9.createElement)("button", { type: "button", className: "ddw-control", onClick: closeScan }, t(scan.pending ? "scanCancel" : "scanBack"))
+          (0, import_react10.createElement)("button", { type: "button", className: "ddw-control", onClick: closeScan }, t(scan.pending ? "scanCancel" : "scanBack"))
         )
       ),
-      pickerError && (0, import_react9.createElement)(CreationError, { error: { code: "picker" }, t, language }),
-      picking && (0, import_react9.createElement)(RepositoryDirectoryPicker, {
+      pickerError && (0, import_react10.createElement)(CreationError, { error: { code: "picker" }, t, language }),
+      picking && (0, import_react10.createElement)(RepositoryDirectoryPicker, {
         renderFactorySlot,
         t,
         onPick: scanDirectory,
@@ -2738,17 +2801,17 @@ var __dshPanelPlugin = (() => {
     );
   }
   function TemplatePanel({ repositories, targetBranch, canSave, onApply, t }) {
-    const [items, setItems] = (0, import_react9.useState)(() => {
+    const [items, setItems] = (0, import_react10.useState)(() => {
       try {
         return readTemplates(window.localStorage);
       } catch {
         return null;
       }
     });
-    const [name, setName] = (0, import_react9.useState)("");
-    const [selected, setSelected] = (0, import_react9.useState)("");
-    const [notice, setNotice] = (0, import_react9.useState)(null);
-    if (items === null) return (0, import_react9.createElement)("div", { role: "alert", className: "ddw-error" }, t("templateReadFailed"));
+    const [name, setName] = (0, import_react10.useState)("");
+    const [selected, setSelected] = (0, import_react10.useState)("");
+    const [notice, setNotice] = (0, import_react10.useState)(null);
+    if (items === null) return (0, import_react10.createElement)("div", { role: "alert", className: "ddw-error" }, t("templateReadFailed"));
     const choice = items.find((item) => item.name === selected);
     const enabled = canSave && Boolean(name.trim());
     function update(remove) {
@@ -2769,15 +2832,15 @@ var __dshPanelPlugin = (() => {
       if (!remove) setName("");
       setNotice({ key: remove ? "templateDeleted" : "templateSaved", name: template.name });
     }
-    return (0, import_react9.createElement)(
+    return (0, import_react10.createElement)(
       "fieldset",
       { className: "ddw-repository ddw-library" },
-      (0, import_react9.createElement)("legend", null, t("templates")),
-      (0, import_react9.createElement)("span", { className: "ddw-meta" }, t("templateHint")),
-      items.length > 0 && (0, import_react9.createElement)(
+      (0, import_react10.createElement)("legend", null, t("templates")),
+      (0, import_react10.createElement)("span", { className: "ddw-meta" }, t("templateHint")),
+      items.length > 0 && (0, import_react10.createElement)(
         "div",
         { className: "ddw-field-grid" },
-        (0, import_react9.createElement)("label", null, t("templateSelect"), (0, import_react9.createElement)(
+        (0, import_react10.createElement)("label", null, t("templateSelect"), (0, import_react10.createElement)(
           "select",
           {
             value: selected,
@@ -2787,13 +2850,13 @@ var __dshPanelPlugin = (() => {
               setNotice(null);
             }
           },
-          (0, import_react9.createElement)("option", { value: "", disabled: true }, t("templateSelect")),
-          items.map((item) => (0, import_react9.createElement)("option", { key: item.name, value: item.name }, item.name))
+          (0, import_react10.createElement)("option", { value: "", disabled: true }, t("templateSelect")),
+          items.map((item) => (0, import_react10.createElement)("option", { key: item.name, value: item.name }, item.name))
         )),
-        (0, import_react9.createElement)(
+        (0, import_react10.createElement)(
           "div",
           { className: "ddw-actions", style: { alignSelf: "end" } },
-          (0, import_react9.createElement)("button", {
+          (0, import_react10.createElement)("button", {
             type: "button",
             className: "ddw-control",
             disabled: !choice,
@@ -2802,13 +2865,13 @@ var __dshPanelPlugin = (() => {
               if (await onApply(choice)) setNotice({ key: "templateApplied", name: choice.name });
             }
           }, t("templateApply")),
-          (0, import_react9.createElement)("button", { type: "button", className: "ddw-control", disabled: !choice, onClick: () => update(true) }, t("templateDelete"))
+          (0, import_react10.createElement)("button", { type: "button", className: "ddw-control", disabled: !choice, onClick: () => update(true) }, t("templateDelete"))
         )
       ),
-      (0, import_react9.createElement)(
+      (0, import_react10.createElement)(
         "div",
         { className: "ddw-field-grid ddw-copy-source" },
-        (0, import_react9.createElement)("label", null, t("templateName"), (0, import_react9.createElement)("input", {
+        (0, import_react10.createElement)("label", null, t("templateName"), (0, import_react10.createElement)("input", {
           value: name,
           "data-ddw-template-name": true,
           onChange: (event) => {
@@ -2821,9 +2884,9 @@ var __dshPanelPlugin = (() => {
             if (enabled) update(false);
           }
         })),
-        (0, import_react9.createElement)("button", { type: "button", className: "ddw-control", disabled: !enabled, onClick: () => update(false) }, t("templateSave"))
+        (0, import_react10.createElement)("button", { type: "button", className: "ddw-control", disabled: !enabled, onClick: () => update(false) }, t("templateSave"))
       ),
-      notice && (0, import_react9.createElement)(
+      notice && (0, import_react10.createElement)(
         "span",
         { className: notice.error ? "ddw-error" : "ddw-meta", role: notice.error ? "alert" : "status" },
         t(notice.key, { name: notice.name })
@@ -2833,21 +2896,21 @@ var __dshPanelPlugin = (() => {
   function CreateWorkspaceForm({ renderFactorySlot, operation, sources, copyIntent, onCancel, onCreate, t, language }) {
     const copySourceId = copyIntent?.workspaceId;
     const choosingSource = Boolean(copyIntent && !copySourceId && sources.length);
-    const [name, setName] = (0, import_react9.useState)("");
-    const [sharedBranch, setSharedBranch] = (0, import_react9.useState)("");
-    const [targetBranch, setTargetBranch] = (0, import_react9.useState)("");
-    const [repositories, setRepositories] = (0, import_react9.useState)([]);
-    const [picking, setPicking] = (0, import_react9.useState)(false);
-    const [inspecting, setInspecting] = (0, import_react9.useState)(copySourceId ? "copy-inspect" : null);
-    const [inspectError, setInspectError] = (0, import_react9.useState)(null);
-    const [copiedFrom, setCopiedFrom] = (0, import_react9.useState)(null);
-    const [selectedCopyId, setSelectedCopyId] = (0, import_react9.useState)(copySourceId ?? "");
+    const [name, setName] = (0, import_react10.useState)("");
+    const [sharedBranch, setSharedBranch] = (0, import_react10.useState)("");
+    const [targetBranch, setTargetBranch] = (0, import_react10.useState)("");
+    const [repositories, setRepositories] = (0, import_react10.useState)([]);
+    const [picking, setPicking] = (0, import_react10.useState)(false);
+    const [inspecting, setInspecting] = (0, import_react10.useState)(copySourceId ? "copy-inspect" : null);
+    const [inspectError, setInspectError] = (0, import_react10.useState)(null);
+    const [copiedFrom, setCopiedFrom] = (0, import_react10.useState)(null);
+    const [selectedCopyId, setSelectedCopyId] = (0, import_react10.useState)(copySourceId ?? "");
     const catalog = useRepositoryCatalog();
-    const pending = (0, import_react9.useRef)(null);
-    const formRef = (0, import_react9.useRef)(null);
-    const errorRef = (0, import_react9.useRef)(null);
-    const branchInput = (0, import_react9.useRef)(null);
-    const titleCounts = (0, import_react9.useMemo)(() => {
+    const pending = (0, import_react10.useRef)(null);
+    const formRef = (0, import_react10.useRef)(null);
+    const errorRef = (0, import_react10.useRef)(null);
+    const branchInput = (0, import_react10.useRef)(null);
+    const titleCounts = (0, import_react10.useMemo)(() => {
       const counts = /* @__PURE__ */ new Map();
       for (const { title } of sources) counts.set(title, (counts.get(title) ?? 0) + 1);
       return counts;
@@ -2855,19 +2918,19 @@ var __dshPanelPlugin = (() => {
     const busy = operation?.state === "creating" ? "create" : inspecting;
     const error = inspectError ?? (operation?.state === "error" ? operation : null);
     const unknownResult = operation?.action === "create" && operation.code === "unknown";
-    (0, import_react9.useEffect)(() => {
+    (0, import_react10.useEffect)(() => {
       if (copySourceId) void prepare({ action: "copy-inspect", workspaceId: copySourceId });
       return () => {
         pending.current?.abort();
         pending.current = null;
       };
     }, [copySourceId]);
-    (0, import_react9.useEffect)(() => {
+    (0, import_react10.useEffect)(() => {
       if (!error) return;
       const field = formRef.current?.querySelector('[aria-invalid="true"]');
       (field ?? errorRef.current)?.focus();
     }, [error]);
-    (0, import_react9.useEffect)(() => {
+    (0, import_react10.useEffect)(() => {
       if (copiedFrom !== null) branchInput.current?.focus();
     }, [copiedFrom]);
     const branchFor = (repo) => repo.branch.trim() || sharedBranch.trim();
@@ -2918,48 +2981,48 @@ var __dshPanelPlugin = (() => {
       });
     };
     const busyLabel = busy === "create" ? "creatingWorkspace" : busy === "copy-inspect" ? "copyLoading" : "inspectingRepository";
-    return (0, import_react9.createElement)(
+    return (0, import_react10.createElement)(
       "section",
       { className: "ddw-creator", id: "ddw-creator", "aria-labelledby": "ddw-creator-title" },
-      (0, import_react9.createElement)("h2", { id: "ddw-creator-title" }, t("createWorkspace")),
-      (0, import_react9.createElement)("p", { className: "ddw-meta" }, t("creationScope")),
-      (0, import_react9.createElement)(
+      (0, import_react10.createElement)("h2", { id: "ddw-creator-title" }, t("createWorkspace")),
+      (0, import_react10.createElement)("p", { className: "ddw-meta" }, t("creationScope")),
+      (0, import_react10.createElement)(
         "form",
         { ref: formRef, onSubmit: submit, "aria-busy": Boolean(busy) },
-        (0, import_react9.createElement)(
+        (0, import_react10.createElement)(
           "fieldset",
           { className: "ddw-create-fields", disabled: Boolean(busy) },
-          (0, import_react9.createElement)(
+          (0, import_react10.createElement)(
             "div",
             { className: "ddw-field-grid" },
-            (0, import_react9.createElement)("label", null, t("workspaceName"), (0, import_react9.createElement)("input", {
+            (0, import_react10.createElement)("label", null, t("workspaceName"), (0, import_react10.createElement)("input", {
               value: name,
               onChange: (event) => setName(event.target.value),
               placeholder: t("workspaceNameExample"),
               required: true,
               autoFocus: !choosingSource
             })),
-            (0, import_react9.createElement)("label", null, t("sharedBranch"), (0, import_react9.createElement)("input", {
+            (0, import_react10.createElement)("label", null, t("sharedBranch"), (0, import_react10.createElement)("input", {
               ref: branchInput,
               value: sharedBranch,
               onChange: (event) => setSharedBranch(event.target.value),
               placeholder: t("sharedBranchExample"),
               spellCheck: false
             })),
-            (0, import_react9.createElement)("label", null, t("gitTarget"), (0, import_react9.createElement)("input", {
+            (0, import_react10.createElement)("label", null, t("gitTarget"), (0, import_react10.createElement)("input", {
               value: targetBranch,
               placeholder: "test",
               spellCheck: false,
               "data-ddw-template-target": true,
               "aria-invalid": invalidTarget || void 0,
               onChange: (event) => setTargetBranch(event.target.value)
-            }), invalidTarget && (0, import_react9.createElement)("span", { className: "ddw-error", role: "alert" }, t("templateInvalidTarget")))
+            }), invalidTarget && (0, import_react10.createElement)("span", { className: "ddw-error", role: "alert" }, t("templateInvalidTarget")))
           ),
-          (0, import_react9.createElement)(TemplatePanel, { repositories, targetBranch, canSave, t, onApply: (template) => prepare({ action: "template", template }) }),
-          repositories.length === 0 && (0, import_react9.createElement)(
+          (0, import_react10.createElement)(TemplatePanel, { repositories, targetBranch, canSave, t, onApply: (template) => prepare({ action: "template", template }) }),
+          repositories.length === 0 && (0, import_react10.createElement)(
             "div",
             { className: "ddw-field-grid ddw-copy-source" },
-            (0, import_react9.createElement)("label", null, t("copyFromWorkspace"), (0, import_react9.createElement)(
+            (0, import_react10.createElement)("label", null, t("copyFromWorkspace"), (0, import_react10.createElement)(
               "select",
               {
                 value: selectedCopyId,
@@ -2967,14 +3030,14 @@ var __dshPanelPlugin = (() => {
                 autoFocus: choosingSource,
                 onChange: (event) => setSelectedCopyId(event.target.value)
               },
-              (0, import_react9.createElement)("option", { value: "", disabled: true }, t(sources.length ? "pickCopySource" : "noCopySource")),
-              sources.map((source) => (0, import_react9.createElement)(
+              (0, import_react10.createElement)("option", { value: "", disabled: true }, t(sources.length ? "pickCopySource" : "noCopySource")),
+              sources.map((source) => (0, import_react10.createElement)(
                 "option",
                 { key: source.workspaceId, value: source.workspaceId },
                 titleCounts.get(source.title) > 1 ? `${source.title} \u2014 ${source.path}` : source.title
               ))
             )),
-            (0, import_react9.createElement)("button", {
+            (0, import_react10.createElement)("button", {
               type: "button",
               className: "ddw-control",
               disabled: !sources.some((source) => source.workspaceId === selectedCopyId),
@@ -2983,23 +3046,23 @@ var __dshPanelPlugin = (() => {
               }
             }, t("loadCopySource"))
           ),
-          copiedFrom !== null && repositories.length > 0 && (0, import_react9.createElement)("p", { className: "ddw-meta", role: "status" }, t("copyLoaded", { name: copiedFrom })),
-          (0, import_react9.createElement)(
+          copiedFrom !== null && repositories.length > 0 && (0, import_react10.createElement)("p", { className: "ddw-meta", role: "status" }, t("copyLoaded", { name: copiedFrom })),
+          (0, import_react10.createElement)(
             "div",
             { className: "ddw-section-head" },
-            (0, import_react9.createElement)("div", null, (0, import_react9.createElement)("h3", null, t("localRepositories")), (0, import_react9.createElement)("p", { className: "ddw-meta" }, t("chooseRepositories"))),
-            (0, import_react9.createElement)("button", {
+            (0, import_react10.createElement)("div", null, (0, import_react10.createElement)("h3", null, t("localRepositories")), (0, import_react10.createElement)("p", { className: "ddw-meta" }, t("chooseRepositories"))),
+            (0, import_react10.createElement)("button", {
               type: "button",
               className: "ddw-control",
               "aria-haspopup": "dialog",
               onClick: () => setPicking(true)
-            }, (0, import_react9.createElement)(Icon, { name: "plus" }), t("chooseOtherRepository"))
+            }, (0, import_react10.createElement)(Icon, { name: "plus" }), t("chooseOtherRepository"))
           ),
-          (0, import_react9.createElement)(
+          (0, import_react10.createElement)(
             "div",
             null,
-            (0, import_react9.createElement)("h3", null, t("savedRepositories")),
-            (0, import_react9.createElement)(SavedRepositoryList, {
+            (0, import_react10.createElement)("h3", null, t("savedRepositories")),
+            (0, import_react10.createElement)(SavedRepositoryList, {
               catalog,
               t,
               language,
@@ -3009,15 +3072,15 @@ var __dshPanelPlugin = (() => {
               }
             })
           ),
-          ...repositories.map((repo) => (0, import_react9.createElement)(
+          ...repositories.map((repo) => (0, import_react10.createElement)(
             "fieldset",
             { key: repo.path, className: "ddw-repository" },
-            (0, import_react9.createElement)("legend", null, repo.name),
-            (0, import_react9.createElement)(
+            (0, import_react10.createElement)("legend", null, repo.name),
+            (0, import_react10.createElement)(
               "div",
               { className: "ddw-section-head" },
-              (0, import_react9.createElement)("code", { className: "ddw-meta" }, repo.path),
-              (0, import_react9.createElement)("button", {
+              (0, import_react10.createElement)("code", { className: "ddw-meta" }, repo.path),
+              (0, import_react10.createElement)("button", {
                 type: "button",
                 className: "ddw-control",
                 onClick: () => {
@@ -3026,14 +3089,14 @@ var __dshPanelPlugin = (() => {
                 }
               }, t("removeRepository", { name: repo.name }))
             ),
-            (0, import_react9.createElement)(
+            (0, import_react10.createElement)(
               "div",
               { className: "ddw-field-grid" },
-              (0, import_react9.createElement)(
+              (0, import_react10.createElement)(
                 "label",
                 null,
                 t("baseBranch"),
-                (0, import_react9.createElement)(
+                (0, import_react10.createElement)(
                   "select",
                   {
                     value: repo.base,
@@ -3041,16 +3104,16 @@ var __dshPanelPlugin = (() => {
                     ...invalid(repo, "base"),
                     onChange: (event) => updateRepository(repo.path, { base: event.target.value, missingBase: void 0 })
                   },
-                  !repo.base && (0, import_react9.createElement)("option", { value: "", disabled: true }, t("templateChooseBase")),
-                  ...repo.branches.map((branch) => (0, import_react9.createElement)("option", { key: branch, value: branch }, branch))
+                  !repo.base && (0, import_react10.createElement)("option", { value: "", disabled: true }, t("templateChooseBase")),
+                  ...repo.branches.map((branch) => (0, import_react10.createElement)("option", { key: branch, value: branch }, branch))
                 ),
-                repo.missingBase && (0, import_react9.createElement)(
+                repo.missingBase && (0, import_react10.createElement)(
                   "span",
                   { role: "alert", className: repo.base ? "ddw-warn" : "ddw-error" },
                   t(repo.base ? "templateBaseKept" : "templateMissingBase", { branch: repo.missingBase })
                 )
               ),
-              (0, import_react9.createElement)("label", null, t("overrideBranch"), (0, import_react9.createElement)("input", {
+              (0, import_react10.createElement)("label", null, t("overrideBranch"), (0, import_react10.createElement)("input", {
                 value: repo.branch,
                 onChange: (event) => updateRepository(repo.path, { branch: event.target.value }),
                 placeholder: sharedBranch.trim() || t("useSharedBranch"),
@@ -3059,27 +3122,27 @@ var __dshPanelPlugin = (() => {
               }))
             )
           )),
-          (0, import_react9.createElement)("p", { className: "ddw-meta" }, t("gitPermissions"))
+          (0, import_react10.createElement)("p", { className: "ddw-meta" }, t("gitPermissions"))
         ),
-        busy && (0, import_react9.createElement)("div", { role: "status", className: "ddw-loading" }, (0, import_react9.createElement)("progress", { "aria-label": t(busyLabel) }), t(busyLabel)),
-        error && (0, import_react9.createElement)(CreationError, { error, t, language, elementRef: errorRef }),
-        (0, import_react9.createElement)(
+        busy && (0, import_react10.createElement)("div", { role: "status", className: "ddw-loading" }, (0, import_react10.createElement)("progress", { "aria-label": t(busyLabel) }), t(busyLabel)),
+        error && (0, import_react10.createElement)(CreationError, { error, t, language, elementRef: errorRef }),
+        (0, import_react10.createElement)(
           "div",
           { className: "ddw-actions ddw-create-actions" },
-          (0, import_react9.createElement)("button", {
+          (0, import_react10.createElement)("button", {
             type: "button",
             className: unknownResult ? "ddw-control ddw-primary" : "ddw-control",
             disabled: busy === "create",
             onClick: onCancel
           }, t(unknownResult ? "verifyCreation" : "cancelCreation")),
-          !unknownResult && (0, import_react9.createElement)("button", {
+          !unknownResult && (0, import_react10.createElement)("button", {
             type: "submit",
             className: "ddw-control ddw-primary",
             disabled: !ready || Boolean(busy) || picking
           }, t("confirmCreation"))
         )
       ),
-      picking && (0, import_react9.createElement)(RepositoryDirectoryPicker, {
+      picking && (0, import_react10.createElement)(RepositoryDirectoryPicker, {
         renderFactorySlot,
         t,
         onPick: (path) => {
@@ -3095,7 +3158,7 @@ var __dshPanelPlugin = (() => {
   }
 
   // src/client/sidebar.js
-  var import_react10 = __toESM(require_react(), 1);
+  var import_react11 = __toESM(require_react(), 1);
 
   // src/client/recent.css
   var recent_default = '.ddw-recent { box-sizing: border-box; flex: 1 1 0; min-width: 0; padding: 6px 8px; border-top: 1px solid var(--dsw-alias-border-l1); }\n.ddw-recent h2 { margin: 0; padding: 3px 8px; font-size: 12px; font-weight: 500; color: var(--dsw-alias-label-secondary); }\n.ddw-recent ul { list-style: none; margin: 0; padding: 0; }\n/* \u9AD8\u7A97\u6309\u5185\u5BB9\u653E\u6EE1\u4E94\u7EC4\uFF1B\u7ED9\u4E0A\u65B9\u5BFC\u822A\u3001\u4F1A\u8BDD\u5217\u8868\u548C\u8D26\u53F7\u533A\u7559\u51FA\u7A7A\u95F4\uFF0C\u77ED\u7A97\u4FDD\u6301\u539F\u6765\u7684\u6BD4\u4F8B\u3002 */\n.ddw-recent .ddw-recent-list { display: grid; gap: 3px; margin-top: 2px; padding: 2px; max-height: max(30dvh, calc(100dvh - 22rem)); overflow: auto; }\n.ddw-recent .ddw-recent-sessions { padding-inline-start: 10px; }\n.ddw-recent li { min-width: 0; }\n.ddw-recent button { display: grid; grid-template-columns: 16px minmax(0, 1fr) auto; align-items: center; gap: 8px; width: 100%; padding: 0 6px; border: 0; border-radius: var(--dsw-radius-md); background: transparent; color: var(--dsw-alias-label-primary); font: inherit; text-align: start; cursor: pointer; }\n.ddw-recent .ddw-recent-workspace { min-height: 26px; font-size: 12px; color: var(--dsw-alias-label-secondary); }\n.ddw-recent .ddw-recent-session { min-height: 32px; font-size: 14px; line-height: 20px; }\n.ddw-recent [data-ddw-activity] { padding-bottom: 6px; border-bottom: 1px solid var(--dsw-alias-border-l1); }\n.ddw-recent [data-ddw-activity] button { padding-block: 4px; }\n.ddw-recent-label small { display: block; font-size: 11px; line-height: 16px; color: var(--dsw-alias-label-secondary); }\n.ddw-recent button:hover:not([aria-disabled]) { background: var(--dsw-alias-interactive-bg-hover); }\n.ddw-recent button[aria-disabled] { cursor: default; }\n.ddw-recent button:focus-visible { outline: 2px solid var(--dsw-alias-brand-primary); outline-offset: -2px; }\n.ddw-recent-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }\n.ddw-recent-meta { color: var(--dsw-alias-label-tertiary); font-size: 10px; line-height: 16px; white-space: nowrap; font-variant-numeric: tabular-nums; }\n.ddw-recent-dot { justify-self: center; width: 6px; height: 6px; border-radius: 50%; background: var(--dsw-alias-state-idle-primary); }\n.ddw-recent-dot[data-state="waiting"] { background: var(--dsw-alias-state-warn-primary); }\n.ddw-recent-dot[data-state="unread"] { background: var(--dsw-alias-state-success-primary); }\n.ddw-recent-dot[data-state="failed"] { background: var(--dsw-alias-state-error-primary); }\n.ddw-recent-dot[data-state="running"] { box-sizing: border-box; width: 12px; height: 12px; background: transparent; border: 1px solid var(--dsw-alias-border-l2); border-top-color: var(--dsw-alias-label-tertiary); animation: ddw-recent-spin 1.5s linear infinite; }\n@keyframes ddw-recent-spin { to { transform: rotate(1turn); } }\n@media (prefers-reduced-motion: reduce) { .ddw-recent-dot[data-state="running"] { animation: none; } }\n';
@@ -3106,7 +3169,7 @@ var __dshPanelPlugin = (() => {
       const opened = useSession((state) => state.openState === "open" && !state.blank);
       const visible = useSessions((state) => Boolean(ordinary(state.byId[sessionId])));
       const workspaceId = useWorkspaces((state) => state.archivedSessionIds.includes(sessionId) ? void 0 : state.items.find((workspace) => workspace.sessionIds.includes(sessionId))?.workspaceId);
-      (0, import_react10.useEffect)(() => {
+      (0, import_react11.useEffect)(() => {
         if (!opened || !visible || !workspaceId) return;
         try {
           const key = memoryKey(workspaceId);
@@ -3235,7 +3298,7 @@ var __dshPanelPlugin = (() => {
     return `${list} [role="tree"] > div:has(${groupHeader}):not(:has(> ${activeGroup}, > span > ${activeGroup})) { display: none; }`;
   }
   function useNativeGroupBy(ctx) {
-    const subscribe = (0, import_react10.useMemo)(() => (listener) => {
+    const subscribe = (0, import_react11.useMemo)(() => (listener) => {
       let stopStore;
       const bind = () => {
         stopStore?.();
@@ -3252,7 +3315,7 @@ var __dshPanelPlugin = (() => {
         stopStore?.();
       };
     }, [ctx]);
-    return (0, import_react10.useSyncExternalStore)(subscribe, () => nativeWorkspaceStore(ctx)?.getSnapshot().groupBy ?? "workspace");
+    return (0, import_react11.useSyncExternalStore)(subscribe, () => nativeWorkspaceStore(ctx)?.getSnapshot().groupBy ?? "workspace");
   }
   function recentTimeLabel(at, now, t) {
     const minutes = Math.floor((now - at) / 6e4);
@@ -3269,8 +3332,8 @@ var __dshPanelPlugin = (() => {
     const archived = useWorkspaces((state) => state.archivedSessionIds);
     const summaries = useSessions((state) => state.byId);
     const statuses = useSessionStatus((state) => state);
-    const cards = (0, import_react10.useMemo)(() => buildBoard(workspaces.filter((item) => item.workspaceId !== currentWorkspaceId), summaries, statuses, archived).filter((card) => card.latest).sort((a, b) => b.latest.updatedAt - a.latest.updatedAt), [workspaces, summaries, archived, statuses, currentWorkspaceId]);
-    const [opening, setOpening] = (0, import_react10.useState)(false);
+    const cards = (0, import_react11.useMemo)(() => buildBoard(workspaces.filter((item) => item.workspaceId !== currentWorkspaceId), summaries, statuses, archived).filter((card) => card.latest).sort((a, b) => b.latest.updatedAt - a.latest.updatedAt), [workspaces, summaries, archived, statuses, currentWorkspaceId]);
+    const [opening, setOpening] = (0, import_react11.useState)(false);
     async function select(workspaceId, sessionId) {
       if (opening) return;
       setOpening(true);
@@ -3288,7 +3351,7 @@ var __dshPanelPlugin = (() => {
     function sessionButton(card, row, showGroup) {
       const time = recentTimeLabel(row.updatedAt, now, t);
       const description = [card.title, row.title, row.state !== "idle" && t(row.state), time].filter(Boolean).join(" \xB7 ");
-      return (0, import_react10.createElement)("li", { key: row.id }, (0, import_react10.createElement)(
+      return (0, import_react11.createElement)("li", { key: row.id }, (0, import_react11.createElement)(
         "button",
         {
           type: "button",
@@ -3301,42 +3364,42 @@ var __dshPanelPlugin = (() => {
             void select(card.workspace.workspaceId, row.id);
           }
         },
-        (0, import_react10.createElement)("span", { className: "ddw-recent-dot", "data-state": row.state, "aria-hidden": true }),
-        (0, import_react10.createElement)(
+        (0, import_react11.createElement)("span", { className: "ddw-recent-dot", "data-state": row.state, "aria-hidden": true }),
+        (0, import_react11.createElement)(
           "span",
           { className: "ddw-recent-label" },
           row.title,
-          showGroup && (0, import_react10.createElement)("small", { className: "ddw-recent-label" }, card.title)
+          showGroup && (0, import_react11.createElement)("small", { className: "ddw-recent-label" }, card.title)
         ),
-        (0, import_react10.createElement)("time", { className: "ddw-recent-meta", dateTime: new Date(row.updatedAt).toISOString() }, time)
+        (0, import_react11.createElement)("time", { className: "ddw-recent-meta", dateTime: new Date(row.updatedAt).toISOString() }, time)
       ));
     }
     const groups = ["waiting", "failed", "running", "unread"].map((state) => {
       const matches = matchingSessions(cards, state);
       if (!matches.length) return null;
-      return (0, import_react10.createElement)(
+      return (0, import_react11.createElement)(
         "section",
         { key: state, "data-ddw-activity": state },
-        (0, import_react10.createElement)("h2", null, t(`count.${state}`, { n: matches.length })),
-        (0, import_react10.createElement)("ul", null, matches.map(({ card, row }) => sessionButton(card, row, true)))
+        (0, import_react11.createElement)("h2", null, t(`count.${state}`, { n: matches.length })),
+        (0, import_react11.createElement)("ul", null, matches.map(({ card, row }) => sessionButton(card, row, true)))
       );
     });
-    return (0, import_react10.createElement)(
+    return (0, import_react11.createElement)(
       "nav",
       { className: "ddw-recent", "aria-label": title, "aria-busy": opening || void 0 },
-      (0, import_react10.createElement)("style", null, recent_default),
-      (0, import_react10.createElement)(
+      (0, import_react11.createElement)("style", null, recent_default),
+      (0, import_react11.createElement)(
         "div",
         { className: "ddw-recent-list" },
         groups,
-        (0, import_react10.createElement)("h2", null, title),
-        (0, import_react10.createElement)("ul", null, cards.slice(0, 5).map((card) => {
+        (0, import_react11.createElement)("h2", null, title),
+        (0, import_react11.createElement)("ul", null, cards.slice(0, 5).map((card) => {
           const { workspaceId, title: label } = card.workspace;
           const items = card.rows.filter((row) => row.state === "idle").sort((a, b) => b.updatedAt - a.updatedAt).slice(0, 2);
-          return (0, import_react10.createElement)(
+          return (0, import_react11.createElement)(
             "li",
             { key: workspaceId },
-            (0, import_react10.createElement)("button", {
+            (0, import_react11.createElement)("button", {
               type: "button",
               className: "ddw-recent-workspace",
               title: label,
@@ -3344,8 +3407,8 @@ var __dshPanelPlugin = (() => {
               onClick: () => {
                 void select(workspaceId);
               }
-            }, (0, import_react10.createElement)(Icon, { name: "folder", size: 14 }), (0, import_react10.createElement)("span", { className: "ddw-recent-label" }, label)),
-            items.length > 0 && (0, import_react10.createElement)("ul", { className: "ddw-recent-sessions", "aria-label": label }, items.map((row) => sessionButton(card, row, false)))
+            }, (0, import_react11.createElement)(Icon, { name: "folder", size: 14 }), (0, import_react11.createElement)("span", { className: "ddw-recent-label" }, label)),
+            items.length > 0 && (0, import_react11.createElement)("ul", { className: "ddw-recent-sessions", "aria-label": label }, items.map((row) => sessionButton(card, row, false)))
           );
         }))
       )
@@ -3360,11 +3423,11 @@ var __dshPanelPlugin = (() => {
       const workspaceId = useWorkspaces((state) => memberId === void 0 ? void 0 : state.items.find((item) => item.sessionIds.includes(memberId))?.workspaceId);
       const scopedId = reveal.focused ? workspaceId : void 0;
       const flatSessionKey = useWorkspaces((state) => groupBy === "flat" && scopedId ? state.items.find((item) => item.workspaceId === scopedId)?.sessionIds.join("\0") ?? "" : "");
-      const scopeStyles = (0, import_react10.useMemo)(
+      const scopeStyles = (0, import_react11.useMemo)(
         () => focusedWorkspaceStyles(scopedId, groupBy, flatSessionKey),
         [scopedId, groupBy, flatSessionKey]
       );
-      (0, import_react10.useEffect)(() => {
+      (0, import_react11.useEffect)(() => {
         if (!visible || !scopedId || groupBy === "flat") return;
         const items = ctx.workspaces.list.getSnapshot().items;
         const workspace = items.find((item) => item.workspaceId === scopedId);
@@ -3372,7 +3435,7 @@ var __dshPanelPlugin = (() => {
       }, [visible, scopedId, groupBy]);
       const target = reveal.current;
       const current = useSessions((state) => target !== null && (state.byId[target.sessionId]?.retainedBy.mainView ?? 0) > 0);
-      (0, import_react10.useEffect)(() => {
+      (0, import_react11.useEffect)(() => {
         if (!wide || activePanel !== null || !current || reveal.current !== target) return;
         const viewport = document.querySelector("[data-sidebar-scrollport]");
         if (!viewport) return;
@@ -3397,11 +3460,11 @@ var __dshPanelPlugin = (() => {
           if (frame !== void 0) window.cancelAnimationFrame(frame);
         };
       }, [wide, activePanel, current, target]);
-      return visible ? (0, import_react10.createElement)(
-        import_react10.Fragment,
+      return visible ? (0, import_react11.createElement)(
+        import_react11.Fragment,
         null,
-        scopeStyles && (0, import_react10.createElement)("style", null, scopeStyles),
-        (0, import_react10.createElement)(RecentWorkspaces, {
+        scopeStyles && (0, import_react11.createElement)("style", null, scopeStyles),
+        (0, import_react11.createElement)(RecentWorkspaces, {
           useSessions,
           useWorkspaces,
           useSessionStatus,
@@ -3415,7 +3478,7 @@ var __dshPanelPlugin = (() => {
   }
 
   // src/client/workspace-details.js
-  var import_react11 = __toESM(require_react(), 1);
+  var import_react12 = __toESM(require_react(), 1);
   var stages = ["development", "testing", "release", "done"];
   var prefsKey = "dsh-panel.workspaces";
   var layoutKey = "dsh-panel.layout";
@@ -3436,21 +3499,21 @@ var __dshPanelPlugin = (() => {
     return items;
   }
   function useWorkspaceDetails() {
-    const [details, setDetails] = (0, import_react11.useState)(() => {
+    const [details, setDetails] = (0, import_react12.useState)(() => {
       try {
         return readDetails();
       } catch {
         return null;
       }
     });
-    const [layout, setLayout] = (0, import_react11.useState)(() => {
+    const [layout, setLayout] = (0, import_react12.useState)(() => {
       try {
         return window.localStorage.getItem(layoutKey) === "list" ? "list" : "grid";
       } catch {
         return "grid";
       }
     });
-    const [layoutError, setLayoutError] = (0, import_react11.useState)(false);
+    const [layoutError, setLayoutError] = (0, import_react12.useState)(false);
     function changeLayout(value) {
       setLayout(value);
       try {
@@ -3470,14 +3533,14 @@ var __dshPanelPlugin = (() => {
     return { details, layout, layoutError, changeLayout, save };
   }
   function WorkspaceDetails({ card, value, onSave, onClose, t, children }) {
-    const dialog = (0, import_react11.useRef)(null);
-    const [stage, setStage] = (0, import_react11.useState)(value?.stage ?? "development");
-    const [note, setNote] = (0, import_react11.useState)(value?.note ?? "");
-    const [link, setLink] = (0, import_react11.useState)(value?.link ?? "");
-    const [archived, setArchived] = (0, import_react11.useState)(value?.archived ?? false);
-    const [failed, setFailed] = (0, import_react11.useState)(false);
+    const dialog = (0, import_react12.useRef)(null);
+    const [stage, setStage] = (0, import_react12.useState)(value?.stage ?? "development");
+    const [note, setNote] = (0, import_react12.useState)(value?.note ?? "");
+    const [link, setLink] = (0, import_react12.useState)(value?.link ?? "");
+    const [archived, setArchived] = (0, import_react12.useState)(value?.archived ?? false);
+    const [failed, setFailed] = (0, import_react12.useState)(false);
     const valid = validLink(link.trim());
-    (0, import_react11.useEffect)(() => {
+    (0, import_react12.useEffect)(() => {
       const element = dialog.current;
       element?.showModal();
       return () => element?.close();
@@ -3493,62 +3556,82 @@ var __dshPanelPlugin = (() => {
       }
       onClose();
     }
-    return (0, import_react11.createElement)(
+    return (0, import_react12.createElement)(
       "dialog",
       { ref: dialog, className: "ddw-details", "aria-labelledby": "ddw-details-title", onCancel: onClose },
-      (0, import_react11.createElement)(
-        "div",
-        { className: "ddw-section-head" },
-        (0, import_react11.createElement)("h2", { id: "ddw-details-title" }, card.title),
-        (0, import_react11.createElement)("button", { type: "button", className: "ddw-control ddw-icon-btn", "aria-label": t("gitClose"), onClick: onClose }, "\xD7")
-      ),
-      (0, import_react11.createElement)("p", { className: "ddw-meta" }, card.workspace.path),
-      (0, import_react11.createElement)(
-        "form",
-        { onSubmit: submit, "data-ddw-details": true },
-        (0, import_react11.createElement)(
+      (0, import_react12.createElement)(
+        "header",
+        null,
+        (0, import_react12.createElement)("span", { className: "ddw-folder" }, (0, import_react12.createElement)(Icon, { name: "folder", size: 20 })),
+        (0, import_react12.createElement)(
           "div",
-          { className: "ddw-field-grid" },
-          (0, import_react11.createElement)("label", null, t("workspaceStage"), (0, import_react11.createElement)(
-            "select",
-            { name: "stage", value: stage, onChange: (e) => setStage(e.target.value) },
-            stages.map((key) => (0, import_react11.createElement)("option", { key, value: key }, t(`stage.${key}`)))
-          )),
-          (0, import_react11.createElement)(
+          null,
+          (0, import_react12.createElement)("h2", { id: "ddw-details-title" }, card.title),
+          (0, import_react12.createElement)("p", { className: "ddw-meta ddw-ellipsis", title: card.workspace.path }, card.workspace.path)
+        ),
+        (0, import_react12.createElement)("button", { type: "button", className: "ddw-control ddw-icon-btn", "aria-label": t("gitClose"), onClick: onClose }, (0, import_react12.createElement)(Icon, { name: "close" }))
+      ),
+      (0, import_react12.createElement)(
+        "div",
+        { className: "ddw-details-body" },
+        (0, import_react12.createElement)(
+          "form",
+          { id: "ddw-edit", onSubmit: submit, "data-ddw-details": true },
+          (0, import_react12.createElement)(
+            "div",
+            { className: "ddw-field-grid" },
+            (0, import_react12.createElement)("label", null, t("workspaceStage"), (0, import_react12.createElement)(
+              "span",
+              { className: "ddw-stage" },
+              (0, import_react12.createElement)(
+                "select",
+                { name: "stage", value: stage, onChange: (e) => setStage(e.target.value) },
+                stages.map((key) => (0, import_react12.createElement)("option", { key, value: key }, t(`stage.${key}`)))
+              ),
+              (0, import_react12.createElement)(Icon, { name: "chevronDown", size: 14 })
+            )),
+            (0, import_react12.createElement)(
+              "div",
+              { className: "ddw-task-link" },
+              (0, import_react12.createElement)("label", null, t("workspaceLink"), (0, import_react12.createElement)("input", {
+                type: "url",
+                name: "link",
+                value: link,
+                placeholder: "https://",
+                "aria-invalid": !valid || void 0,
+                "aria-describedby": valid ? void 0 : "ddw-link-error",
+                onChange: (e) => setLink(e.target.value)
+              })),
+              !valid && (0, import_react12.createElement)("span", { id: "ddw-link-error", className: "ddw-error" }, t("invalidLink")),
+              valid && link.trim() && (0, import_react12.createElement)("a", { href: link.trim(), target: "_blank", rel: "noopener noreferrer", title: t("openLink"), "aria-label": t("openLink") }, (0, import_react12.createElement)(Icon, { name: "external", size: 14 }))
+            )
+          ),
+          (0, import_react12.createElement)("label", null, t("workspaceNote"), (0, import_react12.createElement)("textarea", { name: "note", rows: 2, value: note, placeholder: t("notePlaceholder"), onChange: (e) => setNote(e.target.value) })),
+          (0, import_react12.createElement)(
             "label",
-            null,
-            t("workspaceLink"),
-            (0, import_react11.createElement)("input", {
-              type: "url",
-              name: "link",
-              value: link,
-              placeholder: "https://",
-              "aria-invalid": !valid || void 0,
-              onChange: (e) => setLink(e.target.value)
-            }),
-            !valid && (0, import_react11.createElement)("span", { className: "ddw-error" }, t("invalidLink"))
+            { className: "ddw-archive" },
+            (0, import_react12.createElement)("input", { type: "checkbox", name: "archive", checked: archived, onChange: (e) => setArchived(e.target.checked) }),
+            t("archiveWorkspace"),
+            (0, import_react12.createElement)("span", { className: "ddw-meta" }, t("archiveHint"))
           )
         ),
-        (0, import_react11.createElement)("label", null, t("workspaceNote"), (0, import_react11.createElement)("textarea", { name: "note", rows: 3, value: note, onChange: (e) => setNote(e.target.value) })),
-        (0, import_react11.createElement)("label", null, (0, import_react11.createElement)("input", { type: "checkbox", name: "archive", checked: archived, onChange: (e) => setArchived(e.target.checked) }), t("stage.archived")),
-        (0, import_react11.createElement)("span", { className: "ddw-meta" }, t("archiveHint")),
-        failed && (0, import_react11.createElement)("p", { role: "alert", className: "ddw-error" }, t("detailsSaveError")),
-        (0, import_react11.createElement)(
-          "div",
-          { className: "ddw-actions" },
-          (0, import_react11.createElement)("button", { type: "submit", disabled: !valid, className: "ddw-control ddw-primary" }, t("saveDetails")),
-          valid && link.trim() && (0, import_react11.createElement)("a", { href: link.trim(), target: "_blank", rel: "noopener noreferrer" }, t("openLink"))
-        )
+        children
       ),
-      children
+      (0, import_react12.createElement)(
+        "footer",
+        { className: "ddw-actions" },
+        failed ? (0, import_react12.createElement)("span", { role: "alert", className: "ddw-error" }, t("detailsSaveError")) : (0, import_react12.createElement)("span", { className: "ddw-meta" }, t("detailsLocal")),
+        (0, import_react12.createElement)("button", { type: "button", className: "ddw-control", onClick: onClose }, t("gitCancel")),
+        (0, import_react12.createElement)("button", { type: "submit", form: "ddw-edit", disabled: !valid, className: "ddw-control ddw-primary" }, t("saveDetails"))
+      )
     );
   }
 
   // src/client/usage.js
-  var import_react12 = __toESM(require_react(), 1);
+  var import_react13 = __toESM(require_react(), 1);
 
   // src/client/usage.css
-  var usage_default = ".ddw-usage { display: grid; gap: 6px; min-width: 0; font-size: 12px; line-height: 1.5; color: var(--dsw-alias-label-secondary); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }\n.ddw-usage-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 12px; color: var(--dsw-alias-label-primary); font-size: 14px; }\n.ddw-usage-warning { color: var(--dsw-alias-state-warn-primary); }\n.ddw-usage dl { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 115px), 1fr)); margin: 0; padding: 9px 12px; gap: 8px; border-radius: 8px; background: var(--dsw-alias-bg-layer-2); }\n.ddw-usage dd { margin: 0; color: var(--dsw-alias-label-primary); font-size: 14px; font-weight: 550; }\n";
+  var usage_default = ".ddw-usage { display: grid; gap: 10px; min-width: 0; font-size: 12px; line-height: 1.5; color: var(--dsw-alias-label-secondary); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }\n.ddw-usage-head { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; color: var(--dsw-alias-label-primary); font-size: 14px; }\n.ddw-usage [data-ddw-usage-total] { margin-inline-start: auto; }\n.ddw-usage-warning { color: var(--dsw-alias-state-warn-primary); }\n.ddw-usage dl { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); margin: 0; padding-block: 12px; row-gap: 14px; border-radius: 10px; background: var(--dsw-alias-bg-base); }\n.ddw-usage dl > div { padding-inline: 14px; }\n.ddw-usage dl > div + div { border-inline-start: 1px solid var(--dsw-alias-border-l2); }\n.ddw-usage dd { margin: 3px 0 0; color: var(--dsw-alias-label-primary); font-size: 15px; font-weight: 600; }\n@container (max-width: 500px) {\n  .ddw-usage dl { grid-template-columns: repeat(2, minmax(0, 1fr)); }\n  .ddw-usage dl > div:nth-child(odd) { border: none; }\n  .ddw-usage [data-ddw-usage-total] { width: 100%; }\n}\n";
 
   // src/client/usage.js
   var buckets = ["uncachedInputTokens", "cacheReadTokens", "cacheWriteTokens", "outputTokens"];
@@ -3574,55 +3657,59 @@ var __dshPanelPlugin = (() => {
   function Usage({ card, summaries, t }) {
     const { state, count, covered, zero, missing, totals, total } = workspaceUsage(card.rows, summaries);
     const title = t("usageTitle");
-    return (0, import_react12.createElement)(
+    return (0, import_react13.createElement)(
       "section",
       { className: "ddw-usage", "data-ddw-usage": state, "aria-label": title },
-      (0, import_react12.createElement)("style", null, usage_default),
-      (0, import_react12.createElement)(
+      (0, import_react13.createElement)("style", null, usage_default),
+      (0, import_react13.createElement)(
         "div",
         { className: "ddw-usage-head" },
-        (0, import_react12.createElement)("strong", null, title),
-        total !== null && (0, import_react12.createElement)("strong", { "data-ddw-usage-total": String(total) }, t("usageTotal", { n: total.toLocaleString() }))
+        (0, import_react13.createElement)(Icon, { name: "activity" }),
+        (0, import_react13.createElement)("strong", null, title),
+        state === "ready" && (0, import_react13.createElement)("span", { className: "ddw-meta" }, t("usageCoverage", { covered, count })),
+        total !== null && (0, import_react13.createElement)("strong", { "data-ddw-usage-total": String(total) }, t("usageTotal", { n: total.toLocaleString() }))
       ),
-      count === 0 ? (0, import_react12.createElement)("span", null, t("usageEmpty")) : (0, import_react12.createElement)("span", { className: state === "ready" ? void 0 : "ddw-usage-warning" }, [
+      count === 0 ? (0, import_react13.createElement)("span", null, t("usageEmpty")) : state !== "ready" && (0, import_react13.createElement)("span", { className: "ddw-usage-warning" }, [
         covered ? t("usageCoverage", { covered, count }) : t("usageUnavailable"),
         missing > 0 && t("usageMissing", { n: missing }),
         zero > 0 && t("usageZero", { n: zero })
       ].filter(Boolean).join(" \xB7 ")),
-      total !== null && (0, import_react12.createElement)("dl", null, buckets.map((key) => (0, import_react12.createElement)(
+      total !== null && (0, import_react13.createElement)("dl", null, buckets.map((key) => (0, import_react13.createElement)(
         "div",
         { key },
-        (0, import_react12.createElement)("dt", null, t(`usage.${key}`)),
-        (0, import_react12.createElement)("dd", null, totals[key].toLocaleString())
+        (0, import_react13.createElement)("dt", null, t(`usage.${key}`)),
+        (0, import_react13.createElement)("dd", null, totals[key].toLocaleString())
       ))),
-      (0, import_react12.createElement)("span", null, t("usageScope"))
+      (0, import_react13.createElement)("span", null, t("usageScope"))
     );
   }
 
   // src/client/overview.js
-  function Card({ card, ready, opening, pinned, onOpen, onFilter, onGit, onDetails, detail, getTriggerProps, t, formatDate, gitStatus, gitError }) {
+  function Card({ card, ready, opening, pinned, onOpen, onFilter, onGit, detail, getTriggerProps, renderFactorySlot, editorButton, t, formatDate, gitStatus, gitError }) {
     const { workspace, latest, counts } = card;
+    const target = { kind: panel, value: { key: card.key, workspaceId: workspace.workspaceId } };
+    const opener = `${panel}:${card.key}`;
     const actual = (gitStatus ?? []).filter((item) => !item.unavailable);
     const branches = [...new Set(actual.map((item) => item.branch).filter(Boolean))];
     const dirty = actual.filter((item) => item.dirty).length;
     const failed = (gitStatus?.length ?? 0) - actual.length;
     const ahead = actual.reduce((sum, item) => sum + item.ahead, 0);
-    const subtitle = gitError ? t("gitUnavailable") : !gitStatus ? t("gitLoading") : gitStatus.length ? [
+    const repoLabel = [
       actual.length > 0 && t("repos", { n: actual.length }),
-      branches.length > 1 ? t("branches", { n: branches.length }) : branches[0],
-      dirty > 0 && t("dirtyCount", { n: dirty }),
-      ahead > 0 && `\u2191${ahead}`,
-      failed > 0 && t("gitFailedCount", { n: failed })
-    ].filter(Boolean).join(" \xB7 ") : workspace.path;
+      branches.length > 1 ? t("branches", { n: branches.length }) : branches[0]
+    ].filter(Boolean).join(" \xB7 ");
+    const changes = [dirty > 0 && t("dirtyCount", { n: dirty }), ahead > 0 && `\u2191${ahead}`].filter(Boolean).join(" \xB7 ");
+    const failure = gitError ? t("gitUnavailable") : failed > 0 && t("gitFailedCount", { n: failed });
+    const subtitle = [repoLabel, changes, failure].filter(Boolean).join(" \xB7 ");
     const canOpen = ready && opening === null;
-    return (0, import_react13.createElement)(
+    return (0, import_react14.createElement)(
       "article",
       {
         className: "ddw-card",
         "data-pinned": pinned,
-        ...getTriggerProps({ kind: panel, value: { key: card.key, workspaceId: workspace.workspaceId } })
+        ...getTriggerProps(target, { tabIndex: -1 }, opener)
       },
-      (0, import_react13.createElement)(
+      (0, import_react14.createElement)(
         "button",
         {
           type: "button",
@@ -3631,35 +3718,39 @@ var __dshPanelPlugin = (() => {
           "data-linked": true,
           "data-workspace-id": workspace.workspaceId,
           "aria-disabled": !canOpen || void 0,
-          "aria-haspopup": "menu",
+          title: card.title,
           onClick: () => {
             if (canOpen) void onOpen(card);
           }
         },
-        (0, import_react13.createElement)("span", { className: "ddw-folder" }, (0, import_react13.createElement)(Icon, { name: "folder" })),
-        (0, import_react13.createElement)("span", { className: "ddw-card-title" }, card.title),
-        pinned && (0, import_react13.createElement)("span", { className: "ddw-pin", title: t("pinnedWorkspaces") }, (0, import_react13.createElement)(Icon, { name: "pin", size: 14 }))
+        (0, import_react14.createElement)("span", { className: "ddw-folder" }, (0, import_react14.createElement)(Icon, { name: pinned ? "pin" : "folder" })),
+        (0, import_react14.createElement)("span", { className: "ddw-card-title ddw-ellipsis" }, card.title)
       ),
-      (0, import_react13.createElement)("button", {
-        type: "button",
-        className: "ddw-inline ddw-detail-trigger",
-        "aria-label": `${t("workspaceDetails")} \xB7 ${card.title}`,
-        title: t("workspaceDetails"),
-        "data-ddw-details-id": workspace.workspaceId,
-        "aria-haspopup": "dialog",
-        onClick: () => onDetails(workspace.workspaceId)
-      }, "\u22EF"),
-      gitStatus?.length || gitError ? (0, import_react13.createElement)("button", {
-        type: "button",
-        className: `ddw-inline ddw-meta ddw-ellipsis${failed || gitError ? " ddw-error" : ""}`,
-        title: `${t("gitAction")} \xB7 ${subtitle}`,
-        onClick: () => onGit(workspace.workspaceId)
-      }, subtitle) : (0, import_react13.createElement)("span", { className: "ddw-meta ddw-ellipsis", title: subtitle }, subtitle),
-      (0, import_react13.createElement)(
+      (0, import_react14.createElement)(
+        "div",
+        { className: "ddw-card-tools", "data-ddw-tools": workspace.workspaceId },
+        editorButton,
+        renderFactorySlot("contextMenu.button", { target, opener, label: `${t("cardActions")} \xB7 ${card.title}`, size: "sm" })
+      ),
+      gitStatus?.length || gitError ? (0, import_react14.createElement)(
+        "button",
+        {
+          type: "button",
+          className: "ddw-inline ddw-card-git ddw-meta",
+          "aria-haspopup": "dialog",
+          title: `${t("gitAction")} \xB7 ${subtitle}`,
+          onClick: () => onGit(workspace.workspaceId)
+        },
+        (0, import_react14.createElement)(Icon, { name: "branch", size: 14 }),
+        repoLabel && (0, import_react14.createElement)("span", { className: "ddw-ellipsis" }, repoLabel),
+        changes && (0, import_react14.createElement)("span", { className: "ddw-changes" }, changes),
+        failure && (0, import_react14.createElement)("span", { className: "ddw-error" }, failure)
+      ) : (0, import_react14.createElement)("span", { className: "ddw-meta ddw-ellipsis", title: workspace.path }, gitStatus ? workspace.path : t("gitLoading")),
+      (0, import_react14.createElement)(
         "span",
         { className: "ddw-card-stats" },
-        detail && (0, import_react13.createElement)("span", { className: "ddw-git-chip" }, t(`stage.${detail.archived ? "archived" : detail.stage}`)),
-        opening === card.key ? (0, import_react13.createElement)("span", { role: "status" }, t("opening")) : ready ? (0, import_react13.createElement)("span", null, t("sessions", { n: card.rows.length }), (0, import_react13.createElement)(Summary, {
+        (0, import_react14.createElement)(Icon, { name: "chat", size: 14 }),
+        opening === card.key ? (0, import_react14.createElement)("span", { role: "status" }, t("opening")) : ready ? (0, import_react14.createElement)("span", null, t("sessions", { n: card.rows.length }), (0, import_react14.createElement)(Summary, {
           counts,
           t,
           disabled: !canOpen,
@@ -3667,23 +3758,24 @@ var __dshPanelPlugin = (() => {
             if (counts[state] === 1) void onOpen(card, card.rows.find((row) => row.state === state).id);
             else onFilter(state, card.key);
           }
-        })) : t("syncing")
+        })) : t("syncing"),
+        detail && (0, import_react14.createElement)("span", { className: "ddw-git-chip" }, t(`stage.${detail.archived ? "archived" : detail.stage}`))
       ),
-      detail?.note && (0, import_react13.createElement)("span", { className: "ddw-note ddw-meta ddw-ellipsis", title: detail.note }, detail.note),
-      (0, import_react13.createElement)(
+      detail?.note && (0, import_react14.createElement)("span", { className: "ddw-note ddw-meta ddw-ellipsis", title: detail.note }, detail.note),
+      (0, import_react14.createElement)(
         "span",
         { className: "ddw-latest" },
-        ready && latest ? (0, import_react13.createElement)("span", { className: "ddw-ellipsis", title: latest.title }, `${t("latest")}: ${latest.title}`) : (0, import_react13.createElement)("span", null, ready ? t("noSessions") : "\xA0"),
-        ready && latest && (0, import_react13.createElement)("time", { dateTime: new Date(latest.updatedAt).toISOString() }, formatDate(latest.updatedAt))
+        ready && latest ? (0, import_react14.createElement)("span", { className: "ddw-ellipsis", title: `${t("latest")}: ${latest.title}` }, latest.title) : (0, import_react14.createElement)("span", null, ready ? t("noSessions") : "\xA0"),
+        ready && latest && (0, import_react14.createElement)("time", { dateTime: new Date(latest.updatedAt).toISOString() }, formatDate(latest.updatedAt))
       )
     );
   }
   function SessionResults({ results, t, formatDate, onOpen, opening }) {
-    return (0, import_react13.createElement)(
+    return (0, import_react14.createElement)(
       "section",
       { className: "ddw-group ddw-results" },
-      (0, import_react13.createElement)("div", { className: "ddw-section-head" }, (0, import_react13.createElement)("h2", null, t("sessionResults", { n: results.length }))),
-      results.map(({ card, row }) => (0, import_react13.createElement)(
+      (0, import_react14.createElement)("div", { className: "ddw-section-head" }, (0, import_react14.createElement)("h2", null, t("sessionResults", { n: results.length }))),
+      results.map(({ card, row }) => (0, import_react14.createElement)(
         "button",
         {
           key: row.id,
@@ -3695,50 +3787,51 @@ var __dshPanelPlugin = (() => {
             void onOpen(card, row.id);
           }
         },
-        (0, import_react13.createElement)("span", { className: "ddw-meta ddw-ellipsis" }, card.title),
-        (0, import_react13.createElement)("span", { className: "ddw-ellipsis", title: row.title }, row.title),
-        row.state !== "idle" && (0, import_react13.createElement)(Badge, { state: row.state }, t(row.state)),
-        (0, import_react13.createElement)("time", { dateTime: new Date(row.updatedAt).toISOString() }, formatDate(row.updatedAt)),
-        (0, import_react13.createElement)(Icon, { name: "next", size: 14 })
+        (0, import_react14.createElement)("span", { className: "ddw-meta ddw-ellipsis" }, card.title),
+        (0, import_react14.createElement)("span", { className: "ddw-ellipsis", title: row.title }, row.title),
+        row.state !== "idle" && (0, import_react14.createElement)(Badge, { state: row.state }, t(row.state)),
+        (0, import_react14.createElement)("time", { dateTime: new Date(row.updatedAt).toISOString() }, formatDate(row.updatedAt)),
+        (0, import_react14.createElement)(Icon, { name: "next", size: 14 })
       ))
     );
   }
-  function makeOverview(ctx, memory, reveal, cardPins, editorPreference, copyMenu, gitMenu, openWorkspace, switcher) {
+  function makeOverview(ctx, memory, reveal, cardPins, editorPreference, editorNavigation, cardMenu, openWorkspace, switcher) {
     const creation = createWorkspaceOperation();
     return function Overview({ useSessions, useWorkspaces, useSessionStatus, useContextMenu, renderFactorySlot, t }) {
       const { getTriggerProps } = useContextMenu();
-      const pinState = (0, import_react13.useSyncExternalStore)(cardPins.subscribe, cardPins.getSnapshot);
-      const editorState = (0, import_react13.useSyncExternalStore)(editorPreference.subscribe, editorPreference.getSnapshot);
+      const pinState = (0, import_react14.useSyncExternalStore)(cardPins.subscribe, cardPins.getSnapshot);
+      const editorState = (0, import_react14.useSyncExternalStore)(editorPreference.subscribe, editorPreference.getSnapshot);
+      const editor = editorNavigation.open && editorState.available.find((item) => item.id === editorState.selected);
       const workspaces = useWorkspaces((state) => state.items);
       const workspacePhase = useWorkspaces((state) => state.phase);
       const workspaceError = useWorkspaces((state) => state.state === "error");
       const archived = useWorkspaces((state) => state.archivedSessionIds);
       const git = useBoardGit(workspaces, workspacePhase === "ready");
       const preferences = useWorkspaceDetails();
-      const [stage, setStage] = (0, import_react13.useState)("all");
-      const [detailsId, setDetailsId] = (0, import_react13.useState)(null);
+      const [stage, setStage] = (0, import_react14.useState)("all");
+      const [detailsId, setDetailsId] = (0, import_react14.useState)(null);
       const summaries = useSessions((state) => state.byId);
       const sessionsReady = useSessions((state) => state.phase === "ready");
       const statuses = useSessionStatus((state) => state);
-      const [query, setQuery] = (0, import_react13.useState)("");
-      const [filter, setFilter] = (0, import_react13.useState)({ state: "all" });
-      const [opening, setOpening] = (0, import_react13.useState)(null);
-      const [openFailed, setOpenFailed] = (0, import_react13.useState)(false);
-      const [screen, setScreen] = (0, import_react13.useState)("board");
-      const [gitCardId, setGitCardId] = (0, import_react13.useState)(null);
-      const boardRef = (0, import_react13.useRef)(null);
-      const searchRef = (0, import_react13.useRef)(null);
+      const [query, setQuery] = (0, import_react14.useState)("");
+      const [filter, setFilter] = (0, import_react14.useState)({ state: "all" });
+      const [opening, setOpening] = (0, import_react14.useState)(null);
+      const [openFailed, setOpenFailed] = (0, import_react14.useState)(false);
+      const [screen, setScreen] = (0, import_react14.useState)("board");
+      const [gitCardId, setGitCardId] = (0, import_react14.useState)(null);
+      const boardRef = (0, import_react14.useRef)(null);
+      const searchRef = (0, import_react14.useRef)(null);
       const showCreator = screen === "create";
       const showCatalog = screen === "catalog";
-      const [copyIntent, setCopyIntent] = (0, import_react13.useState)(null);
-      const [creationOpenFailed, setCreationOpenFailed] = (0, import_react13.useState)(false);
-      const operation = (0, import_react13.useSyncExternalStore)(creation.subscribe, creation.getSnapshot);
-      const origin = (0, import_react13.useRef)(/* @__PURE__ */ Symbol());
-      const createTrigger = (0, import_react13.useRef)(null);
-      const catalogTrigger = (0, import_react13.useRef)(null);
-      const autoOpened = (0, import_react13.useRef)(null);
+      const [copyIntent, setCopyIntent] = (0, import_react14.useState)(null);
+      const [creationOpenFailed, setCreationOpenFailed] = (0, import_react14.useState)(false);
+      const operation = (0, import_react14.useSyncExternalStore)(creation.subscribe, creation.getSnapshot);
+      const origin = (0, import_react14.useRef)(/* @__PURE__ */ Symbol());
+      const createTrigger = (0, import_react14.useRef)(null);
+      const catalogTrigger = (0, import_react14.useRef)(null);
+      const autoOpened = (0, import_react14.useRef)(null);
       const { active: locale } = ctx.locale.getLocale();
-      const formatDate = (0, import_react13.useMemo)(() => new Intl.DateTimeFormat(locale, { dateStyle: "short", timeStyle: "short" }).format, [locale]);
+      const formatDate = (0, import_react14.useMemo)(() => new Intl.DateTimeFormat(locale, { dateStyle: "short", timeStyle: "short" }).format, [locale]);
       const initialLoading = workspacePhase !== "ready" && !workspaceError;
       function beginCreation(intent = null) {
         if (creation.getSnapshot()?.state === "creating") return;
@@ -3752,16 +3845,16 @@ var __dshPanelPlugin = (() => {
         setGitCardId(id);
         void git.refresh(id);
       }
-      (0, import_react13.useEffect)(() => {
+      (0, import_react14.useEffect)(() => {
         if (screen !== "board") return;
-        copyMenu.open = (workspaceId) => beginCreation({ workspaceId });
-        gitMenu.open = showGit;
+        cardMenu.details = setDetailsId;
+        cardMenu.copy = (workspaceId) => beginCreation({ workspaceId });
+        cardMenu.git = showGit;
         return () => {
-          copyMenu.open = null;
-          gitMenu.open = null;
+          cardMenu.details = cardMenu.copy = cardMenu.git = null;
         };
       }, [screen]);
-      (0, import_react13.useEffect)(() => {
+      (0, import_react14.useEffect)(() => {
         if (operation?.state !== "ready" || operation.owner !== origin.current) return;
         if (operation.targetWarning) ctx.contextMenus.notify(t("templateTargetWarning", { name: operation.name }));
         setScreen("board");
@@ -3769,7 +3862,7 @@ var __dshPanelPlugin = (() => {
         setFilter({ state: "all" });
         setStage("all");
       }, [operation]);
-      (0, import_react13.useEffect)(() => {
+      (0, import_react14.useEffect)(() => {
         if (operation?.state !== "ready" || operation.owner !== origin.current || operation.metadataWarning) return;
         const id = operation.workspace.workspaceId;
         if (autoOpened.current === id || ctx.layout.panelInfo.getSnapshot().activePanelId !== panel) return;
@@ -3785,7 +3878,7 @@ var __dshPanelPlugin = (() => {
           }
         );
       }, [operation, workspaces]);
-      const board = (0, import_react13.useMemo)(
+      const board = (0, import_react14.useMemo)(
         () => buildBoard(workspaces, summaries, statuses, archived),
         [workspaces, summaries, statuses, archived]
       );
@@ -3795,10 +3888,18 @@ var __dshPanelPlugin = (() => {
         return !info?.archived && (stage === "all" || (info?.stage ?? "development") === stage);
       });
       const detailsCard = board.find((card) => card.workspace.workspaceId === detailsId);
-      (0, import_react13.useEffect)(() => {
-        gitMenu.hasRepos = (id) => git.states.get(id)?.rows?.length !== 0;
+      (0, import_react14.useEffect)(() => {
+        if (detailsId === null) return;
         return () => {
-          gitMenu.hasRepos = null;
+          const trigger = boardRef.current?.querySelector(`[data-ddw-tools="${CSS.escape(detailsId)}"] [aria-haspopup="menu"]`);
+          if (trigger) trigger.focus({ preventScroll: true });
+          else searchRef.current?.focus();
+        };
+      }, [detailsId]);
+      (0, import_react14.useEffect)(() => {
+        cardMenu.hasRepos = (id) => git.states.get(id)?.rows?.length !== 0;
+        return () => {
+          cardMenu.hasRepos = null;
         };
       }, [git.states]);
       const term = query.trim().toLowerCase();
@@ -3852,7 +3953,7 @@ var __dshPanelPlugin = (() => {
       }
       const gitCard = gitCardId === null ? void 0 : cards.find((item) => item.workspace.workspaceId === gitCardId);
       const currentGit = git.states.get(gitCardId);
-      const gitPanelNode = gitCard === void 0 ? null : (0, import_react13.createElement)(GitPanel, {
+      const gitPanelNode = gitCard === void 0 ? null : (0, import_react14.createElement)(GitPanel, {
         key: gitCardId,
         card: gitCard,
         statuses: currentGit?.rows,
@@ -3865,27 +3966,21 @@ var __dshPanelPlugin = (() => {
         },
         onChanged: () => git.refresh(gitCardId)
       });
-      return (0, import_react13.createElement)(
+      return (0, import_react14.createElement)(
         "main",
         { ref: boardRef, className: "ddw-panel", "data-ddw-board": true },
-        (0, import_react13.createElement)("style", null, styles_default),
-        (0, import_react13.createElement)(
+        (0, import_react14.createElement)("style", null, styles_default),
+        (0, import_react14.createElement)(
           "div",
           { className: "ddw-content" },
-          (0, import_react13.createElement)(
+          (0, import_react14.createElement)(
             "header",
             { className: "ddw-header" },
-            (0, import_react13.createElement)(
-              "div",
-              { className: "ddw-heading" },
-              (0, import_react13.createElement)("span", { className: "ddw-kicker" }, "DSH WORKBENCH"),
-              (0, import_react13.createElement)("h1", null, t("overview")),
-              (0, import_react13.createElement)("p", { className: "ddw-meta" }, t("description"))
-            ),
-            (0, import_react13.createElement)(
+            (0, import_react14.createElement)("h1", null, t("overview")),
+            (0, import_react14.createElement)(
               "div",
               { className: "ddw-actions" },
-              !showCatalog && (0, import_react13.createElement)("button", {
+              !showCatalog && (0, import_react14.createElement)("button", {
                 type: "button",
                 className: "ddw-control ddw-primary",
                 ref: createTrigger,
@@ -3895,54 +3990,54 @@ var __dshPanelPlugin = (() => {
                 onClick: () => {
                   if (!showCreator) beginCreation();
                 }
-              }, (0, import_react13.createElement)(Icon, { name: "plus" }), t("createWorkspace")),
-              screen === "board" && (0, import_react13.createElement)("button", {
+              }, (0, import_react14.createElement)(Icon, { name: "plus" }), t("createWorkspace")),
+              screen === "board" && (0, import_react14.createElement)("button", {
                 type: "button",
                 className: "ddw-control",
                 disabled: operation?.state === "creating" || workspaces.length === 0,
                 title: workspaces.length === 0 ? t("noCopySource") : void 0,
                 onClick: () => beginCreation({})
-              }, (0, import_react13.createElement)(Icon, { name: "copy" }), t("copyAction")),
-              !showCreator && (0, import_react13.createElement)("button", {
+              }, (0, import_react14.createElement)(Icon, { name: "copy" }), t("copyAction")),
+              !showCreator && (0, import_react14.createElement)("button", {
                 type: "button",
                 className: "ddw-control",
                 ref: catalogTrigger,
                 disabled: operation?.state === "creating",
                 "aria-expanded": showCatalog,
                 onClick: () => setScreen("catalog")
-              }, (0, import_react13.createElement)(Icon, { name: "folder" }), t("repositoryCatalog")),
-              !showCatalog && (0, import_react13.createElement)("button", {
+              }, (0, import_react14.createElement)(Icon, { name: "folder" }), t("repositoryCatalog")),
+              !showCatalog && (0, import_react14.createElement)("button", {
                 type: "button",
                 className: "ddw-control",
                 disabled: git.loading,
                 onClick: () => {
                   void git.refresh();
                 }
-              }, (0, import_react13.createElement)(Icon, { name: "refresh" }), t(git.loading ? "gitLoading" : "refresh")),
-              screen === "board" && editorState.available.length > 0 && (0, import_react13.createElement)(
+              }, (0, import_react14.createElement)(Icon, { name: "refresh" }), t(git.loading ? "gitLoading" : "refresh")),
+              screen === "board" && editorState.available.length > 0 && (0, import_react14.createElement)(
                 "label",
                 {
                   className: "ddw-control ddw-editor-select",
                   "data-disabled": editorState.available.length <= 1 || void 0
                 },
-                (0, import_react13.createElement)("span", { className: "ddw-editor-label" }, t("defaultEditor")),
-                (0, import_react13.createElement)(
+                (0, import_react14.createElement)("span", { className: "ddw-editor-label" }, t("defaultEditor")),
+                (0, import_react14.createElement)(
                   "span",
                   { className: "ddw-editor-field" },
-                  (0, import_react13.createElement)("select", {
+                  (0, import_react14.createElement)("select", {
                     "aria-label": t("defaultEditorLabel"),
                     value: editorState.selected ?? "",
                     disabled: editorState.available.length <= 1,
                     onChange: (event) => editorPreference.select(event.target.value)
-                  }, ...editorState.available.map(({ id, name }) => (0, import_react13.createElement)("option", { key: id, value: id }, name))),
-                  editorState.available.length > 1 && (0, import_react13.createElement)(
+                  }, ...editorState.available.map(({ id, name }) => (0, import_react14.createElement)("option", { key: id, value: id }, name))),
+                  editorState.available.length > 1 && (0, import_react14.createElement)(
                     "span",
                     { className: "ddw-editor-caret", "aria-hidden": true },
-                    (0, import_react13.createElement)(Icon, { name: "chevronDown", size: 12 })
+                    (0, import_react14.createElement)(Icon, { name: "chevronDown", size: 12 })
                   )
                 )
               ),
-              !showCatalog && (0, import_react13.createElement)("button", {
+              !showCatalog && (0, import_react14.createElement)("button", {
                 type: "button",
                 className: "ddw-control",
                 disabled: showCreator,
@@ -3951,10 +4046,10 @@ var __dshPanelPlugin = (() => {
                   reveal.restoreExpansion?.();
                   ctx.layout.selectPanel(null);
                 }
-              }, (0, import_react13.createElement)(Icon, { name: "list" }), t("native"))
+              }, (0, import_react14.createElement)(Icon, { name: "list" }), t("native"))
             )
           ),
-          showCatalog ? (0, import_react13.createElement)(RepositoryCatalogPanel, {
+          showCatalog ? (0, import_react14.createElement)(RepositoryCatalogPanel, {
             renderFactorySlot,
             language: locale,
             t,
@@ -3962,7 +4057,7 @@ var __dshPanelPlugin = (() => {
               setScreen("board");
               catalogTrigger.current?.focus();
             }
-          }) : showCreator ? (0, import_react13.createElement)(CreateWorkspaceForm, {
+          }) : showCreator ? (0, import_react14.createElement)(CreateWorkspaceForm, {
             renderFactorySlot,
             language: locale,
             t,
@@ -3976,35 +4071,35 @@ var __dshPanelPlugin = (() => {
             onCreate: (body) => {
               void creation.run(body, origin.current);
             }
-          }) : (0, import_react13.createElement)(
+          }) : (0, import_react14.createElement)(
             "div",
             null,
-            operation?.state === "creating" && (0, import_react13.createElement)("p", { role: "status", className: "ddw-notice" }, t("creatingWorkspace")),
-            operation?.state === "error" && (0, import_react13.createElement)(CreationError, { error: operation, t, language: locale }),
-            operation?.state === "ready" && (0, import_react13.createElement)(
+            operation?.state === "creating" && (0, import_react14.createElement)("p", { role: "status", className: "ddw-notice" }, t("creatingWorkspace")),
+            operation?.state === "error" && (0, import_react14.createElement)(CreationError, { error: operation, t, language: locale }),
+            operation?.state === "ready" && (0, import_react14.createElement)(
               "p",
               { role: operation.metadataWarning || creationOpenFailed || workspaceError ? "alert" : "status", className: "ddw-notice" },
               t(operation.metadataWarning ? "creationMetadataWarning" : creationOpenFailed || workspaceError ? "creationOpenFailed" : operation.owner === origin.current ? "creationRegistered" : "creationStored", { name: operation.name })
             ),
-            workspaceError && (0, import_react13.createElement)("p", { role: "alert", className: "ddw-notice ddw-error" }, t("workspaceError")),
-            !preferences.details && (0, import_react13.createElement)("p", { role: "alert", className: "ddw-notice ddw-error" }, t("detailsReadError")),
-            preferences.layoutError && (0, import_react13.createElement)("p", { role: "alert", className: "ddw-notice ddw-error" }, t("layoutError")),
-            memory.unavailable && (0, import_react13.createElement)("p", { role: "status", className: "ddw-notice" }, t("memoryUnavailable")),
-            !pinState.readable && (0, import_react13.createElement)("p", { role: "alert", className: "ddw-notice ddw-error" }, t("pinReadError")),
-            editorState.saveError && (0, import_react13.createElement)("p", { role: "alert", className: "ddw-notice ddw-error" }, t("editorSelectError")),
-            openFailed && (0, import_react13.createElement)("p", { role: "alert", className: "ddw-notice ddw-error" }, t("openFailed")),
-            initialLoading ? (0, import_react13.createElement)("div", { role: "status", className: "ddw-loading" }, (0, import_react13.createElement)("progress", { "aria-label": t("loading") }), t("loading")) : (0, import_react13.createElement)(
+            workspaceError && (0, import_react14.createElement)("p", { role: "alert", className: "ddw-notice ddw-error" }, t("workspaceError")),
+            !preferences.details && (0, import_react14.createElement)("p", { role: "alert", className: "ddw-notice ddw-error" }, t("detailsReadError")),
+            preferences.layoutError && (0, import_react14.createElement)("p", { role: "alert", className: "ddw-notice ddw-error" }, t("layoutError")),
+            memory.unavailable && (0, import_react14.createElement)("p", { role: "status", className: "ddw-notice" }, t("memoryUnavailable")),
+            !pinState.readable && (0, import_react14.createElement)("p", { role: "alert", className: "ddw-notice ddw-error" }, t("pinReadError")),
+            editorState.saveError && (0, import_react14.createElement)("p", { role: "alert", className: "ddw-notice ddw-error" }, t("editorSelectError")),
+            openFailed && (0, import_react14.createElement)("p", { role: "alert", className: "ddw-notice ddw-error" }, t("openFailed")),
+            initialLoading ? (0, import_react14.createElement)("div", { role: "status", className: "ddw-loading" }, (0, import_react14.createElement)("progress", { "aria-label": t("loading") }), t("loading")) : (0, import_react14.createElement)(
               "div",
               null,
-              board.length > 0 && (0, import_react13.createElement)(
+              board.length > 0 && (0, import_react14.createElement)(
                 "div",
                 { className: "ddw-toolbar", ref: searchRef, tabIndex: -1 },
-                (0, import_react13.createElement)(
+                (0, import_react14.createElement)(
                   "div",
                   { className: "ddw-actions ddw-board-tools" },
-                  (0, import_react13.createElement)(Search, { value: query, setValue: setQuery, label: t("workspaceSearch") }),
-                  (0, import_react13.createElement)("button", { type: "button", className: "ddw-control", onClick: () => switcher.open?.() }, t("quickSwitch")),
-                  (0, import_react13.createElement)(
+                  (0, import_react14.createElement)(Search, { value: query, setValue: setQuery, label: t("workspaceSearch") }),
+                  (0, import_react14.createElement)("button", { type: "button", className: "ddw-control", onClick: () => switcher.open?.() }, t("quickSwitch")),
+                  (0, import_react14.createElement)(
                     "select",
                     {
                       className: "ddw-control",
@@ -4015,54 +4110,55 @@ var __dshPanelPlugin = (() => {
                         chooseFilter("all");
                       }
                     },
-                    ["all", ...stages, "archived"].map((key) => (0, import_react13.createElement)("option", { key, value: key }, t(`stage.${key}`)))
+                    ["all", ...stages, "archived"].map((key) => (0, import_react14.createElement)("option", { key, value: key }, t(`stage.${key}`)))
                   ),
-                  (0, import_react13.createElement)("button", {
+                  (0, import_react14.createElement)("button", {
                     type: "button",
                     className: "ddw-control ddw-icon-btn",
                     "aria-label": t(preferences.layout === "list" ? "gridView" : "listView"),
                     title: t(preferences.layout === "list" ? "gridView" : "listView"),
                     onClick: () => preferences.changeLayout(preferences.layout === "list" ? "grid" : "list")
-                  }, (0, import_react13.createElement)(Icon, { name: preferences.layout === "list" ? "board" : "list" }))
+                  }, (0, import_react14.createElement)(Icon, { name: preferences.layout === "list" ? "board" : "list" }))
                 ),
-                (0, import_react13.createElement)(
+                (0, import_react14.createElement)(
                   "div",
-                  { className: "ddw-actions", role: "group", "aria-label": t("filterActivity") },
-                  ["all", ...activeStates, "dirty"].map((state) => (0, import_react13.createElement)("button", {
+                  { className: "ddw-actions ddw-filters", role: "group", "aria-label": t("filterActivity") },
+                  ["all", ...activeStates, "dirty"].map((state) => (0, import_react14.createElement)("button", {
                     key: state,
                     type: "button",
                     className: "ddw-control ddw-control-sm ddw-filter",
                     "data-ddw-filter": state,
                     "aria-pressed": state === filter.state,
+                    "data-empty": overviewCounts[state] === 0 || void 0,
                     disabled: state === "dirty" ? !git.states.size || git.loading : state !== "all" && !sessionsReady,
                     onClick: () => chooseFilter(state)
-                  }, state === "all" ? t("workspaces", { n: cards.length }) : state === "dirty" ? t("dirtyFilter", { n: dirtyCards.length }) : (0, import_react13.createElement)(Badge, { state }, t(`count.${state}`, { n: overviewCounts[state] }))))
+                  }, state === "all" ? t("workspaces", { n: cards.length }) : state === "dirty" ? t("dirtyFilter", { n: dirtyCards.length }) : (0, import_react14.createElement)(Badge, { state }, t(`count.${state}`, { n: overviewCounts[state] }))))
                 ),
-                scoped && (0, import_react13.createElement)(
+                scoped && (0, import_react14.createElement)(
                   "button",
                   { type: "button", className: "ddw-control ddw-control-sm", onClick: () => chooseFilter(filter.state) },
                   scoped.title,
-                  (0, import_react13.createElement)(Icon, { name: "close", size: 12 })
+                  (0, import_react14.createElement)(Icon, { name: "close", size: 12 })
                 )
               ),
-              results.length > 0 && (0, import_react13.createElement)(SessionResults, { results, t, formatDate, onOpen: openCard, opening }),
-              unchecked > 0 && (0, import_react13.createElement)("p", { className: "ddw-notice ddw-warn", role: "status" }, t("gitUnchecked", { n: unchecked })),
-              filter.state === "dirty" && git.loading && (0, import_react13.createElement)("p", { className: "ddw-notice", role: "status" }, t("gitLoading")),
-              !results.length && (activeFilter || !filtered.length) && !(filter.state === "dirty" && (git.loading || unchecked)) && (0, import_react13.createElement)("p", { className: "ddw-empty" }, t(board.length === 0 ? "noWorkspaces" : "noMatches")),
-              !activeFilter && sections.filter((section) => section.cards.length > 0).map((section) => (0, import_react13.createElement)(
+              results.length > 0 && (0, import_react14.createElement)(SessionResults, { results, t, formatDate, onOpen: openCard, opening }),
+              unchecked > 0 && (0, import_react14.createElement)("p", { className: "ddw-notice ddw-warn", role: "status" }, t("gitUnchecked", { n: unchecked })),
+              filter.state === "dirty" && git.loading && (0, import_react14.createElement)("p", { className: "ddw-notice", role: "status" }, t("gitLoading")),
+              !results.length && (activeFilter || !filtered.length) && !(filter.state === "dirty" && (git.loading || unchecked)) && (0, import_react14.createElement)("p", { className: "ddw-empty" }, t(board.length === 0 ? "noWorkspaces" : "noMatches")),
+              !activeFilter && sections.filter((section) => section.cards.length > 0).map((section) => (0, import_react14.createElement)(
                 "section",
                 {
                   key: section.kind,
                   className: "ddw-group",
                   "data-ddw-section": section.kind
                 },
-                (0, import_react13.createElement)(
-                  "div",
-                  { className: "ddw-section-head" },
-                  (0, import_react13.createElement)("h2", null, section.label),
-                  (0, import_react13.createElement)("span", { className: "ddw-meta" }, section.kind === "workspaces" ? t("cardMenuHint") : t("workspaces", { n: section.cards.length }))
-                ),
-                (0, import_react13.createElement)("div", { className: "ddw-grid", "data-layout": preferences.layout }, ...section.cards.map((card) => (0, import_react13.createElement)(Card, {
+                (0, import_react14.createElement)("div", { className: "ddw-section-head" }, (0, import_react14.createElement)(
+                  "h2",
+                  null,
+                  section.label,
+                  (0, import_react14.createElement)("span", { className: "ddw-section-count" }, section.cards.length)
+                )),
+                (0, import_react14.createElement)("div", { className: "ddw-grid", "data-layout": preferences.layout }, ...section.cards.map((card) => (0, import_react14.createElement)(Card, {
                   key: card.key,
                   card,
                   ready: sessionsReady,
@@ -4070,7 +4166,8 @@ var __dshPanelPlugin = (() => {
                   t,
                   formatDate,
                   detail: preferences.details?.[card.workspace.workspaceId],
-                  onDetails: setDetailsId,
+                  renderFactorySlot,
+                  editorButton: editor && (0, import_react14.createElement)(EditorButton, { ctx, editorNavigation, editor, workspaceId: card.workspace.workspaceId, compact: true, t }),
                   pinned: section.kind === "pinned",
                   onOpen: openCard,
                   getTriggerProps,
@@ -4084,7 +4181,7 @@ var __dshPanelPlugin = (() => {
           )
         ),
         gitPanelNode,
-        detailsCard && (0, import_react13.createElement)(
+        detailsCard && (0, import_react14.createElement)(
           WorkspaceDetails,
           {
             key: detailsId,
@@ -4094,8 +4191,8 @@ var __dshPanelPlugin = (() => {
             onClose: () => setDetailsId(null),
             t
           },
-          sessionsReady ? (0, import_react13.createElement)(Usage, { card: detailsCard, summaries, t }) : t("syncing"),
-          sessionsReady && (0, import_react13.createElement)(Cleanup, { card: detailsCard, t })
+          sessionsReady ? (0, import_react14.createElement)(Usage, { card: detailsCard, summaries, t }) : t("syncing"),
+          sessionsReady && (0, import_react14.createElement)(Cleanup, { card: detailsCard, t })
         )
       );
     };
@@ -4198,7 +4295,7 @@ var __dshPanelPlugin = (() => {
   }
 
   // src/client/switcher.js
-  var import_react14 = __toESM(require_react(), 1);
+  var import_react15 = __toESM(require_react(), 1);
 
   // src/client/switcher.css
   var switcher_default = '.ddw-switch { pointer-events: auto; color: var(--dsw-alias-label-primary); background: var(--dsw-alias-bg-layer-1); border: 1px solid var(--dsw-alias-border-l2); width: min(92vw, 620px); max-height: 82dvh; box-sizing: border-box; padding: 0; border-radius: 16px; font-size: 14px; }\n.ddw-switch::backdrop { background: color-mix(in srgb, var(--dsw-alias-bg-base) 70%, transparent); }\n.ddw-switch header,.ddw-switch [role="option"] { display: flex; align-items: center; gap: 12px; padding: 12px; }\n.ddw-switch header { border-bottom: 1px solid var(--dsw-alias-border-l1); }\n.ddw-switch input,.ddw-switch button { background: transparent; color: inherit; border: 0; font: inherit; }\n.ddw-switch input { flex: 1; min-width: 0; outline: none; }\n.ddw-switch button { display: flex; padding: 6px; cursor: pointer; }\n.ddw-switch [role="listbox"] { max-height: 55dvh; overflow: auto; padding: 6px; }\n.ddw-switch [role="option"] { cursor: pointer; border-radius: 8px; }\n.ddw-switch [role="option"]:hover { background: var(--dsw-alias-interactive-bg-hover); }\n.ddw-switch [aria-selected="true"] { background: var(--dsw-alias-bg-layer-2); outline: 1px solid var(--dsw-alias-brand-primary); outline-offset: -1px; }\n.ddw-switch span,.ddw-switch small { white-space: nowrap; text-overflow: ellipsis; overflow: hidden; }\n.ddw-switch span { flex: 1; }\n.ddw-switch small { max-width: 43%; }\n.ddw-switch small,.ddw-switch footer { color: var(--dsw-alias-label-secondary); font-size: 12px; }\n.ddw-switch footer { padding: 12px 16px; border-top: 1px solid var(--dsw-alias-border-l1); }\n';
@@ -4207,20 +4304,20 @@ var __dshPanelPlugin = (() => {
   var command = `${panel}.switch`;
   var binding = { code: "KeyP", modifiers: ["primary", "shift"] };
   function Switcher({ useSessions, useSessionStatus, useWorkspaces, openWorkspace, close, t }) {
-    const dialog = (0, import_react14.useRef)(null);
-    const input = (0, import_react14.useRef)(null);
-    const [term, setTerm] = (0, import_react14.useState)("");
-    const [selected, setSelected] = (0, import_react14.useState)(null);
-    const [busy, setBusy] = (0, import_react14.useState)(false);
-    const [error, setError] = (0, import_react14.useState)(false);
-    const [repos, setRepos] = (0, import_react14.useState)(null);
+    const dialog = (0, import_react15.useRef)(null);
+    const input = (0, import_react15.useRef)(null);
+    const [term, setTerm] = (0, import_react15.useState)("");
+    const [selected, setSelected] = (0, import_react15.useState)(null);
+    const [busy, setBusy] = (0, import_react15.useState)(false);
+    const [error, setError] = (0, import_react15.useState)(false);
+    const [repos, setRepos] = (0, import_react15.useState)(null);
     const items = useWorkspaces((state) => state.items);
     const archived = useWorkspaces((state) => state.archivedSessionIds);
     const summaries = useSessions((state) => state.byId);
     const ready = useSessions((state) => state.phase === "ready");
     const statuses = useSessionStatus((state) => state);
-    const cards = (0, import_react14.useMemo)(() => buildBoard(items, summaries, statuses, archived).sort((a, b) => (b.latest?.updatedAt ?? 0) - (a.latest?.updatedAt ?? 0)), [items, summaries, statuses, archived]);
-    (0, import_react14.useEffect)(() => {
+    const cards = (0, import_react15.useMemo)(() => buildBoard(items, summaries, statuses, archived).sort((a, b) => (b.latest?.updatedAt ?? 0) - (a.latest?.updatedAt ?? 0)), [items, summaries, statuses, archived]);
+    (0, import_react15.useEffect)(() => {
       const modal = dialog.current;
       modal?.showModal();
       input.current?.focus();
@@ -4228,7 +4325,7 @@ var __dshPanelPlugin = (() => {
     }, []);
     const query = term.trim().toLowerCase();
     const lookup = query !== "" && repos === null;
-    (0, import_react14.useEffect)(() => {
+    (0, import_react15.useEffect)(() => {
       if (!lookup) return;
       const request = new AbortController();
       void readStatuses(void 0, request.signal, false).then((rows) => {
@@ -4260,7 +4357,7 @@ var __dshPanelPlugin = (() => {
     matches.push(...byRepository);
     const itemKey = (item) => `${item.card.key}:${item.sessionId ?? ""}`;
     const index = matches.length ? Math.max(0, matches.findIndex((item) => itemKey(item) === selected)) : -1;
-    (0, import_react14.useEffect)(() => {
+    (0, import_react15.useEffect)(() => {
       dialog.current?.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: "nearest" });
     }, [index, query]);
     async function select(item) {
@@ -4284,11 +4381,11 @@ var __dshPanelPlugin = (() => {
       } else return;
       event.preventDefault();
     }
-    return (0, import_react14.createElement)(
+    return (0, import_react15.createElement)(
       "dialog",
       { ref: dialog, className: "ddw-switch", "aria-label": t("quickSwitch"), onCancel: close },
-      (0, import_react14.createElement)("style", null, switcher_default),
-      (0, import_react14.createElement)("header", null, (0, import_react14.createElement)(Icon, { name: "search" }), (0, import_react14.createElement)("input", {
+      (0, import_react15.createElement)("style", null, switcher_default),
+      (0, import_react15.createElement)("header", null, (0, import_react15.createElement)(Icon, { name: "search" }), (0, import_react15.createElement)("input", {
         ref: input,
         role: "combobox",
         value: term,
@@ -4303,11 +4400,11 @@ var __dshPanelPlugin = (() => {
           setSelected(null);
         },
         onKeyDown: keydown
-      }), (0, import_react14.createElement)("button", { type: "button", onClick: close, "aria-label": t("gitClose") }, (0, import_react14.createElement)(Icon, { name: "close" }))),
-      (0, import_react14.createElement)(
+      }), (0, import_react15.createElement)("button", { type: "button", onClick: close, "aria-label": t("gitClose") }, (0, import_react15.createElement)(Icon, { name: "close" }))),
+      (0, import_react15.createElement)(
         "div",
         { id: "ddw-options", role: "listbox", "aria-busy": busy || !ready },
-        matches.map((item, i) => (0, import_react14.createElement)(
+        matches.map((item, i) => (0, import_react15.createElement)(
           "div",
           {
             key: itemKey(item),
@@ -4318,25 +4415,25 @@ var __dshPanelPlugin = (() => {
               void select(item);
             }
           },
-          (0, import_react14.createElement)(Icon, { name: item.sessionId ? "list" : "folder" }),
-          (0, import_react14.createElement)("span", null, item.title),
-          (0, import_react14.createElement)("small", null, item.description)
+          (0, import_react15.createElement)(Icon, { name: item.sessionId ? "list" : "folder" }),
+          (0, import_react15.createElement)("span", null, item.title),
+          (0, import_react15.createElement)("small", null, item.description)
         ))
       ),
-      (0, import_react14.createElement)("footer", { role: "status" }, error ? t("openFailed") : !ready || busy ? t("syncing") : lookup ? t("gitLoading") : query && repos === false ? t("gitUnavailable") : !matches.length ? t("noMatches") : t("switchKeys"))
+      (0, import_react15.createElement)("footer", { role: "status" }, error ? t("openFailed") : !ready || busy ? t("syncing") : lookup ? t("gitLoading") : query && repos === false ? t("gitUnavailable") : !matches.length ? t("noMatches") : t("switchKeys"))
     );
   }
   function registerSwitcher(ctx, openWorkspace, t) {
     const control = { open: null };
     function Overlay(props) {
-      const [visible, setVisible] = (0, import_react14.useState)(false);
-      (0, import_react14.useEffect)(() => {
+      const [visible, setVisible] = (0, import_react15.useState)(false);
+      (0, import_react15.useEffect)(() => {
         control.open = () => setVisible(true);
         return () => {
           control.open = null;
         };
       }, []);
-      return visible ? (0, import_react14.createElement)(Switcher, { ...props, openWorkspace, close: () => setVisible(false) }) : null;
+      return visible ? (0, import_react15.createElement)(Switcher, { ...props, openWorkspace, close: () => setVisible(false) }) : null;
     }
     ctx.slots.inject("shell.overlay", () => ctx.slots.register({ name: "shell.overlay", id: command, locale: panel }, Overlay));
     ctx.effect(() => ctx.shortcuts.register({
@@ -4384,11 +4481,16 @@ var __dshPanelPlugin = (() => {
       ctx.effect(() => () => reveal.restoreExpansion());
       const cardPins = createCardPins();
       const editorPreference = createEditorPreference();
-      const copyMenu = { open: null };
-      const gitMenu = { open: null, hasRepos: null };
+      const cardMenu = {};
       const editorNavigation = { enter: null };
       const openWorkspace = makeOpenWorkspace(ctx, memory, reveal, editorNavigation);
       const switcher = registerSwitcher(ctx, openWorkspace, t);
+      for (const name of ["details", "pin", "unpin", "copy", "branch", "editor", "link", "unlink"]) {
+        ctx.slots.inject("contextMenu.icon", () => ctx.slots.register(
+          { name: "contextMenu.icon", key: `${panel}.${name}` },
+          () => (0, import_react16.createElement)(Icon, { name })
+        ));
+      }
       ctx.effect(() => ctx.contextMenus.register({
         id: panel,
         target: panel,
@@ -4396,16 +4498,29 @@ var __dshPanelPlugin = (() => {
         resolve: ({ key, workspaceId }) => {
           const { keys, readable } = cardPins.getSnapshot();
           const pinned = keys.includes(key);
-          const actions2 = [{
+          const actions2 = [];
+          if (workspaceId && cardMenu.details) actions2.push({
+            id: "workspace-details",
+            label: t("workspaceDetails"),
+            icon: { key: `${panel}.details` },
+            run: () => cardMenu.details?.(workspaceId)
+          });
+          actions2.push({
             id: "pin-card",
             label: t(pinned ? "unpin" : "pin"),
+            icon: { key: `${panel}.${pinned ? "unpin" : "pin"}` },
             disabled: !readable,
             failureLabel: t("pinSaveError"),
             run: () => cardPins.set(key, !pinned)
-          }];
-          if (workspaceId && copyMenu.open) actions2.push({ id: "copy-workspace", label: t("copyWorkspace"), run: () => copyMenu.open?.(workspaceId) });
-          if (workspaceId && gitMenu.open && (gitMenu.hasRepos ? gitMenu.hasRepos(workspaceId) : true)) {
-            actions2.push({ id: "git-panel", label: t("gitAction"), run: () => gitMenu.open?.(workspaceId) });
+          });
+          if (workspaceId && cardMenu.copy) actions2.push({
+            id: "copy-workspace",
+            label: t("copyWorkspace"),
+            icon: { key: `${panel}.copy` },
+            run: () => cardMenu.copy?.(workspaceId)
+          });
+          if (workspaceId && cardMenu.git && cardMenu.hasRepos(workspaceId)) {
+            actions2.push({ id: "git-panel", label: t("gitAction"), icon: { key: `${panel}.branch` }, run: () => cardMenu.git?.(workspaceId) });
           }
           return actions2;
         }
@@ -4431,7 +4546,7 @@ var __dshPanelPlugin = (() => {
         id: panel,
         order: -10,
         label: () => t("overview")
-      }, ({ size }) => (0, import_react15.createElement)(Icon, { name: "board", size })));
+      }, ({ size }) => (0, import_react16.createElement)(Icon, { name: "board", size })));
       ctx.slots.inject("sidebar.workspaces", () => {
         let restore;
         const sync = () => {
@@ -4454,7 +4569,7 @@ var __dshPanelPlugin = (() => {
           restore?.();
         };
       });
-      const Overview = makeOverview(ctx, memory, reveal, cardPins, editorPreference, copyMenu, gitMenu, openWorkspace, switcher);
+      const Overview = makeOverview(ctx, memory, reveal, cardPins, editorPreference, editorNavigation, cardMenu, openWorkspace, switcher);
       ctx.slots.inject("main", () => {
         const dispose = ctx.slots.register({ name: "main", key: panel, locale: panel }, Overview);
         if (chooseInitialPanel) {

@@ -1,4 +1,5 @@
 import { createElement as h, useEffect, useRef, useState } from 'react'
+import { Icon } from './icons.js'
 
 export const stages = ['development', 'testing', 'release', 'done']
 const prefsKey = 'dsh-panel.workspaces'
@@ -67,21 +68,29 @@ export function WorkspaceDetails({ card, value, onSave, onClose, t, children }) 
     onClose()
   }
   return h('dialog', { ref: dialog, className: 'ddw-details', 'aria-labelledby': 'ddw-details-title', onCancel: onClose },
-    h('div', { className: 'ddw-section-head' }, h('h2', { id: 'ddw-details-title' }, card.title),
-      h('button', { type: 'button', className: 'ddw-control ddw-icon-btn', 'aria-label': t('gitClose'), onClick: onClose }, '×')),
-    h('p', { className: 'ddw-meta' }, card.workspace.path),
-    h('form', { onSubmit: submit, 'data-ddw-details': true },
-      h('div', { className: 'ddw-field-grid' },
-        h('label', null, t('workspaceStage'), h('select', { name: 'stage', value: stage, onChange: e => setStage(e.target.value) },
-          stages.map(key => h('option', { key, value: key }, t(`stage.${key}`))))),
-        h('label', null, t('workspaceLink'), h('input', { type: 'url', name: 'link', value: link, placeholder: 'https://',
-          'aria-invalid': !valid || undefined, onChange: e => setLink(e.target.value) }),
-        !valid && h('span', { className: 'ddw-error' }, t('invalidLink')))),
-      h('label', null, t('workspaceNote'), h('textarea', { name: 'note', rows: 3, value: note, onChange: e => setNote(e.target.value) })),
-      h('label', null, h('input', { type: 'checkbox', name: 'archive', checked: archived, onChange: e => setArchived(e.target.checked) }), t('stage.archived')),
-      h('span', { className: 'ddw-meta' }, t('archiveHint')),
-      failed && h('p', { role: 'alert', className: 'ddw-error' }, t('detailsSaveError')),
-      h('div', { className: 'ddw-actions' }, h('button', { type: 'submit', disabled: !valid, className: 'ddw-control ddw-primary' }, t('saveDetails')),
-        valid && link.trim() && h('a', { href: link.trim(), target: '_blank', rel: 'noopener noreferrer' }, t('openLink')))),
-    children)
+    h('header', null,
+      h('span', { className: 'ddw-folder' }, h(Icon, { name: 'folder', size: 20 })),
+      h('div', null, h('h2', { id: 'ddw-details-title' }, card.title),
+        h('p', { className: 'ddw-meta ddw-ellipsis', title: card.workspace.path }, card.workspace.path)),
+      h('button', { type: 'button', className: 'ddw-control ddw-icon-btn', 'aria-label': t('gitClose'), onClick: onClose }, h(Icon, { name: 'close' }))),
+    h('div', { className: 'ddw-details-body' },
+      h('form', { id: 'ddw-edit', onSubmit: submit, 'data-ddw-details': true },
+        h('div', { className: 'ddw-field-grid' },
+          h('label', null, t('workspaceStage'), h('span', { className: 'ddw-stage' },
+            h('select', { name: 'stage', value: stage, onChange: e => setStage(e.target.value) },
+              stages.map(key => h('option', { key, value: key }, t(`stage.${key}`)))),
+            h(Icon, { name: 'chevronDown', size: 14 }))),
+          h('div', { className: 'ddw-task-link' },
+            h('label', null, t('workspaceLink'), h('input', { type: 'url', name: 'link', value: link, placeholder: 'https://',
+              'aria-invalid': !valid || undefined, 'aria-describedby': valid ? undefined : 'ddw-link-error', onChange: e => setLink(e.target.value) })),
+            !valid && h('span', { id: 'ddw-link-error', className: 'ddw-error' }, t('invalidLink')),
+            valid && link.trim() && h('a', { href: link.trim(), target: '_blank', rel: 'noopener noreferrer', title: t('openLink'), 'aria-label': t('openLink') }, h(Icon, { name: 'external', size: 14 })))),
+        h('label', null, t('workspaceNote'), h('textarea', { name: 'note', rows: 2, value: note, placeholder: t('notePlaceholder'), onChange: e => setNote(e.target.value) })),
+        h('label', { className: 'ddw-archive' }, h('input', { type: 'checkbox', name: 'archive', checked: archived, onChange: e => setArchived(e.target.checked) }),
+          t('archiveWorkspace'), h('span', { className: 'ddw-meta' }, t('archiveHint')))),
+      children),
+    h('footer', { className: 'ddw-actions' },
+      failed ? h('span', { role: 'alert', className: 'ddw-error' }, t('detailsSaveError')) : h('span', { className: 'ddw-meta' }, t('detailsLocal')),
+      h('button', { type: 'button', className: 'ddw-control', onClick: onClose }, t('gitCancel')),
+      h('button', { type: 'submit', form: 'ddw-edit', disabled: !valid, className: 'ddw-control ddw-primary' }, t('saveDetails'))))
 }

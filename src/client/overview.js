@@ -2,6 +2,7 @@ import { createElement as h, useEffect, useMemo, useRef, useState, useSyncExtern
 import { activeStates, panel } from './constants.js'
 import { Cleanup } from './cleanup.js'
 import { CreateWorkspaceForm, CreationError, createWorkspaceOperation, RepositoryCatalogPanel } from './create-workspace.js'
+import { EditorButton } from './editor-follow.js'
 import { GitPanel } from './git-panel.js'
 import { useBoardGit } from './git-status.js'
 import { Icon } from './icons.js'
@@ -11,39 +12,44 @@ import { Badge, buildBoard, matchingSessions, Search, Summary } from './utils.js
 import { stages, useWorkspaceDetails, WorkspaceDetails } from './workspace-details.js'
 import { Usage } from './usage.js'
 
-function Card({ card, ready, opening, pinned, onOpen, onFilter, onGit, onDetails, detail, getTriggerProps, t, formatDate, gitStatus, gitError }) {
+function Card({ card, ready, opening, pinned, onOpen, onFilter, onGit, detail, getTriggerProps, renderFactorySlot, editorButton, t, formatDate, gitStatus, gitError }) {
   const { workspace, latest, counts } = card
+  const target = { kind: panel, value: { key: card.key, workspaceId: workspace.workspaceId } }
+  const opener = `${panel}:${card.key}`
   const actual = (gitStatus ?? []).filter(item => !item.unavailable)
   const branches = [...new Set(actual.map(item => item.branch).filter(Boolean))]
   const dirty = actual.filter(item => item.dirty).length
   const failed = (gitStatus?.length ?? 0) - actual.length
   const ahead = actual.reduce((sum, item) => sum + item.ahead, 0)
-  const subtitle = gitError ? t('gitUnavailable') : !gitStatus ? t('gitLoading') : gitStatus.length
-    ? [actual.length > 0 && t('repos', { n: actual.length }), branches.length > 1 ? t('branches', { n: branches.length }) : branches[0],
-      dirty > 0 && t('dirtyCount', { n: dirty }), ahead > 0 && `↑${ahead}`, failed > 0 && t('gitFailedCount', { n: failed })].filter(Boolean).join(' · ')
-    : workspace.path
+  const repoLabel = [actual.length > 0 && t('repos', { n: actual.length }),
+    branches.length > 1 ? t('branches', { n: branches.length }) : branches[0]].filter(Boolean).join(' · ')
+  const changes = [dirty > 0 && t('dirtyCount', { n: dirty }), ahead > 0 && `↑${ahead}`].filter(Boolean).join(' · ')
+  const failure = gitError ? t('gitUnavailable') : failed > 0 && t('gitFailedCount', { n: failed })
+  const subtitle = [repoLabel, changes, failure].filter(Boolean).join(' · ')
   const canOpen = ready && opening === null
   return h('article', { className: 'ddw-card', 'data-pinned': pinned,
-    ...getTriggerProps({ kind: panel, value: { key: card.key, workspaceId: workspace.workspaceId } }),
+    ...getTriggerProps(target, { tabIndex: -1 }, opener),
   },
   h('button', {
     type: 'button', className: 'ddw-card-head', 'data-ddw-card': true, 'data-linked': true,
     'data-workspace-id': workspace.workspaceId,
-    'aria-disabled': !canOpen || undefined, 'aria-haspopup': 'menu',
+    'aria-disabled': !canOpen || undefined, title: card.title,
     onClick: () => { if (canOpen) void onOpen(card) },
   },
-    h('span', { className: 'ddw-folder' }, h(Icon, { name: 'folder' })),
-    h('span', { className: 'ddw-card-title' }, card.title),
-    pinned && h('span', { className: 'ddw-pin', title: t('pinnedWorkspaces') }, h(Icon, { name: 'pin', size: 14 }))),
-  h('button', { type: 'button', className: 'ddw-inline ddw-detail-trigger', 'aria-label': `${t('workspaceDetails')} · ${card.title}`,
-    title: t('workspaceDetails'), 'data-ddw-details-id': workspace.workspaceId, 'aria-haspopup': 'dialog',
-    onClick: () => onDetails(workspace.workspaceId) }, '⋯'),
+    h('span', { className: 'ddw-folder' }, h(Icon, { name: pinned ? 'pin' : 'folder' })),
+    h('span', { className: 'ddw-card-title ddw-ellipsis' }, card.title)),
+  h('div', { className: 'ddw-card-tools', 'data-ddw-tools': workspace.workspaceId }, editorButton,
+    renderFactorySlot('contextMenu.button', { target, opener, label: `${t('cardActions')} · ${card.title}`, size: 'sm' })),
   gitStatus?.length || gitError ? h('button', { type: 'button',
-    className: `ddw-inline ddw-meta ddw-ellipsis${failed || gitError ? ' ddw-error' : ''}`,
+    className: 'ddw-inline ddw-card-git ddw-meta', 'aria-haspopup': 'dialog',
     title: `${t('gitAction')} · ${subtitle}`, onClick: () => onGit(workspace.workspaceId),
-  }, subtitle) : h('span', { className: 'ddw-meta ddw-ellipsis', title: subtitle }, subtitle),
+  }, h(Icon, { name: 'branch', size: 14 }),
+  repoLabel && h('span', { className: 'ddw-ellipsis' }, repoLabel),
+  changes && h('span', { className: 'ddw-changes' }, changes),
+  failure && h('span', { className: 'ddw-error' }, failure))
+    : h('span', { className: 'ddw-meta ddw-ellipsis', title: workspace.path }, gitStatus ? workspace.path : t('gitLoading')),
   h('span', { className: 'ddw-card-stats' },
-    detail && h('span', { className: 'ddw-git-chip' }, t(`stage.${detail.archived ? 'archived' : detail.stage}`)),
+    h(Icon, { name: 'chat', size: 14 }),
     opening === card.key
     ? h('span', { role: 'status' }, t('opening'))
     : ready ? h('span', null, t('sessions', { n: card.rows.length }), h(Summary, {
@@ -51,10 +57,11 @@ function Card({ card, ready, opening, pinned, onOpen, onFilter, onGit, onDetails
         if (counts[state] === 1) void onOpen(card, card.rows.find(row => row.state === state).id)
         else onFilter(state, card.key)
       },
-    })) : t('syncing')),
+    })) : t('syncing'),
+    detail && h('span', { className: 'ddw-git-chip' }, t(`stage.${detail.archived ? 'archived' : detail.stage}`))),
   detail?.note && h('span', { className: 'ddw-note ddw-meta ddw-ellipsis', title: detail.note }, detail.note),
   h('span', { className: 'ddw-latest' }, ready && latest
-    ? h('span', { className: 'ddw-ellipsis', title: latest.title }, `${t('latest')}: ${latest.title}`)
+    ? h('span', { className: 'ddw-ellipsis', title: `${t('latest')}: ${latest.title}` }, latest.title)
     : h('span', null, ready ? t('noSessions') : '\u00a0'),
   ready && latest && h('time', { dateTime: new Date(latest.updatedAt).toISOString() }, formatDate(latest.updatedAt))))
 }
@@ -71,12 +78,13 @@ function SessionResults({ results, t, formatDate, onOpen, opening }) {
     h('time', { dateTime: new Date(row.updatedAt).toISOString() }, formatDate(row.updatedAt)), h(Icon, { name: 'next', size: 14 }))))
 }
 
-export function makeOverview(ctx, memory, reveal, cardPins, editorPreference, copyMenu, gitMenu, openWorkspace, switcher) {
+export function makeOverview(ctx, memory, reveal, cardPins, editorPreference, editorNavigation, cardMenu, openWorkspace, switcher) {
   const creation = createWorkspaceOperation()
   return function Overview({ useSessions, useWorkspaces, useSessionStatus, useContextMenu, renderFactorySlot, t }) {
     const { getTriggerProps } = useContextMenu()
     const pinState = useSyncExternalStore(cardPins.subscribe, cardPins.getSnapshot)
     const editorState = useSyncExternalStore(editorPreference.subscribe, editorPreference.getSnapshot)
+    const editor = editorNavigation.open && editorState.available.find(item => item.id === editorState.selected)
     const workspaces = useWorkspaces(state => state.items)
     const workspacePhase = useWorkspaces(state => state.phase)
     const workspaceError = useWorkspaces(state => state.state === 'error')
@@ -123,9 +131,10 @@ export function makeOverview(ctx, memory, reveal, cardPins, editorPreference, co
     }
     useEffect(() => {
       if (screen !== 'board') return
-      copyMenu.open = workspaceId => beginCreation({ workspaceId })
-      gitMenu.open = showGit
-      return () => { copyMenu.open = null; gitMenu.open = null }
+      cardMenu.details = setDetailsId
+      cardMenu.copy = workspaceId => beginCreation({ workspaceId })
+      cardMenu.git = showGit
+      return () => { cardMenu.details = cardMenu.copy = cardMenu.git = null }
     }, [screen])
 
     useEffect(() => {
@@ -159,8 +168,17 @@ export function makeOverview(ctx, memory, reveal, cardPins, editorPreference, co
     })
     const detailsCard = board.find(card => card.workspace.workspaceId === detailsId)
     useEffect(() => {
-      gitMenu.hasRepos = id => git.states.get(id)?.rows?.length !== 0
-      return () => { gitMenu.hasRepos = null }
+      if (detailsId === null) return
+      // 菜单项在打开详情时已卸载，原生对话框不能自动把焦点还给卡片。
+      return () => {
+        const trigger = boardRef.current?.querySelector(`[data-ddw-tools="${CSS.escape(detailsId)}"] [aria-haspopup="menu"]`)
+        if (trigger) trigger.focus({ preventScroll: true })
+        else searchRef.current?.focus()
+      }
+    }, [detailsId])
+    useEffect(() => {
+      cardMenu.hasRepos = id => git.states.get(id)?.rows?.length !== 0
+      return () => { cardMenu.hasRepos = null }
     }, [git.states])
     const term = query.trim().toLowerCase()
     const activeFilter = activeStates.includes(filter.state)
@@ -229,10 +247,7 @@ export function makeOverview(ctx, memory, reveal, cardPins, editorPreference, co
       h('style', null, styles),
       h('div', { className: 'ddw-content' },
         h('header', { className: 'ddw-header' },
-          h('div', { className: 'ddw-heading' },
-            h('span', { className: 'ddw-kicker' }, 'DSH WORKBENCH'),
-            h('h1', null, t('overview')),
-            h('p', { className: 'ddw-meta' }, t('description'))),
+          h('h1', null, t('overview')),
           h('div', { className: 'ddw-actions' },
             !showCatalog && h('button', {
               type: 'button', className: 'ddw-control ddw-primary', ref: createTrigger,
@@ -307,10 +322,11 @@ export function makeOverview(ctx, memory, reveal, cardPins, editorPreference, co
                     title: t(preferences.layout === 'list' ? 'gridView' : 'listView'),
                     onClick: () => preferences.changeLayout(preferences.layout === 'list' ? 'grid' : 'list'),
                   }, h(Icon, { name: preferences.layout === 'list' ? 'board' : 'list' }))),
-                h('div', { className: 'ddw-actions', role: 'group', 'aria-label': t('filterActivity') },
+                h('div', { className: 'ddw-actions ddw-filters', role: 'group', 'aria-label': t('filterActivity') },
                   ['all', ...activeStates, 'dirty'].map(state => h('button', {
                     key: state, type: 'button', className: 'ddw-control ddw-control-sm ddw-filter',
                     'data-ddw-filter': state, 'aria-pressed': state === filter.state,
+                    'data-empty': overviewCounts[state] === 0 || undefined,
                     disabled: state === 'dirty' ? !git.states.size || git.loading : state !== 'all' && !sessionsReady,
                     onClick: () => chooseFilter(state),
                   }, state === 'all' ? t('workspaces', { n: cards.length }) : state === 'dirty'
@@ -325,11 +341,12 @@ export function makeOverview(ctx, memory, reveal, cardPins, editorPreference, co
               !activeFilter && sections.filter(section => section.cards.length > 0).map(section => h('section', {
                   key: section.kind, className: 'ddw-group', 'data-ddw-section': section.kind,
                 },
-                h('div', { className: 'ddw-section-head' }, h('h2', null, section.label),
-                  h('span', { className: 'ddw-meta' }, section.kind === 'workspaces' ? t('cardMenuHint') : t('workspaces', { n: section.cards.length }))),
+                h('div', { className: 'ddw-section-head' }, h('h2', null, section.label,
+                  h('span', { className: 'ddw-section-count' }, section.cards.length))),
                 h('div', { className: 'ddw-grid', 'data-layout': preferences.layout }, ...section.cards.map(card => h(Card, {
                   key: card.key, card, ready: sessionsReady, opening, t, formatDate,
-                  detail: preferences.details?.[card.workspace.workspaceId], onDetails: setDetailsId,
+                  detail: preferences.details?.[card.workspace.workspaceId], renderFactorySlot,
+                  editorButton: editor && h(EditorButton, { ctx, editorNavigation, editor, workspaceId: card.workspace.workspaceId, compact: true, t }),
                   pinned: section.kind === 'pinned', onOpen: openCard, getTriggerProps,
                   onFilter: chooseFilter, onGit: showGit, gitError: git.states.get(card.workspace.workspaceId)?.error,
                   gitStatus: git.states.get(card.workspace.workspaceId)?.rows,

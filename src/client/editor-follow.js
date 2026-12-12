@@ -1,4 +1,22 @@
+import { createElement as h, useState } from 'react'
 import { editorRoute, followKey, legacyFollowKey, panel, workspaceFollowKey } from './constants.js'
+import { Icon } from './icons.js'
+
+export function EditorButton({ ctx, editorNavigation, editor, workspaceId, compact, t }) {
+  const [opening, setOpening] = useState(false)
+  const label = opening ? t('opening') : t('openInEditor', { editor: editor.name })
+  async function openEditor() {
+    setOpening(true)
+    try { await editorNavigation.open(workspaceId) }
+    catch {
+      if (editorNavigation.open) ctx.contextMenus.notify(t('openInEditorFailed', { editor: editor.name }))
+    } finally { setOpening(false) }
+  }
+  return h('button', {
+    type: 'button', disabled: opening, onClick: openEditor, 'aria-busy': opening,
+    ...compact ? { className: 'ddw-card-editor', title: label, 'aria-label': label } : { 'data-ddw-environment-editor': true },
+  }, h(Icon, { name: compact ? 'editor' : 'folder', size: compact ? 16 : 13 }), !compact && label)
+}
 
 export function followWorkspaceInEditor(ctx, t, editorNavigation, editorPreference) {
   // 仅本机页面联动编辑器。
@@ -91,12 +109,13 @@ export function followWorkspaceInEditor(ctx, t, editorNavigation, editorPreferen
         const enabled = following(workspaceId)
         const variables = { editor: name }
         const items = [{
-          id: `open-in-${editor}`, label: t('openInEditor', variables), separatorBefore: true,
+          id: `open-in-${editor}`, label: t('openInEditor', variables), separatorBefore: true, icon: { key: `${panel}.editor` },
           failureLabel: t('openInEditorFailed', variables), run: () => open(chosen, workspaceId, lifetime.signal),
         }]
         // 没有命令行或复用窗口能力的编辑器只提供手动打开。
         if (canFollow) items.push({
           id: `${editor}-follow`, label: t(enabled ? 'disableEditorFollow' : 'enableEditorFollow', variables),
+          icon: { key: `${panel}.${enabled ? 'unlink' : 'link'}` },
           failureLabel: t('editorPreferenceFailed', variables), run: () => setFollowing(workspaceId, !enabled),
         })
         return items

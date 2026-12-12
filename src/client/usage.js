@@ -1,4 +1,5 @@
 import { createElement as h } from 'react'
+import { Icon } from './icons.js'
 import styles from './usage.css'
 
 const buckets = ['uncachedInputTokens', 'cacheReadTokens', 'cacheWriteTokens', 'outputTokens']
@@ -29,10 +30,11 @@ export function Usage({ card, summaries, t }) {
   const title = t('usageTitle')
   return h('section', { className: 'ddw-usage', 'data-ddw-usage': state, 'aria-label': title },
     h('style', null, styles),
-    h('div', { className: 'ddw-usage-head' }, h('strong', null, title),
+    h('div', { className: 'ddw-usage-head' }, h(Icon, { name: 'activity' }), h('strong', null, title),
+      state === 'ready' && h('span', { className: 'ddw-meta' }, t('usageCoverage', { covered, count })),
       total !== null && h('strong', { 'data-ddw-usage-total': String(total) }, t('usageTotal', { n: total.toLocaleString() }))),
     count === 0 ? h('span', null, t('usageEmpty'))
-      : h('span', { className: state === 'ready' ? undefined : 'ddw-usage-warning' }, [
+      : state !== 'ready' && h('span', { className: 'ddw-usage-warning' }, [
         covered ? t('usageCoverage', { covered, count }) : t('usageUnavailable'),
         missing > 0 && t('usageMissing', { n: missing }), zero > 0 && t('usageZero', { n: zero }),
       ].filter(Boolean).join(' · ')),

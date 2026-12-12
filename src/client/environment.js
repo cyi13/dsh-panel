@@ -1,5 +1,6 @@
 import { createElement as h, useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import environmentStyles from './environment.css'
+import { EditorButton } from './editor-follow.js'
 import { GitPanel } from './git-panel.js'
 import { readStatuses } from './git-status.js'
 import { Icon } from './icons.js'
@@ -26,7 +27,6 @@ export function makeEnvironment(ctx, editorNavigation, editorPreference) {
     const { workspaceId } = workspace
     const { available, selected } = useSyncExternalStore(editorPreference.subscribe, editorPreference.getSnapshot)
     const editor = editorNavigation.open && available.find(item => item.id === selected)
-    const [opening, setOpening] = useState(false)
     const [visible, setVisible] = useState(false)
     const [revision, setRevision] = useState(0)
     const [git, setGit] = useState({ loading: true })
@@ -47,14 +47,6 @@ export function makeEnvironment(ctx, editorNavigation, editorPreference) {
       setRevision(value => value + 1)
     }
 
-    async function openEditor() {
-      setOpening(true)
-      try { await editorNavigation.open(workspaceId) }
-      catch {
-        if (editorNavigation.open) ctx.contextMenus.notify(t('openInEditorFailed', { editor: editor.name }))
-      } finally { setOpening(false) }
-    }
-
     const { statuses, loading, statusError } = git
     const hasRepos = statuses?.length > 0
     if (!editor && !visible && statuses?.length === 0) return null
@@ -73,9 +65,7 @@ export function makeEnvironment(ctx, editorNavigation, editorPreference) {
           type: 'button', ref: trigger, 'data-ddw-environment-git': true, 'aria-haspopup': 'dialog',
           onClick: () => { setVisible(true); refresh() },
         }, h(Icon, { name: 'branch', size: 13 }), t('gitAction')),
-        editor && h('button', {
-          type: 'button', 'data-ddw-environment-editor': true, disabled: opening, onClick: openEditor,
-        }, h(Icon, { name: 'folder', size: 13 }), opening ? t('opening') : t('openInEditor', { editor: editor.name }))),
+        editor && h(EditorButton, { ctx, editorNavigation, editor, workspaceId, t })),
       visible && h(Portal, null, h('div', { className: 'ddw-env-dialog' },
         h('style', null, `@scope (.ddw-env-dialog) {${styles}}`),
         h(GitPanel, {

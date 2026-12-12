@@ -31,24 +31,33 @@ export default {
     ctx.effect(() => () => reveal.restoreExpansion())
     const cardPins = createCardPins()
     const editorPreference = createEditorPreference()
-    const copyMenu = { open: null }
-    const gitMenu = { open: null, hasRepos: null }
+    const cardMenu = {}
     const editorNavigation = { enter: null }
     const openWorkspace = makeOpenWorkspace(ctx, memory, reveal, editorNavigation)
     const switcher = registerSwitcher(ctx, openWorkspace, t)
 
+    for (const name of ['details', 'pin', 'unpin', 'copy', 'branch', 'editor', 'link', 'unlink']) {
+      ctx.slots.inject('contextMenu.icon', () => ctx.slots.register({ name: 'contextMenu.icon', key: `${panel}.${name}` },
+        () => h(Icon, { name })))
+    }
     ctx.effect(() => ctx.contextMenus.register({
       id: panel, target: panel, order: 0,
       resolve: ({ key, workspaceId }) => {
         const { keys, readable } = cardPins.getSnapshot()
         const pinned = keys.includes(key)
-        const actions = [{
-          id: 'pin-card', label: t(pinned ? 'unpin' : 'pin'), disabled: !readable,
+        const actions = []
+        if (workspaceId && cardMenu.details) actions.push({
+          id: 'workspace-details', label: t('workspaceDetails'), icon: { key: `${panel}.details` }, run: () => cardMenu.details?.(workspaceId),
+        })
+        actions.push({
+          id: 'pin-card', label: t(pinned ? 'unpin' : 'pin'), icon: { key: `${panel}.${pinned ? 'unpin' : 'pin'}` }, disabled: !readable,
           failureLabel: t('pinSaveError'), run: () => cardPins.set(key, !pinned),
-        }]
-        if (workspaceId && copyMenu.open) actions.push({ id: 'copy-workspace', label: t('copyWorkspace'), run: () => copyMenu.open?.(workspaceId) })
-        if (workspaceId && gitMenu.open && (gitMenu.hasRepos ? gitMenu.hasRepos(workspaceId) : true)) {
-          actions.push({ id: 'git-panel', label: t('gitAction'), run: () => gitMenu.open?.(workspaceId) })
+        })
+        if (workspaceId && cardMenu.copy) actions.push({
+          id: 'copy-workspace', label: t('copyWorkspace'), icon: { key: `${panel}.copy` }, run: () => cardMenu.copy?.(workspaceId),
+        })
+        if (workspaceId && cardMenu.git && cardMenu.hasRepos(workspaceId)) {
+          actions.push({ id: 'git-panel', label: t('gitAction'), icon: { key: `${panel}.branch` }, run: () => cardMenu.git?.(workspaceId) })
         }
         return actions
       },
@@ -93,7 +102,7 @@ export default {
       return () => { unsubscribe(); restore?.() }
     })
 
-    const Overview = makeOverview(ctx, memory, reveal, cardPins, editorPreference, copyMenu, gitMenu, openWorkspace, switcher)
+    const Overview = makeOverview(ctx, memory, reveal, cardPins, editorPreference, editorNavigation, cardMenu, openWorkspace, switcher)
     ctx.slots.inject('main', () => {
       const dispose = ctx.slots.register({ name: 'main', key: panel, locale: panel }, Overview)
       if (chooseInitialPanel) {

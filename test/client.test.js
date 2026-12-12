@@ -322,8 +322,8 @@ function mountClient({
     useSessions: sel => sel(sessionObs.getSnapshot()),
     useWorkspaces: sel => sel(workspaceObs.getSnapshot()),
     useSessionStatus: sel => sel(statusObs.getSnapshot()),
-    useContextMenu: () => ({ getTriggerProps: () => ({}) }),
-    renderFactorySlot: () => null,
+    useContextMenu: () => ({ getTriggerProps: (target, handlers, opener) => ({ ...handlers, target, opener }) }),
+    renderFactorySlot: (name, props) => name === 'contextMenu.button' ? React.createElement(name, props) : null,
     t: ctx.locale.bind('dsh-panel'),
   }, 'overview')
 
@@ -353,6 +353,11 @@ function mountClient({
       useSessionStatus: sel => sel(statusObs.getSnapshot()), t: ctx.locale.bind('dsh-panel'),
     }, 'switcher'),
     renderOverview,
+    cardActions(workspaceId) {
+      const [button] = findNodes(renderOverview(), node => node.type === 'contextMenu.button' && node.props.target.value.workspaceId === workspaceId)
+      const { kind, value } = button.props.target
+      return [...menus.values()].filter(menu => menu.target === kind).flatMap(menu => menu.resolve(value))
+    },
     renderEnvironment(sessionId) {
       return React.render(registered['dsh-panel-environment'], {
         sessionId, useWorkspaces: sel => sel(workspaceObs.getSnapshot()),
@@ -371,7 +376,42 @@ async function flushMicrotasks() {
   for (let i = 0; i < 4; i++) await new Promise(resolve => setImmediate(resolve))
 }
 
-test('默认编辑器可在总览页顶部切换，右键菜单与自动联动只针对所选的 1 种编辑器', async () => {
+test('卡片菜单按钮与右键使用同一目标，直达编辑器只打开当前工作区，不切换会话', async () => {
+  const env = mountClient({
+    workspaces: ['first', 'second'].map(workspaceId => ({ workspaceId, title: workspaceId, path: `/tmp/${workspaceId}`, sessionIds: [] })),
+    storage: { 'dsh-panel.preferred-editor': 'winc' },
+  })
+  try {
+    env.ctx.layout.selectPanel('dsh-panel')
+    env.renderOverview()
+    await flushMicrotasks()
+    const cards = findNodes(env.renderOverview(), node => node.type === 'article')
+    assert.equal(cards.length, 2)
+    const [a, b] = cards.map(card => findNodes(card, node => node.type === 'contextMenu.button')[0])
+    assert.equal(b.props.target, cards[1].props.target)
+    assert.equal(b.props.opener, cards[1].props.opener)
+    assert.notEqual(a.props.opener, b.props.opener)
+    assert.equal(b.props.label, 'cardActions · second')
+    const actions = env.cardActions('second')
+    assert.deepEqual(actions.map(item => item.id), ['workspace-details', 'pin-card', 'copy-workspace', 'open-in-winc', 'winc-follow'])
+    for (const item of actions) assert.ok(env.ctx.slots.entries('contextMenu.icon').some(entry => entry.key === item.icon.key))
+    await findNodes(cards[1], node => node.props.className === 'ddw-card-editor')[0].props.onClick()
+    assert.deepEqual(env.fetchLog.filter(row => row.body.action === 'open').map(row => row.body), [
+      { action: 'open', editor: 'winc', workspaceId: 'second' },
+    ])
+    assert.equal(env.layoutObs.getSnapshot().activePanelId, 'dsh-panel')
+    actions[0].run()
+    const tree = env.renderOverview()
+    assert.ok(findNodes(tree, node => node.props.id === 'ddw-details-title' && node.children.includes('second')).length)
+    assert.ok(findNodes(tree, node => node.props.form === 'ddw-edit' && node.props.type === 'submit').length)
+    findNodes(tree, node => node.children?.includes('gitCancel'))[0].props.onClick()
+    assert.equal(findNodes(env.renderOverview(), node => node.props['data-ddw-details']).length, 0)
+    assert.equal(env.localStorage.getItem('dsh-panel.workspaces'), null)
+  } finally { env.dispose() }
+  assert.equal(env.ctx.slots.entries('contextMenu.icon').length, 0)
+})
+
+test('默认编辑器可在总览页顶部切换，卡片菜单与自动联动只针对所选的 1 种编辑器', async () => {
   const env = mountClient({
     storage: {
       'dsh-panel.winc-follow:ws-a': '1',
@@ -595,7 +635,7 @@ test('Git 总览的旧全量响应不应覆盖已刷新的弹窗，新增工作�
     resolveAll([status('a', 'stale'), status('b', 'unchanged')])
     await flushMicrotasks()
     const statusNodes = () => findNodes(env.renderOverview(), node => node.props.title?.startsWith('gitAction · '))
-    assert.deepEqual(statusNodes().map(node => node.children[0]), ['repos · updated', 'repos · unchanged'])
+    assert.deepEqual(statusNodes().map(node => findNodes(node, part => part.props.className === 'ddw-ellipsis')[0].children[0]), ['repos · updated', 'repos · unchanged'])
     env.workspaceObs.set(state => ({ ...state, items: [...workspaces, { workspaceId: 'c', title: 'c', path: '/tmp/c', sessionIds: [] }] }))
     env.renderOverview()
     await flushMicrotasks()
@@ -803,7 +843,7 @@ test('工作区详情可编辑、过滤、归档和还原，不操作 Host 登�
   const env = mountClient({ workspaces })
   const nodes = predicate => findNodes(env.renderOverview(), predicate)
   const cards = () => nodes(node => node.props['data-ddw-card'])
-  const edit = () => nodes(node => node.props['data-ddw-details-id'] === 'w')[0].props.onClick()
+  const edit = () => env.cardActions('w').find(action => action.id === 'workspace-details').run()
   const field = (name, value) => nodes(node => node.props.name === name)[0].props.onChange({ target: { value, checked: value } })
   const stage = value => nodes(node => node.props['aria-label'] === 'workspaceStage')[0].props.onChange({ target: { value } })
   const save = () => nodes(node => node.props['data-ddw-details'])[0].props.onSubmit({ preventDefault() {} })
@@ -862,7 +902,7 @@ test('详情只统计有数据的主会话，清理检查仅按需读取并对�
   try {
     env.workspaceObs.set(state => ({ ...state, archivedSessionIds: ['archived'] }))
     const nodes = predicate => findNodes(env.renderOverview(), predicate)
-    nodes(node => node.props['data-ddw-details-id'])[0].props.onClick()
+    env.cardActions('task').find(action => action.id === 'workspace-details').run()
     assert.equal(nodes(node => node.props['data-ddw-usage'])[0].props['data-ddw-usage'], 'partial')
     assert.equal(nodes(node => node.props['data-ddw-usage-total'])[0].props['data-ddw-usage-total'], '50')
     const check = () => nodes(node => node.type === 'button' && node.children.includes('cleanupCheck'))[0].props.onClick()
