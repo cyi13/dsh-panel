@@ -78,7 +78,7 @@ function createMiniReact() {
     if (Array.isArray(node)) return node.map((item, idx) => expand(item, `${path}[${idx}]`))
     if (node.type === Fragment) return { ...node, children: expand(node.children, `${path}.f`) }
     if (typeof node.type === 'function') {
-      const key = `${path}:${node.type.name || 'fn'}`
+      const key = `${path}:${node.type.name || 'fn'}:${node.props.key ?? ''}`
       const prevActive = active
       active = { hooks: ensureHooks(key), cursor: 0 }
       let rendered
@@ -163,6 +163,7 @@ function mountClient({
     { id: 'winc', name: 'Winc', canFollow: true },
   ],
   onFetch,
+  clipboard,
 } = {}) {
   const localStorage = createMemoryStorage(storage)
   const React = createMiniReact()
@@ -172,6 +173,7 @@ function mountClient({
   const slotListeners = new Map()
   const fetchLog = []
   const openedURLs = []
+  const shortcuts = new Map()
 
   const workspaceObs = createObservable({
     phase: 'ready', state: 'ready', items: workspaces, archivedSessionIds: [], pinnedSessionIds: [],
@@ -206,9 +208,9 @@ function mountClient({
   const sandbox = {
     window: windowObj,
     document: { hasFocus: () => true, querySelector: () => null },
-    navigator: { platform: 'MacIntel', userActivation: { isActive: true } },
+    navigator: { platform: 'MacIntel', userActivation: { isActive: true }, clipboard },
     CSS: { escape: value => String(value).replace(/[^a-zA-Z0-9_-]/g, '\\$&') },
-    URLSearchParams,
+    URL, URLSearchParams,
     AbortController,
     TextDecoder,
     Intl,
@@ -239,6 +241,7 @@ function mountClient({
   const registered = {}
   const ctx = {
     connection: { isLoopback: true },
+    shortcuts: { register(command) { shortcuts.set(command.id, command); return () => shortcuts.delete(command.id) } },
     sessions: { list: sessionObs },
     workspaces: { list: workspaceObs },
     layout: {
@@ -344,7 +347,19 @@ function mountClient({
     workspaceObs,
     sessionObs,
     statusObs,
+    shortcuts,
+    renderSwitcher: () => React.render(registered['dsh-panel.switch'], {
+      useWorkspaces: sel => sel(workspaceObs.getSnapshot()), useSessions: sel => sel(sessionObs.getSnapshot()),
+      useSessionStatus: sel => sel(statusObs.getSnapshot()), t: ctx.locale.bind('dsh-panel'),
+    }, 'switcher'),
     renderOverview,
+    renderEnvironment(sessionId) {
+      return React.render(registered['dsh-panel-environment'], {
+        sessionId, useWorkspaces: sel => sel(workspaceObs.getSnapshot()),
+        useDocumentPortal: () => ({ children }) => children,
+        t: ctx.locale.bind('dsh-panel'),
+      }, 'environment')
+    },
     renderSidebar,
     dispose() {
       for (const stop of effects.splice(0)) stop()
@@ -498,6 +513,7 @@ test('Git 交付实时显示日志、单步打开或创建 MR，并保留推送�
     await flushMicrotasks()
     env.renderOverview()
     env.menus.get('dsh-panel').resolve({ key: `dsh:${workspaceId}`, workspaceId }).find(item => item.id === 'git-panel').run()
+    await flushMicrotasks()
     const nodes = predicate => findNodes(env.renderOverview(), predicate)
     const button = label => nodes(node => node.type === 'button' && node.children.includes(label))[0]
     const click = async label => {
@@ -547,13 +563,387 @@ test('Git 交付实时显示日志、单步打开或创建 MR，并保留推送�
     env.renderOverview()
     await flushMicrotasks()
     assert.equal(requests('status').at(-1).fresh, true)
+    assert.ok(requests('status').slice(1).every(request => request.workspaceId === workspaceId), '打开弹窗和操作后只刷新当前工作区')
     assert.ok(nodes(node => node.type === 'p' && node.children.includes('gitUnavailable')).length)
     assert.ok(nodes(node => node.type === 'p' && node.children.some(text => typeof text === 'string' && text.includes('未能绑定上游'))).length)
     assert.ok(hasStep('pushPreview') && hasStep('push'), '状态刷新失败不丢失进度日志')
+    const history = JSON.parse(env.localStorage.getItem('dsh-panel.history:delivery'))
+    assert.deepEqual(history.map(item => [item.action, item.outcome]), [
+      ['push', 'partial'], ['merge', 'ok'], ['mr-open-or-create', 'created'], ['fetch', 'ok'],
+    ])
+    assert.doesNotMatch(JSON.stringify(history), /token|https:|未能绑定上游/)
   } finally {
     finishMR()
     env.dispose()
   }
+})
+
+test('Git 总览的旧全量响应不应覆盖已刷新的弹窗，新增工作区只读新增项', async () => {
+  let resolveAll
+  const all = new Promise(resolve => { resolveAll = resolve })
+  const status = (workspaceId, branch) => ({ workspaceId, repositoryId: '.', name: 'repo', branch, ahead: 0 })
+  const workspaces = ['a', 'b'].map(workspaceId => ({ workspaceId, path: `/tmp/${workspaceId}`, title: workspaceId, sessionIds: [] }))
+  const env = mountClient({ workspaces, onFetch: async (_url, body) => {
+    if (body.action !== 'status') return
+    const repositories = body.workspaceId ? [status(body.workspaceId, 'updated')] : await all
+    return { ok: true, json: async () => ({ state: 'ready', repositories }) }
+  } })
+  try {
+    env.renderOverview()
+    env.menus.get('dsh-panel').resolve({ workspaceId: 'a' }).find(item => item.id === 'git-panel').run()
+    await flushMicrotasks()
+    resolveAll([status('a', 'stale'), status('b', 'unchanged')])
+    await flushMicrotasks()
+    const statusNodes = () => findNodes(env.renderOverview(), node => node.props.title?.startsWith('gitAction · '))
+    assert.deepEqual(statusNodes().map(node => node.children[0]), ['repos · updated', 'repos · unchanged'])
+    env.workspaceObs.set(state => ({ ...state, items: [...workspaces, { workspaceId: 'c', title: 'c', path: '/tmp/c', sessionIds: [] }] }))
+    env.renderOverview()
+    await flushMicrotasks()
+    assert.deepEqual(env.fetchLog.filter(item => item.body.action === 'status').map(item => item.body.workspaceId), [undefined, 'a', 'c'])
+    assert.equal(statusNodes().length, 3)
+  } finally { env.dispose() }
+})
+
+test('会话环境只查当前工作区、打开所选编辑器与 Git，部分异常、空目录和请求失败可区分', async () => {
+  const env = mountClient({
+    storage: { 'dsh-panel.preferred-editor': 'winc' },
+    workspaces: ['a', 'b', 'c'].map(id => ({ workspaceId: id, title: id, sessionIds: [`s-${id}`] })),
+    onFetch: async (_url, body) => {
+      if (body.action !== 'status') return
+      const { workspaceId } = body
+      if (workspaceId === 'c') return { ok: false }
+      return { ok: true, json: async () => ({ state: 'ready', repositories: workspaceId === 'b' ? [] : [
+        { workspaceId, repositoryId: 'api', name: 'API', branch: 'test', dirty: true, metadataError: true },
+        { workspaceId, repositoryId: 'web', name: 'Web', unavailable: true, reason: '失效' },
+      ] }) }
+    },
+  })
+  try {
+    const find = (prop, sid = 's-a') => findNodes(env.renderEnvironment(sid), node => node.props[prop] !== undefined)
+    assert.equal(find('data-ddw-environment', 'other').length, 0)
+    env.renderEnvironment('s-a')
+    await flushMicrotasks()
+    assert.deepEqual(find('data-ddw-repository-id').map(node => node.props['data-ddw-repository-id']), ['api', 'web'])
+    await find('data-ddw-environment-editor')[0].props.onClick()
+    assert.deepEqual(env.fetchLog.find(item => item.body.action === 'open').body, { action: 'open', workspaceId: 'a', editor: 'winc' })
+    find('data-ddw-environment-git')[0].props.onClick()
+    assert.equal(find('data-ddw-git').length, 1)
+    await flushMicrotasks()
+    const mrButtons = findNodes(env.renderEnvironment('s-a'), node => node.type === 'button' && node.children.includes('mrOpenOrCreate'))
+    assert.equal(mrButtons.length, 2)
+    assert.ok(mrButtons.every(node => node.props.disabled))
+    assert.equal(find('data-ddw-git', 's-b').length, 0)
+    await flushMicrotasks()
+    assert.equal(find('data-ddw-environment-git', 's-b').length, 0)
+    assert.equal(find('data-ddw-environment-editor', 's-b').length, 1)
+    env.renderEnvironment('s-c')
+    await flushMicrotasks()
+    assert.ok(find('role', 's-c').some(node => node.props.role === 'alert'))
+    assert.deepEqual(env.fetchLog.filter(item => item.body.action === 'status').map(item => item.body.workspaceId), ['a', 'a', 'b', 'c'])
+  } finally { env.dispose() }
+})
+
+test('MR 提交不一致时，取消不写入，明确确认后带回同一工作区、标题和预检标识', async () => {
+  const workspaceId = 'project'
+  const env = mountClient({
+    workspaces: [{ workspaceId, path: '/tmp/project', title: 'Project', sessionIds: [] }],
+    onFetch: async (_url, body) => {
+      if (body.action === 'status') return { ok: true, json: async () => ({ state: 'ready', repositories: [
+        { workspaceId, repositoryId: 'api', name: 'API', branch: 'dev', dirty: false },
+      ] }) }
+      if (body.action !== 'mr-open-or-create') return
+      const data = body.token ? { state: 'ready', sourceBranch: 'dev', mr: { created: true, url: 'https://example.invalid/mr', iid: 1, target: 'main' } }
+        : { state: 'ready', preview: { token: 'fixture', sourceBranch: 'dev', sourceCommit: 'a'.repeat(40),
+          remote: 'origin', targetBranch: 'main', remoteSourceBranch: 'published', remoteCommit: 'b'.repeat(40) } }
+      return new Response(JSON.stringify({ type: 'result', data }) + '\n', { headers: { 'Content-Type': 'application/x-ndjson' } })
+    },
+  })
+  try {
+    env.renderOverview()
+    env.menus.get('dsh-panel').resolve({ workspaceId }).find(item => item.id === 'git-panel').run()
+    await flushMicrotasks()
+    const click = async label => {
+      const button = findNodes(env.renderOverview(), node => node.type === 'button' && node.children.includes(label))[0]
+      assert.ok(button && !button.props.disabled)
+      button.props.onClick({ currentTarget: null })
+      await flushMicrotasks()
+    }
+    await click('mrOpenOrCreate')
+    await click('gitCancel')
+    assert.equal(env.openedURLs.length, 0)
+    await click('mrOpenOrCreate')
+    await click('mrUseRemote')
+    assert.deepEqual(env.openedURLs, ['https://example.invalid/mr'])
+    const requests = env.fetchLog.filter(item => item.body.action === 'mr-open-or-create').map(item => item.body)
+    assert.equal(requests.length, 3)
+    assert.deepEqual(requests[2], { ...requests[0], token: 'fixture' })
+  } finally { env.dispose() }
+})
+
+test('多仓交付逐行反馈、冲突和旧预检不可执行，确认仅写勾选仓库，查询与复制不创建 MR', async () => {
+  const workspaceId = 'shop'
+  const repositories = ['api', 'web', 'common'].map(name => ({ workspaceId, name, repositoryId: name, branch: 'dev', ahead: 1, mrTarget: 'main' }))
+  const stream = data => new Response(JSON.stringify({ type: 'result', data }) + '\n', { headers: { 'Content-Type': 'application/x-ndjson' } })
+  let copied
+  const env = mountClient({
+    workspaces: [{ workspaceId, title: 'Shop', sessionIds: [], path: '/tmp/shop' }],
+    clipboard: { writeText: async text => { copied = text } },
+    onFetch: async (_url, body) => {
+      const { action, repositoryId: id } = body
+      if (action === 'status') return { ok: true, json: async () => ({ state: 'ready', repositories: repositories.map(repo => ({ ...repo })) }) }
+      const common = { sourceBranch: 'dev', remote: 'origin', sourceCommit: 'f'.repeat(40), targetBranch: body.targetBranch || 'dev' }
+      if (action === 'fetch' && id === 'web') return stream({ state: 'error', message: 'fetch error' })
+      if (action === 'merge-preview' && id === 'web') return stream({ state: 'error', code: 'merge_conflict', message: 'conflict' })
+      if (action === 'merge-preview' || action === 'push-preview') return stream({ state: 'ready', preview: { ...common,
+        ahead: 1, token: `fixture-${id}`, alreadyUpToDate: action === 'merge-preview' && id === 'common' } })
+      if (action === 'delivery-status') return stream({ state: 'ready', sourceBranch: 'dev', remoteSourceBranch: 'published', targetBranch: 'main',
+        mr: id === 'web' ? null : { iid: 123, state: 'opened', url: 'https://example.invalid/mr/123', pipeline: { status: 'failed' } } })
+      if (['fetch', 'merge', 'push'].includes(action)) return stream({ state: 'ready', result: { ...common, targetCommit: 'abc12345' } })
+    },
+  })
+  try {
+    env.renderOverview()
+    await flushMicrotasks()
+    env.menus.get('dsh-panel').resolve({ workspaceId }).find(item => item.id === 'git-panel').run()
+    await flushMicrotasks()
+    const nodes = predicate => findNodes(env.renderOverview(), predicate)
+    const requests = action => env.fetchLog.map(item => item.body).filter(body => body.action === action)
+    const confirm = () => nodes(node => node.props['data-ddw-confirm-batch'])[0]
+    const toggle = (id, checked) => nodes(node => node.props['data-ddw-batch-repo'] === id)[0].props.onChange({ target: { checked } })
+    const click = async action => {
+      const node = action === 'confirm' ? confirm() : nodes(node => node.props['data-ddw-batch'] === action)[0]
+      assert.ok(node && !node.props.disabled, action)
+      node.props.onClick()
+      await flushMicrotasks()
+    }
+    await click('fetch')
+    assert.deepEqual(requests('fetch').map(item => item.repositoryId), ['api', 'web', 'common'])
+    const [delivery, historyView] = nodes(node => node.type === 'details' && node.props.className === 'ddw-delivery')
+    for (const section of [delivery, historyView]) {
+      assert.deepEqual(findNodes(section, node => node.type === 'li').map(node => node.props['data-tone']), ['ok', 'error', 'ok'])
+    }
+    await click('merge-preview')
+    assert.ok(requests('merge-preview').every(body => body.simulate && body.targetBranch === 'test'))
+    assert.equal(requests('merge').length, 0)
+    assert.ok(confirm())
+    nodes(node => node.type === 'input' && node.props.value === 'test')[0].props.onChange({ target: { value: 'qa' } })
+    assert.equal(confirm(), undefined)
+    await click('merge-preview')
+    await click('confirm')
+    assert.deepEqual(requests('merge'), [{ action: 'merge', workspaceId, repositoryId: 'api', remote: 'origin', targetBranch: 'qa', token: 'fixture-api' }])
+    await click('push-preview')
+    toggle('common', false)
+    toggle('api', false)
+    assert.equal(requests('push').length, 0)
+    await click('confirm')
+    assert.deepEqual(requests('push'), [{ action: 'push', workspaceId, repositoryId: 'web', remote: 'origin', token: 'fixture-web' }])
+    toggle('api', true)
+    await click('delivery-status')
+    assert.deepEqual(requests('delivery-status').map(row => [row.repositoryId, row.expectedBranch]), [['api', 'dev'], ['web', 'dev']])
+    await nodes(node => node.type === 'button' && node.children.includes('copyDelivery'))[0].props.onClick()
+    assert.match(copied, /Shop\ngitTarget: qa/)
+    assert.match(copied, /!123 opened · CI: failed · https:\/\/example.invalid\/mr\/123/)
+    assert.match(copied, /web · dev · published → main · noMR/)
+    assert.doesNotMatch(copied, /common/)
+    assert.equal(requests('mr-open-or-create').length, 0)
+    const history = JSON.parse(env.localStorage.getItem('dsh-panel.history:shop'))
+    assert.deepEqual(history.map(item => item.outcome), ['ok', 'ok', 'ok', 'failed', 'ok'])
+    assert.doesNotMatch(JSON.stringify(history), /fixture|fetch error|token|https:/)
+    nodes(node => node.type === 'button' && node.children.includes('gitRefresh'))[0].props.onClick()
+    await flushMicrotasks()
+    assert.ok(nodes(node => node.children?.includes('checkStale')).length)
+    assert.equal(nodes(node => node.children?.includes('copyDone')).length, 0)
+    assert.equal(nodes(node => node.props.href === 'https://example.invalid/mr/123').length, 0)
+    await nodes(node => node.type === 'button' && node.children.includes('copyDelivery'))[0].props.onClick()
+    assert.match(copied, /notChecked/)
+    assert.doesNotMatch(copied, /!123/)
+  } finally { env.dispose() }
+})
+
+test('需求模板带入时保留输入，基准失效需重新选择，测试分支只保存在成功创建的工作区', async () => {
+  const template = { name: 'Web', targetBranch: 'staging', repositories: [{ path: '/tmp/web', base: 'missing' }] }
+  const env = mountClient({
+    storage: { 'dsh-panel.templates': JSON.stringify([template]) },
+    onFetch: async (url, body) => {
+      if (url !== '/api/dsh-panel/creation') return
+      const data = body.action === 'catalog-list' ? { repositories: [] }
+        : body.action === 'inspect' ? { repository: { name: 'web', path: body.path, branches: ['main'], suggestedBase: 'main' } }
+          : { workspace: { workspaceId: 'new' }, metadataWarning: true }
+      return { ok: true, json: async () => ({ state: 'ready', ...data }) }
+    },
+  })
+  try {
+    const nodes = predicate => findNodes(env.renderOverview(), predicate)
+    const button = key => nodes(node => node.type === 'button' && node.children.includes(key))[0]
+    const change = (predicate, value) => nodes(predicate)[0].props.onChange({ target: { value } })
+    button('createWorkspace').props.onClick()
+    env.renderOverview()
+    await flushMicrotasks()
+    change(node => node.props.placeholder === 'workspaceNameExample', 'New task')
+    change(node => node.props.placeholder === 'sharedBranchExample', 'feature/next')
+    change(node => node.props['data-ddw-template-select'], 'Web')
+    await button('templateApply').props.onClick()
+    assert.equal(button('confirmCreation').props.disabled, true)
+    assert.equal(nodes(node => node.props['data-ddw-template-target'])[0].props.value, 'staging')
+    change(node => node.type === 'select' && node.props['aria-invalid'], 'main')
+    assert.equal(button('confirmCreation').props.disabled, false)
+    nodes(node => node.type === 'form')[0].props.onSubmit({ preventDefault() {} })
+    await flushMicrotasks()
+    env.renderOverview()
+    assert.deepEqual(env.fetchLog.find(item => item.body.action === 'create').body, {
+      action: 'create', name: 'New task', repositories: [{ path: '/tmp/web', base: 'main', branch: 'feature/next' }],
+    })
+    assert.equal(env.localStorage.getItem('dsh-panel.git-target:new'), 'staging')
+    assert.ok(nodes(node => node.props.role === 'alert' && node.children.includes('creationMetadataWarning')).length)
+  } finally { env.dispose() }
+})
+
+test('工作区详情可编辑、过滤、归档和还原，不操作 Host 登记或会话，拒绝危险链接和覆盖损坏数据', async () => {
+  const workspaces = [{ workspaceId: 'w', path: '/tmp/w', title: 'Workspace', sessionIds: [] }]
+  const env = mountClient({ workspaces })
+  const nodes = predicate => findNodes(env.renderOverview(), predicate)
+  const cards = () => nodes(node => node.props['data-ddw-card'])
+  const edit = () => nodes(node => node.props['data-ddw-details-id'] === 'w')[0].props.onClick()
+  const field = (name, value) => nodes(node => node.props.name === name)[0].props.onChange({ target: { value, checked: value } })
+  const stage = value => nodes(node => node.props['aria-label'] === 'workspaceStage')[0].props.onChange({ target: { value } })
+  const save = () => nodes(node => node.props['data-ddw-details'])[0].props.onSubmit({ preventDefault() {} })
+  try {
+    nodes(node => node.props['aria-label'] === 'listView')[0].props.onClick()
+    assert.equal(nodes(node => node.props['data-layout'] === 'list').length, 1)
+    assert.equal(env.localStorage.getItem('dsh-panel.layout'), 'list')
+    edit()
+    field('note', '交付前核对')
+    field('stage', 'testing')
+    field('link', 'javascript:void(0)')
+    save()
+    assert.equal(env.localStorage.getItem('dsh-panel.workspaces'), null)
+    field('link', 'https://example.invalid/tasks/312')
+    save()
+    stage('release')
+    assert.equal(cards().length, 0)
+    stage('testing')
+    assert.equal(cards().length, 1)
+    edit()
+    field('archive', true)
+    save()
+    stage('all')
+    assert.equal(cards().length, 0)
+    stage('archived')
+    assert.equal(cards().length, 1)
+    edit()
+    field('archive', false)
+    save()
+    stage('all')
+    assert.equal(cards().length, 1)
+    assert.deepEqual(JSON.parse(env.localStorage.getItem('dsh-panel.workspaces')).w, {
+      stage: 'testing', note: '交付前核对', link: 'https://example.invalid/tasks/312', archived: false,
+    })
+    assert.deepEqual(env.workspaceObs.getSnapshot().items, workspaces)
+    assert.ok(env.fetchLog.every(item => ['status', 'capabilities'].includes(item.body.action)))
+    edit()
+    env.localStorage.setItem('dsh-panel.workspaces', '{invalid')
+    save()
+    assert.equal(env.localStorage.getItem('dsh-panel.workspaces'), '{invalid')
+    assert.ok(nodes(node => node.children?.includes('detailsSaveError')).length)
+  } finally { env.dispose() }
+})
+
+test('详情只统计有数据的主会话，清理检查仅按需读取并对未知、额外文件和运行状态给出提示', async () => {
+  const tokenUsage = { uncachedInputTokens: 10, cacheReadTokens: 20, cacheWriteTokens: 15, outputTokens: 5 }
+  const ids = ['s1', 's2', 'child', 'archived']
+  const repo = { name: 'web', branch: 'work', clean: true, managed: true, baseBranch: 'main', ahead: 0, merged: true }
+  let result = { state: 'ready', managed: true, extraFiles: false, repositories: [repo] }
+  const env = mountClient({
+    workspaces: [{ workspaceId: 'task', title: 'Task', path: '/tmp/test', sessionIds: ids }],
+    sessions: Object.fromEntries(ids.map(id => [id, { id, updatedAt: 4, displayTitle: id, retainedBy: {},
+      projectionValues: id === 's2' ? {} : { tokenUsage }, origin: id === 'child' ? 'subagent' : undefined }])),
+    onFetch: async (_url, body) => body.action === 'cleanup-check' && { ok: true, json: async () => result },
+  })
+  try {
+    env.workspaceObs.set(state => ({ ...state, archivedSessionIds: ['archived'] }))
+    const nodes = predicate => findNodes(env.renderOverview(), predicate)
+    nodes(node => node.props['data-ddw-details-id'])[0].props.onClick()
+    assert.equal(nodes(node => node.props['data-ddw-usage'])[0].props['data-ddw-usage'], 'partial')
+    assert.equal(nodes(node => node.props['data-ddw-usage-total'])[0].props['data-ddw-usage-total'], '50')
+    const check = () => nodes(node => node.type === 'button' && node.children.includes('cleanupCheck'))[0].props.onClick()
+    assert.ok(!env.fetchLog.some(item => item.body.action === 'cleanup-check'))
+    await check()
+    assert.deepEqual(env.fetchLog.at(-1).body, { action: 'cleanup-check', workspaceId: 'task' })
+    assert.ok(nodes(node => node.props['data-ddw-check'] === 'checked').length)
+    env.statusObs.set(new Map([['s1', { running: true }]]))
+    assert.ok(nodes(node => node.props['data-ddw-check'] === 'review').length)
+    env.statusObs.set(new Map())
+    assert.ok(nodes(node => node.children?.includes('cleanupStale')).length)
+    assert.equal(nodes(node => node.props['data-ddw-check']).length, 0)
+    result = { ...result, repositories: [{ ...repo, ahead: null }] }
+    await check()
+    assert.ok(nodes(node => node.props['data-ddw-check'] === 'review').length)
+    result = { ...result, repositories: [repo], extraFiles: true }
+    await check()
+    assert.ok(nodes(node => node.children?.includes('cleanupExtra')).length)
+    result = { state: 'error' }
+    await check()
+    assert.ok(nodes(node => node.props.role === 'alert' && node.children.includes('cleanupError')).length)
+  } finally { env.dispose() }
+})
+
+test('原生快捷键只在无弹窗时打开，优先跨工作区活动，可按键选会话并按分支定位', async () => {
+  const env = mountClient({
+    workspaces: ['a', 'b'].map(id => ({ workspaceId: id, path: `/tmp/${id}`, title: id, sessionIds: [`issue-${id}`] })),
+    sessions: Object.fromEntries(['a', 'b'].map((name, i) => [`issue-${name}`, { id: `issue-${name}`, displayTitle: `Fix ${name}`, updatedAt: i + 1, retainedBy: {} }])),
+    onFetch: async (_url, body) => body.action === 'status' && { ok: true, json: async () => ({ state: 'ready', repositories: [{ workspaceId: 'a', name: 'lib', branch: 'feature/quick' }] }) },
+  })
+  try {
+    env.statusObs.set(new Map([['issue-a', { pendingInteraction: true }]]))
+    assert.equal(env.renderSwitcher(), null)
+    const command = env.shortcuts.get('dsh-panel.switch')
+    assert.equal(command.resolve({ modal: 'settings' }).status, 'pass')
+    command.resolve({ modal: null }).run()
+    const options = () => findNodes(env.renderSwitcher(), node => node.props.role === 'option')
+    const input = () => findNodes(env.renderSwitcher(), node => node.props.role === 'combobox')[0]
+    assert.equal(options().length, 3)
+    assert.ok(findNodes(options()[0], node => node.children?.includes('Fix a')).length)
+    assert.equal(env.fetchLog.filter(row => row.body.action === 'status').length, 0)
+    input().props.onChange({ target: { value: 'quick' } })
+    env.renderSwitcher()
+    await flushMicrotasks()
+    assert.equal(options().length, 1)
+    input().props.onChange({ target: { value: 'fix' } })
+    assert.equal(options().length, 2)
+    const keydown = key => input().props.onKeyDown({ key, nativeEvent: { isComposing: false }, preventDefault() {} })
+    keydown('ArrowDown')
+    keydown('Enter')
+    await flushMicrotasks()
+    assert.equal(env.sessionObs.getSnapshot().byId['issue-a'].retainedBy.mainView, 1)
+    assert.equal(env.renderSwitcher(), null)
+    assert.equal(env.fetchLog.filter(row => row.body.action === 'status').length, 1)
+  } finally { env.dispose() }
+  assert.equal(env.shortcuts.size, 0)
+})
+
+test('切换器搜索晚到的分支结果不挤走会话，Git 失败筛选不会误报没有改动', async () => {
+  const env = mountClient({
+    workspaces: [{ workspaceId: 'shop', title: 'Shop', path: '/tmp/shop', sessionIds: ['fix'] }],
+    sessions: { fix: { id: 'fix', displayTitle: 'Issue 101', updatedAt: 1, retainedBy: {} } },
+    onFetch: async (_url, body) => body.action === 'status' && { ok: true, json: async () => ({ state: 'ready', repositories: [
+      { workspaceId: 'shop', repositoryId: 'web', name: 'web', branch: 'issue-101' },
+      { workspaceId: 'shop', repositoryId: 'api', name: 'api', unavailable: true },
+    ] }) },
+  })
+  try {
+    env.renderSwitcher()
+    env.shortcuts.get('dsh-panel.switch').resolve({ modal: null }).run()
+    findNodes(env.renderSwitcher(), node => node.props.role === 'combobox')[0].props.onChange({ target: { value: 'issue' } })
+    const selected = () => findNodes(env.renderSwitcher(), node => node.props['aria-selected'])[0].children[1].children[0]
+    assert.equal(selected(), 'Issue 101')
+    await flushMicrotasks()
+    assert.equal(selected(), 'Issue 101')
+    env.renderOverview()
+    await flushMicrotasks()
+    findNodes(env.renderOverview(), node => node.props['data-ddw-filter'] === 'dirty')[0].props.onClick()
+    assert.ok(findNodes(env.renderOverview(), node => node.children?.includes('gitUnchecked')).length)
+    assert.equal(findNodes(env.renderOverview(), node => node.children?.includes('noMatches')).length, 0)
+  } finally { env.dispose() }
 })
 
 test('聚焦工作区自动折叠其他工作区并生成 O(1) 轻量样式，切回原版恢复展开状态', async () => {
@@ -635,7 +1025,7 @@ test('聚焦工作区自动折叠其他工作区并生成 O(1) 轻量样式，�
   env.dispose()
 })
 
-test('最近工作区排除当前项后补足五组，组内最多两条会话并可直接打开', async () => {
+test('跨工作区活动覆盖最近五组之外的会话，空闲会话只放在最近分组且不重复', async () => {
   const makeSession = (id, updatedAt, extra) => ({ id, displayTitle: id, updatedAt, retainedBy: { mainView: 0 }, ...extra })
   const otherSessions = [4, 3, 2].map(at => makeSession(`extra-${at}`, at))
   const env = mountClient({
@@ -664,6 +1054,7 @@ test('最近工作区排除当前项后补足五组，组内最多两条会话�
       ['newer-run', { completionUnread: true, completionFailed: true }],
       ['single-task', { completionUnread: true }],
       ['recent-failure', { completionUnread: true, completionFailed: true }],
+      ['extra-2', { pendingInteraction: true }],
       ['ended-task', { completionUnread: false }],
     ]))
     env.renderSidebar()
@@ -675,9 +1066,10 @@ test('最近工作区排除当前项后补足五组，组内最多两条会话�
     assert.equal(workspace('Current'), undefined)
     assert.equal(buttons().filter(node => node.props.className === 'ddw-recent-workspace').length, 5)
     assert.equal(workspace('extra-2'), undefined)
-    assert.equal(findNodes(workspace('Active'), node => node.children?.includes('+1')).length, 1)
+    assert.deepEqual(findNodes(env.renderSidebar(), node => node.props['data-ddw-activity']).map(node => node.props['data-ddw-activity']),
+      ['waiting', 'failed', 'running', 'unread'])
     assert.deepEqual(buttons().flatMap(node => node.props['data-ddw-session-id'] ?? []),
-      ['recent-failure', 'ended-task', 'wait', 'newer-run', 'single-task', 'extra-4', 'extra-3'])
+      ['wait', 'extra-2', 'recent-failure', 'newer-run', 'older-run', 'single-task', 'ended-task', 'recent-idle', 'extra-4', 'extra-3'])
     assert.equal(stateOf('wait'), 'waiting')
     assert.equal(stateOf('newer-run'), 'running')
     assert.equal(stateOf('recent-failure'), 'failed')
@@ -709,11 +1101,69 @@ test('最近工作区排除当前项后补足五组，组内最多两条会话�
     env.sessionObs.set(state => ({ ...state, byId: { ...state.byId,
       'older-run': { ...state.byId['older-run'], running: false }, 'newer-run': { ...state.byId['newer-run'], running: false },
     } }))
-    assert.ok(session('wait') && session('recent-idle'))
-    assert.equal(session('newer-run'), undefined)
+    assert.equal(stateOf('newer-run'), 'failed', '运行结束后未读失败进入失败分组')
+    assert.equal(stateOf('older-run'), 'idle')
+    env.statusObs.set(current => new Map(current).set('newer-run', { completionUnread: false }))
+    assert.ok(session('wait') && session('recent-idle') && session('newer-run'))
+    assert.equal(session('older-run'), undefined)
+    session('extra-2').props.onClick()
+    await flushMicrotasks()
+    assert.equal(env.sessionObs.getSnapshot().byId['extra-2'].retainedBy.mainView, 1)
   } finally {
     env.dispose()
   }
+})
+
+test('总览按状态筛选并直达会话，标题搜索排除归档和子会话，普通卡片仍恢复上次打开', async () => {
+  const ids = ['old', 'first', 'second', 'newer', 'draft', 'child', 'archived']
+  const env = mountClient({
+    storage: { 'dsh-panel.last-session:project': 'old' },
+    workspaces: [
+      { workspaceId: 'project', title: 'My project', path: '/tmp/my-project', sessionIds: ids },
+      { workspaceId: 'empty', title: 'No changes', path: '/tmp/empty', sessionIds: [] },
+    ],
+    sessions: Object.fromEntries(ids.map((id, i) => [id, { id, displayTitle: `Issue ${id}`, updatedAt: i + 1,
+      retainedBy: {}, blank: id === 'draft', origin: id === 'child' ? 'subagent' : undefined }])),
+    onFetch: async (_url, body) => body.action === 'status' && { ok: true, json: async () => ({ state: 'ready',
+      repositories: [{ workspaceId: 'project', name: 'api', branch: 'work', dirty: true, ahead: 1 }] }) },
+  })
+  try {
+    env.workspaceObs.set(state => ({ ...state, archivedSessionIds: ['archived'] }))
+    env.statusObs.set(new Map([['first', { pendingInteraction: true }], ['second', { pendingInteraction: true }],
+      ['newer', { completionUnread: true }], ['child', { completionUnread: true }]]))
+    const nodes = prop => findNodes(env.renderOverview(), node => node.props[prop] !== undefined)
+    const field = value => findNodes(env.renderOverview(), node => node.props.type === 'search')[0].props.onChange({ target: { value } })
+    const click = (prop, value) => nodes(prop).find(node => node.props[prop] === value).props.onClick()
+    const filter = state => click('data-ddw-filter', state)
+    const results = () => nodes('data-ddw-session-id').map(node => node.props['data-ddw-session-id'])
+    env.renderOverview()
+    await flushMicrotasks()
+    filter('dirty')
+    assert.deepEqual(nodes('data-ddw-card').map(node => node.props['data-workspace-id']), ['project'])
+    filter('all')
+    click('data-ddw-state', 'waiting')
+    assert.deepEqual(results(), ['second', 'first'])
+    field('ISSUE First')
+    assert.deepEqual(results(), ['first'])
+    click('data-ddw-session-id', 'first')
+    await flushMicrotasks()
+    assert.equal(env.sessionObs.getSnapshot().byId.first.retainedBy.mainView, 1)
+    filter('all')
+    field('issue')
+    assert.deepEqual(results(), ['newer', 'second', 'first', 'old'])
+    field('')
+    click('data-ddw-state', 'unread')
+    await flushMicrotasks()
+    assert.equal(env.sessionObs.getSnapshot().byId.newer.retainedBy.mainView, 1)
+    click('data-workspace-id', 'project')
+    await flushMicrotasks()
+    assert.equal(env.sessionObs.getSnapshot().byId.old.retainedBy.mainView, 1)
+    filter('waiting')
+    field('my project')
+    assert.deepEqual(results(), ['second', 'first'])
+    env.statusObs.set(new Map())
+    assert.deepEqual(results(), [])
+  } finally { env.dispose() }
 })
 
 test('workspace-tree 模式下聚焦子工作区会展开祖先、折叠无关父工作区且恢复无损', async () => {

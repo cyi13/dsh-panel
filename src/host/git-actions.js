@@ -4,7 +4,7 @@ import fs from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { promisify } from 'node:util'
-import { abortSignalOf, discoverWorkspaceRepositories } from './workspace-repos.js'
+import { abortSignalOf, inspectWorkspaceRepositories, storedBaseBranch } from './workspace-repos.js'
 
 export const gitRoute = '/api/dsh-panel/git'
 const execFileAsync = promisify(execFile)
@@ -80,14 +80,14 @@ function registeredWorkspaces(ctx) {
 }
 
 function getRegisteredWorkspace(ctx, workspaceId) {
+  let workspace
   try {
-    const direct = typeof ctx.workspaceRegistry.get === 'function' ? ctx.workspaceRegistry.get(workspaceId) : undefined
-    if (direct) return { id: direct.id, path: direct.path, title: direct.title }
-    const listed = ctx.workspaceRegistry.list().find(item => item.id === workspaceId)
-    return listed ? { id: listed.id, path: listed.path, title: listed.title } : undefined
+    workspace = ctx.workspaceRegistry.get(workspaceId)
   } catch {
     throw new GitActionError('registry_unavailable', '无法读取 DSH 工作区登记。')
   }
+  if (!workspace) throw new GitActionError('repository_unavailable', '这个工作区不可用，请刷新后重试。')
+  return { id: workspace.id, path: workspace.path, title: workspace.title }
 }
 
 async function trustedRepository(repository, signal) {
@@ -374,12 +374,19 @@ async function api(host, args, options) {
   }
 }
 
-function mergeRequestURL(project, mr) {
-  const prefix = `${project.path}/-/merge_requests/`
-  if (typeof mr.web_url !== 'string' || !mr.web_url.startsWith(`https://${project.host}${prefix}`)) {
-    throw new GitActionError('gitlab_response', 'GitLab 返回的 Merge Request 地址不属于当前仓库。')
+function projectResourceURL(project, resource, value, id) {
+  const prefix = `${project.url}/-/${resource}/`
+  const url = typeof value === 'string' ? value.split(/[?#]/, 1)[0] : ''
+  const number = url.slice(prefix.length)
+  if (!url.startsWith(prefix) || !/^[1-9]\d*$/.test(number) || (id !== undefined && String(id) !== number)) {
+    throw new GitActionError('gitlab_response', 'GitLab 返回的地址不属于当前项目或记录。')
   }
-  return { iid: mr.iid, url: mr.web_url.split(/[?#]/, 1)[0], state: mr.state }
+  return url
+}
+
+function mergeRequestURL(project, mr) {
+  if (!Number.isSafeInteger(mr?.iid) || mr.iid <= 0) throw new GitActionError('gitlab_response', 'GitLab 返回的 MR 编号无效。')
+  return { iid: mr.iid, url: projectResourceURL(project, 'merge_requests', mr.web_url, mr.iid), state: mr.state }
 }
 
 async function mergeRequestDetails(root, baseBranch, sourceBranch, signal, progress) {
@@ -406,15 +413,46 @@ async function mergeRequestDetails(root, baseBranch, sourceBranch, signal, progr
   return { remote, url, project, projectAPI, remoteSourceBranch, targetBranch: target }
 }
 
-async function findMergeRequest({ project, projectAPI, remoteSourceBranch: source, targetBranch: target }, signal, progress) {
-  const query = new URLSearchParams({ state: 'opened', source_branch: source, target_branch: target, per_page: '100' })
-  progress('mrLookup', { source, target })
+function matchesProject(mr, source, target) {
+  if (!isRecord(mr) || !isText(mr.source_branch) || !isText(mr.target_branch) || !isText(mr.state) ||
+      !Number.isSafeInteger(mr.target_project_id) || mr.target_project_id <= 0 ||
+      !(mr.source_project_id === null || Number.isSafeInteger(mr.source_project_id))) {
+    throw new GitActionError('gitlab_response', 'GitLab 返回的 MR 项目信息无效。')
+  }
+  // 同名的 fork 分支不是本项目的 MR。已删除的 fork 可能没有 source_project_id。
+  return mr.source_project_id === mr.target_project_id && mr.source_branch === source && mr.target_branch === target
+}
+
+async function findMergeRequest({ project, projectAPI, remoteSourceBranch: source, targetBranch: target }, signal, progress, state = 'opened') {
+  const query = new URLSearchParams({ state, source_branch: source, target_branch: target, per_page: '100' })
+  if (state === 'merged') {
+    query.set('order_by', 'merged_at')
+    query.set('sort', 'desc')
+  } else progress('mrLookup', { source, target })
   const list = await api(project.host, [`${projectAPI}/merge_requests?${query}`], { signal })
   if (!Array.isArray(list)) throw new GitActionError('gitlab_response', 'GitLab 没有返回 Merge Request 列表。')
-  // Fork 的同名源分支属于其他项目，不能当成当前仓库的 MR。
-  const matches = list.filter(mr => mr.source_project_id === mr.target_project_id && mr.source_project_id > 0)
-  if (matches.length > 1) throw new GitActionError('gitlab_ambiguous', '存在多个匹配的 Merge Request，请到 GitLab 核对。')
-  return matches.length === 1 ? { ...mergeRequestURL(project, matches[0]), created: false, target } : null
+  const matches = list.filter(mr => matchesProject(mr, source, target) && mr.state === state)
+  if (state === 'opened' && matches.length > 1) throw new GitActionError('gitlab_ambiguous', '存在多个匹配的 Merge Request，请到 GitLab 核对。')
+  return matches.length ? { ...mergeRequestURL(project, matches[0]), created: false, target } : null
+}
+
+async function deliveryStatus(details, signal, progress) {
+  const summary = await findMergeRequest(details, signal, progress) ?? await findMergeRequest(details, signal, progress, 'merged')
+  if (!summary) return null
+  const { project, projectAPI, remoteSourceBranch, targetBranch } = details
+  const mr = await api(project.host, [`${projectAPI}/merge_requests/${summary.iid}`], { signal })
+  if (!matchesProject(mr, remoteSourceBranch, targetBranch) || mr.iid !== summary.iid || !['opened', 'merged'].includes(mr.state)) {
+    throw new GitActionError('gitlab_response', 'GitLab 返回的 MR 详情与查询条件不符。')
+  }
+  let pipeline = null
+  const head = mr.head_pipeline
+  if (head != null) {
+    if (!isText(head.status)) throw new GitActionError('gitlab_response', 'GitLab 返回的流水线状态无效。')
+    pipeline = { status: head.status }
+    if (head.web_url != null) pipeline.url = projectResourceURL(project, 'pipelines', head.web_url, head.id)
+  }
+  const conflicts = typeof mr.has_conflicts === 'boolean' ? mr.has_conflicts : null
+  return { ...mergeRequestURL(project, mr), target: targetBranch, pipeline, conflicts }
 }
 
 async function createMergeRequest({ project, projectAPI, remoteSourceBranch: source, targetBranch: target }, title, signal, progress) {
@@ -443,15 +481,37 @@ async function mergeDetails(root, remote, targetBranch, signal, progress) {
   return { preview: { remote, sourceBranch, sourceCommit, targetBranch, dirty }, url, targetRef, targetCommit }
 }
 
-/** Merge the confirmed commit into the confirmed target, without touching the source worktree. */
-async function mergeAndPush(root, { preview, url, targetRef, targetCommit }, signal, progress) {
-  const { remote, sourceBranch, sourceCommit, targetBranch } = preview
+async function fetchMergeTarget(root, { preview, url, targetRef, targetCommit }, signal, progress, simulate) {
+  const { remote, targetBranch } = preview
   progress('mergeFetch', { remote, branch: targetBranch })
-  await git(root, ['fetch', '--no-tags', '--no-recurse-submodules', '--refmap=', '--', url, targetRef], {
+  const args = ['fetch', '--no-tags', '--no-recurse-submodules', '--refmap=']
+  // 模拟只下载刚查到的目标提交，不更新 FETCH_HEAD 或任何本地分支、跟踪引用。
+  if (simulate) args.push('--no-write-fetch-head')
+  await git(root, [...args, '--', url, simulate ? targetCommit : targetRef], {
     signal, timeout: 120_000, message: '无法抓取要合并的远端目标分支。',
   })
+  if (simulate) return
   const fetched = (await git(root, ['rev-parse', '--verify', 'FETCH_HEAD^{commit}'], { signal })).trim()
   if (fetched !== targetCommit) throw stalePreview()
+}
+
+async function simulateMerge(root, details, signal, progress) {
+  const { preview: { sourceBranch, sourceCommit, targetBranch, remote }, targetCommit } = details
+  await fetchMergeTarget(root, details, signal, progress, true)
+  progress('mergeSimulate', { remote, branch: targetBranch, commit: sourceCommit.slice(0, 8) })
+  if (await git(root, ['merge-base', '--is-ancestor', sourceCommit, targetCommit], { signal, noMatch: 1 }) !== null) return true
+  const merged = await git(root, ['merge-tree', '--write-tree', targetCommit, sourceCommit], {
+    signal, noMatch: 1, timeout: 120_000, message: '无法模拟合并；请检查仓库和 Git 对 merge-tree --write-tree 的支持。',
+  })
+  if (merged === null) throw new GitActionError('merge_conflict', `模拟合并 ${sourceBranch} 到 ${remote}/${targetBranch} 发生冲突。`)
+  return false
+}
+
+/** Merge the confirmed commit into the confirmed target, without touching the source worktree. */
+async function mergeAndPush(root, details, signal, progress) {
+  const { preview, url, targetRef, targetCommit } = details
+  const { remote, sourceBranch, sourceCommit, targetBranch } = preview
+  await fetchMergeTarget(root, details, signal, progress, false)
 
   progress('mergeWorktree')
   const tempRoot = await fs.mkdtemp(join(tmpdir(), 'dsh-panel-git-'))
@@ -542,19 +602,41 @@ function ndjson(requestSignal, execute) {
   return new Response(body, { headers: { 'Content-Type': ndjsonType, 'Cache-Control': 'no-store, no-transform', Vary: 'Accept' } })
 }
 
-async function findRepository(ctx, workspaceMeta, workspaceId, repositoryId, signal) {
-  const workspace = getRegisteredWorkspace(ctx, workspaceId)
-  if (!workspace) {
-    throw new GitActionError('repository_unavailable', '这个工作区不可用，请刷新后重试。')
+async function discoverRepositories(workspace, signal) {
+  try {
+    return await inspectWorkspaceRepositories(workspace.path, signal)
+  } catch (error) {
+    if (signal?.aborted) throw error
+    throw new GitActionError('repository_unavailable', '无法读取工作区目录或仓库清单。')
   }
-  const discovered = await discoverWorkspaceRepositories(workspace.path, signal)
+}
+
+async function findRepository(ctx, workspaceId, repositoryId, signal) {
+  const workspace = getRegisteredWorkspace(ctx, workspaceId)
+  const discovered = await discoverRepositories(workspace, signal)
   const repository = discovered.find(item => item.repositoryId === repositoryId)
   if (repository === undefined) {
     throw new GitActionError('repository_unavailable', '这个仓库不在当前工作区中，请刷新后重试。')
   }
-  const metaAll = workspaceMeta ? await workspaceMeta.readAll(signal) : {}
-  const baseBranch = metaAll[workspaceId]?.repositories?.[repositoryId]?.baseBranch ?? ''
-  return { workspace, repository: { ...repository, baseBranch } }
+  return { workspace, repository }
+}
+
+async function readMetadata(workspaceMeta, signal) {
+  let all
+  try {
+    all = workspaceMeta ? await workspaceMeta.readAll(signal) : {}
+  } catch (error) {
+    if (signal?.aborted) throw error
+    return () => ({ metadataError: true })
+  }
+  return (workspaceId, repositoryId) => {
+    const baseBranch = storedBaseBranch(all, workspaceId, repositoryId)
+    const mrTarget = normalizeTarget(baseBranch)
+    if (baseBranch === null || (baseBranch && !mrTarget) || (!baseBranch && workspaceMeta?.isUnsaved?.(workspaceId, repositoryId))) {
+      return { metadataError: true }
+    }
+    return { baseBranch, mrTarget }
+  }
 }
 
 function describe(error) {
@@ -569,54 +651,72 @@ const statusCacheTtl = 15_000
 /** Register the owner-only Git route used by workspace cards and the Git panel. */
 export function registerGit(ctx, { workspaceMeta } = {}) {
   let statusCache
+  let statusGeneration = 0
   const tokenKey = randomBytes(32)
 
-  async function statusOfAll(signal, fresh) {
-    const workspaces = registeredWorkspaces(ctx)
+  function invalidateStatus() {
+    statusCache = undefined
+    return ++statusGeneration
+  }
+
+  async function writeGit(operation) {
+    invalidateStatus()
+    try {
+      return await operation()
+    } finally {
+      // 失败或断连前也可能已经更新了部分引用，不复用写入期间的快照。
+      invalidateStatus()
+    }
+  }
+
+  async function readStatuses({ workspaceId, fresh }, signal) {
+    const scoped = workspaceId !== undefined
+    const workspaces = scoped ? [getRegisteredWorkspace(ctx, workspaceId)] : registeredWorkspaces(ctx)
     const cacheKey = workspaces.map(({ id, path }) => `${id}\0${path}`).join('\n')
-    if (!fresh && statusCache !== undefined && statusCache.key === cacheKey && Date.now() - statusCache.at < statusCacheTtl) {
+    if (!scoped && fresh !== true && statusCache !== undefined && statusCache.key === cacheKey && Date.now() - statusCache.at < statusCacheTtl) {
       return statusCache.value
     }
-    const metaAll = workspaceMeta ? await workspaceMeta.readAll(signal) : {}
-    const discoveredByWorkspace = await mapLimit(workspaces, 12, async workspace => ({
-      workspaceId: workspace.id,
-      repositories: await discoverWorkspaceRepositories(workspace.path, signal),
-    }))
-    const entries = []
-    for (const { workspaceId, repositories } of discoveredByWorkspace) {
-      const repoMeta = metaAll[workspaceId]?.repositories ?? {}
-      for (const repository of repositories) {
-        const baseBranch = repoMeta[repository.repositoryId]?.baseBranch ?? ''
-        entries.push({ workspaceId, repository: { ...repository, baseBranch } })
-      }
-    }
-    // 仓库之间并行但限制并发：一次打开总览可能有几十个仓库，串行会明显变慢。
-    const result = await mapLimit(entries, 12, async ({ workspaceId, repository }) => {
-      let status
+    // 其他工作区的 worktree 可能共享相同 Git 引用；局部实读也要使旧全量及在途回填失效。
+    const generation = invalidateStatus()
+    const groups = await mapLimit(workspaces, 12, async workspace => {
       try {
-        status = await statusOfRepository(repository, signal)
+        const repositories = await discoverRepositories(workspace, signal)
+        return repositories.map(repository => ({ workspaceId: workspace.id, repository }))
       } catch (error) {
-        // 单个仓库不可用时保留其余仓库，前端据此显示该仓库异常。
-        status = { unavailable: true, reason: error instanceof GitActionError ? error.message : '无法读取仓库状态。' }
-      }
-      return {
-        workspaceId, repositoryId: repository.repositoryId, name: repository.name,
-        baseBranch: repository.baseBranch, mrTarget: normalizeTarget(repository.baseBranch),
-        ...status,
+        if (signal?.aborted) throw error
+        return [{ workspaceId: workspace.id, repository: { repositoryId: '.', name: '工作区' }, error }]
       }
     })
-    statusCache = { at: Date.now(), key: cacheKey, value: result }
+    // 仓库之间并行但限制并发：一次打开总览可能有几十个仓库，串行会明显变慢。
+    const result = await mapLimit(groups.flat(), 12, async ({ workspaceId, repository, error }) => {
+      const row = { workspaceId, repositoryId: repository.repositoryId, name: repository.name }
+      try {
+        if (error) throw error
+        return { ...row, ...await statusOfRepository(repository, signal) }
+      } catch (error) {
+        if (signal?.aborted) throw error
+        // 单个仓库不可用时保留其余仓库，前端据此显示该仓库异常。
+        return { ...row, unavailable: true, reason: error instanceof GitActionError ? error.message : '无法读取仓库状态。' }
+      }
+    })
+    signal?.throwIfAborted()
+    if (scoped) invalidateStatus()
+    else if (generation === statusGeneration) statusCache = { at: Date.now(), key: cacheKey, value: result }
     return result
   }
 
   async function perform(data, signal, progress = () => {}) {
     try {
       if (data.action === 'status') {
-        return { state: 'ready', repositories: await statusOfAll(signal, data.fresh === true) }
+        const rows = await readStatuses(data, signal)
+        // 只缓存 Git 快照，避免登记发布与基准持久化之间的窗口污染 MR 目标。
+        const metadata = await readMetadata(workspaceMeta, signal)
+        const repositories = rows.map(row => row.unavailable ? row : { ...row, ...metadata(row.workspaceId, row.repositoryId) })
+        return { state: 'ready', repositories }
       }
 
       progress('repository')
-      const { workspace, repository } = await findRepository(ctx, workspaceMeta, data.workspaceId, data.repositoryId, signal)
+      const { workspace, repository } = await findRepository(ctx, data.workspaceId, data.repositoryId, signal)
       const root = await trustedRepository(repository, signal)
       const tokenFor = (action, ...details) => createHmac('sha256', tokenKey)
         .update(JSON.stringify([action, workspace.id, repository.repositoryId, root, ...details])).digest('hex')
@@ -628,10 +728,9 @@ export function registerGit(ctx, { workspaceMeta } = {}) {
         const { remote, remotes } = await chooseRemote(root, requested, upstream, signal)
         if (remotes) return { state: 'choose-remote', remotes }
         progress('fetch', { remote })
-        await git(root, ['fetch', '--no-tags', '--no-recurse-submodules', '--', remote], {
+        await writeGit(() => git(root, ['fetch', '--no-tags', '--no-recurse-submodules', '--', remote], {
           signal, timeout: 120_000, message: '抓取远端失败；请检查网络和仓库访问权限。',
-        })
-        statusCache = undefined
+        }))
         return { state: 'ready', result: { remote } }
       }
       if (data.action === 'push-preview' || data.action === 'push') {
@@ -651,8 +750,7 @@ export function registerGit(ctx, { workspaceMeta } = {}) {
           return { state: 'ready', preview: { ...preview, ...counts, token } }
         }
         verifyToken(data.token, token)
-        const result = await pushBranch(root, details, signal, progress)
-        statusCache = undefined
+        const result = await writeGit(() => pushBranch(root, details, signal, progress))
         return { state: 'ready', result }
       }
       if (data.action === 'merge-preview' || data.action === 'merge') {
@@ -663,34 +761,53 @@ export function registerGit(ctx, { workspaceMeta } = {}) {
         const { preview, url, targetCommit } = details
         // 脏工作树不是合并内容；确认的是该提交和指定远端目标。
         const token = tokenFor('merge', remote, preview.sourceBranch, preview.sourceCommit, targetBranch, url, targetCommit)
-        if (data.action === 'merge-preview') return { state: 'ready', preview: { ...preview, token } }
+        if (data.action === 'merge-preview') {
+          if (data.simulate === true) preview.alreadyUpToDate = await simulateMerge(root, details, signal, progress)
+          return { state: 'ready', preview: { ...preview, token } }
+        }
         verifyToken(data.token, token)
-        const result = await mergeAndPush(root, details, signal, progress)
-        statusCache = undefined
+        const result = await writeGit(() => mergeAndPush(root, details, signal, progress))
         return { state: 'ready', result }
       }
-      if (data.action === 'mr' || data.action === 'mr-open-or-create') {
+      if (data.action === 'mr' || data.action === 'mr-open-or-create' || data.action === 'delivery-status') {
         const allowCreate = data.action === 'mr-open-or-create'
+        const delivery = data.action === 'delivery-status'
         if (!allowCreate && data.create === true) return errorBody('input', '旧版 MR 创建请求不再支持。')
-        if (allowCreate && !isText(data.expectedBranch)) return errorBody('input', '缺少要查询或创建 MR 的本地分支。')
-        const { branch: sourceBranch, sourceCommit } = await readRepositoryState(root, signal)
-        if (allowCreate) requireExpectedBranch(data.expectedBranch, sourceBranch)
-        const details = await mergeRequestDetails(root, repository.baseBranch, sourceBranch, signal, progress)
+        if ((allowCreate || delivery) && !isText(data.expectedBranch)) return errorBody('input', '缺少要查询或创建 MR 的本地分支。')
+        const metadata = await readMetadata(workspaceMeta, signal)
+        const { baseBranch, metadataError } = metadata(workspace.id, repository.repositoryId)
+        if (metadataError) throw new GitActionError('metadata_unavailable', '无法读取仓库基准分支，请先检查工作区元数据。')
+        const { branch: sourceBranch, sourceCommit } = delivery ? { branch: await currentBranch(root, signal) } : await readRepositoryState(root, signal)
+        if (allowCreate || delivery) requireExpectedBranch(data.expectedBranch, sourceBranch)
+        const details = await mergeRequestDetails(root, baseBranch, sourceBranch, signal, progress)
+        if (delivery) {
+          const mr = await deliveryStatus(details, signal, progress)
+          requireExpectedBranch(data.expectedBranch, await currentBranch(root, signal))
+          return { state: 'ready', sourceBranch, remoteSourceBranch: details.remoteSourceBranch, targetBranch: details.targetBranch, mr }
+        }
         let mr = await findMergeRequest(details, signal, progress)
         if (mr === null && allowCreate) {
           requireSource({ branch: sourceBranch, sourceCommit })
-          const { remote, remoteSourceBranch, url } = details
+          const { remote, remoteSourceBranch, targetBranch, url } = details
           progress('mrSource', { remote, branch: remoteSourceBranch })
           const remoteCommit = await remoteCommitOf(root, url, `refs/heads/${remoteSourceBranch}`, signal)
           if (remoteCommit === null) {
             throw new GitActionError('source_unpublished', '源分支尚未发布到这个远端，无法创建 MR。')
           }
-          // 网络查询期间可能已切换分支，发出创建请求前再核对一次。
-          requireExpectedBranch(data.expectedBranch, await currentBranch(root, signal))
-          if (remoteCommit !== sourceCommit) {
-            progress('mrRemoteDiffers', { localCommit: sourceCommit.slice(0, 8), remoteCommit: remoteCommit.slice(0, 8) }, 'warn')
-          }
+          // 查询期间即便分支名没变，也可能已提交新内容。确认时重新查询两端，不能因恰好同步而绕过旧令牌检查。
+          const current = await readRepositoryState(root, signal)
+          requireExpectedBranch(data.expectedBranch, current.branch)
+          if (current.sourceCommit !== sourceCommit) throw stalePreview()
           const title = isText(data.title) ? data.title.trim().slice(0, 120) : (workspace.title || repository.name)
+          const preview = { sourceBranch, sourceCommit, remote, remoteSourceBranch, remoteCommit, targetBranch }
+          const token = tokenFor('mr-open-or-create', preview, url, title)
+          if (data.token !== undefined) {
+            requireToken(data.token)
+            verifyToken(data.token, token)
+          } else if (remoteCommit !== sourceCommit) {
+            progress('mrRemoteDiffers', { localCommit: sourceCommit.slice(0, 8), remoteCommit: remoteCommit.slice(0, 8) }, 'warn')
+            return { state: 'ready', preview: { ...preview, token } }
+          }
           mr = await createMergeRequest(details, title, signal, progress)
         }
         return { state: 'ready', sourceBranch, mr }
@@ -717,6 +834,9 @@ export function registerGit(ctx, { workspaceMeta } = {}) {
       let data
       try { data = await request.json() } catch { return refused('input', '请求格式无效。') }
       if (!isRecord(data) || !isText(data.action)) return refused('input', '请求格式无效。')
+      if (data.action === 'status' && data.workspaceId !== undefined && !isText(data.workspaceId)) {
+        return refused('input', '工作区无效。')
+      }
       if (data.action !== 'status' && (!isText(data.workspaceId) || !isText(data.repositoryId))) {
         return refused('input', '缺少工作区或仓库。')
       }

@@ -7,13 +7,14 @@ import { test } from 'node:test'
 import { setTimeout as delay } from 'node:timers/promises'
 import { apply } from '../src/host/index.js'
 import { gitRoute, projectOf } from '../src/host/git-actions.js'
+import { createWorkspaceMeta } from '../src/host/workspace-repos.js'
 
-function fakeHost(workspaces = []) {
+function fakeHost(workspaces = [], get) {
   const apiRoutes = new Map()
   const list = typeof workspaces === 'function' ? workspaces : () => workspaces
   apply({
     connection: { fetch: { register(registration) { apiRoutes.set(registration.path, registration) } } },
-    workspaceRegistry: { list, create: () => assert.fail('不应登记工作区'), get: id => list().find(item => item.id === id) },
+    workspaceRegistry: { list, create: () => assert.fail('不应登记工作区'), get: get ?? (id => list().find(item => item.id === id)) },
   })
   return {
     git: apiRoutes.get(gitRoute),
@@ -251,15 +252,106 @@ test('自动发现多子仓库目录与 workspace.code-workspace 多根清单，
     ['beta', 'beta', 'feat/b'],
   ])
   const manifestRepos = body.repositories.filter(r => r.workspaceId === 'ws-manifest')
-  assert.equal(manifestRepos.length, 2)
+  assert.equal(manifestRepos.length, 3)
   assert.equal(manifestRepos[0].repositoryId, 'inner-api')
   assert.equal(manifestRepos[0].name, 'Inner API')
   assert.equal(manifestRepos[0].branch, 'feat/inner')
   assert.match(manifestRepos[1].repositoryId, /^ext:[0-9a-f]{12}$/)
   assert.equal(manifestRepos[1].name, 'external-sdk')
   assert.equal(manifestRepos[1].branch, 'feat/ext')
+  assert.equal(manifestRepos[2].unavailable, true)
+  assert.ok(manifestRepos[2].reason)
   assert.equal(body.repositories.filter(r => r.workspaceId === 'ws-plain').length, 0)
   for (const repo of body.repositories) assert.ok(!('path' in repo))
+})
+
+test('局部状态只使用登记表 get，不枚举其他工作区，也不信任页面路径', async t => {
+  const { workspace, root, work } = await fixtureRepository(t)
+  const lookups = []
+  const host = fakeHost(() => assert.fail('不应列出全部工作区'), id => {
+    lookups.push(id)
+    return id === workspace.id ? workspace : undefined
+  })
+  const status = async (workspaceId, fresh) => (await host.git.fetch(request({ action: 'status', workspaceId, fresh, path: root }))).json()
+  for (const value of [null, 123, ' ', []]) assert.equal((await status(value)).code, 'input')
+  assert.equal((await status('unknown')).code, 'repository_unavailable')
+  const first = await status(workspace.id)
+  assert.deepEqual(first.repositories.map(row => [row.workspaceId, row.dirty]), [[workspace.id, false]])
+  await fs.writeFile(join(work, 'untracked'), 'new')
+  assert.equal((await status(workspace.id, true)).repositories[0].dirty, true)
+  assert.deepEqual(lookups, ['unknown', workspace.id, workspace.id])
+})
+
+test('损坏清单和路径失败各自显示脱敏异常，不隐式改扫子仓库，不影响正常仓库或空目录', async t => {
+  const { workspace, root, work } = await fixtureRepository(t)
+  const malformed = join(root, 'broken')
+  const plain = join(root, 'plain')
+  await fs.mkdir(malformed)
+  await fs.mkdir(plain)
+  gitAt(malformed, 'init', '--quiet', 'hidden-child')
+  const manifest = join(malformed, 'workspace.code-workspace')
+  await fs.writeFile(manifest, `not JSON: ${root}`)
+  const host = fakeHost([
+    { id: 'absent', path: join(root, 'missing'), title: root },
+    { id: 'file', path: join(work, 'fixture.txt') },
+    { id: 'broken', path: malformed },
+    { id: 'plain', path: plain },
+    workspace,
+  ])
+  const read = async workspaceId => (await host.git.fetch(request({ action: 'status', workspaceId, fresh: true }))).json()
+  const result = await read()
+  assert.equal(result.state, 'ready')
+  assert.deepEqual(result.repositories.map(row => row.workspaceId), ['absent', 'file', 'broken', workspace.id])
+  for (const row of result.repositories.slice(0, 3)) {
+    assert.deepEqual(Object.keys(row).sort(), ['name', 'reason', 'repositoryId', 'unavailable', 'workspaceId'])
+    assert.ok(row.unavailable && row.name && row.reason && row.repositoryId)
+  }
+  assert.equal(result.repositories[3].branch, 'feature/fixture')
+  assert.ok(!JSON.stringify(result).includes(root))
+  assert.deepEqual((await read('plain')).repositories, [])
+  await fs.writeFile(manifest, JSON.stringify({ folders: 'wrong' }))
+  assert.equal((await read('broken')).repositories[0].unavailable, true)
+  await fs.unlink(manifest)
+  await fs.symlink(join(root, 'missing-manifest'), manifest)
+  assert.equal((await read('broken')).repositories[0].unavailable, true)
+  const denied = await operationOf({ id: 'broken', path: malformed })('fetch', { repositoryId: 'hidden-child' })
+  assert.equal(denied.code, 'repository_unavailable')
+  assert.ok(!denied.message.includes(root))
+})
+
+test('元数据损坏或不可读时保留 Git 状态、禁止 MR 和覆盖；局部损坏不影响其他仓库', async t => {
+  const { root, work, workspace } = await fixtureRepository(t)
+  const store = join(root, 'DSH')
+  await fs.mkdir(store)
+  const file = join(store, 'panel-meta.json')
+  const alias = { ...workspace, id: 'healthy' }
+  const send = operationOf(workspace, [workspace, alias])
+  const status = async () => (await send('status', { workspaceId: undefined })).repositories
+  const meta = createWorkspaceMeta({ file })
+  const record = () => meta.recordWorkspaceRepositories('new-workspace', [{ key: 'repo', baseBranch: 'main' }])
+  assert.equal((await status())[0].mrTarget, '')
+  for (const broken of ['{', '{"workspaces":[]}', '{"version":2,"workspaces":{}}', JSON.stringify({ workspaces: {
+    [workspace.id]: { repositories: { '.': { baseBranch: 42 } } },
+    [alias.id]: { repositories: { '.': { baseBranch: 'origin/release' } } },
+  } })]) {
+    await fs.writeFile(file, broken)
+    const [bad, other] = await status()
+    assert.equal(bad.branch, gitAt(work, 'branch', '--show-current'))
+    assert.equal(bad.metadataError, true)
+    assert.ok(!('mrTarget' in bad))
+    if (broken.includes('release')) assert.equal(other.mrTarget, 'release')
+    else assert.equal(other.metadataError, true)
+    assert.equal((await send('mr')).code, 'metadata_unavailable')
+    assert.equal((await send('mr-open-or-create', { expectedBranch: bad.branch })).code, 'metadata_unavailable')
+    await assert.rejects(record())
+    assert.equal(await fs.readFile(file, 'utf8'), broken)
+  }
+  await fs.unlink(file)
+  await fs.mkdir(file)
+  assert.equal((await status())[0].metadataError, true)
+  await assert.rejects(record())
+  assert.ok((await fs.stat(file)).isDirectory())
+  assert.equal((await send('fetch', { remote: 'origin' })).state, 'ready')
 })
 
 test('Fetch 仅抓远端引用：无上游时按选择或唯一远端，工作文件、暂存区和 HEAD 不变', async t => {
@@ -473,7 +565,9 @@ test('合到 test 需要当前预检，仅将已提交的内容合入真实推�
   assert.equal(await fs.readFile(join(work, 'fixture.txt'), 'utf8'), 'unstaged dirty\n')
   assert.equal(await fs.readFile(join(work, 'untracked.txt'), 'utf8'), 'local\n')
 
-  const freshToken = confirmedPreview(await send('merge-preview')).token
+  const simulated = confirmedPreview(await send('merge-preview', { simulate: true }))
+  assert.equal(simulated.preview.alreadyUpToDate, true)
+  const freshToken = simulated.token
   const again = await merge(freshToken)
   assert.equal(again.result.alreadyUpToDate, true)
   assert.equal(gitAt(bare, 'rev-parse', 'test'), merged)
@@ -481,6 +575,50 @@ test('合到 test 需要当前预检，仅将已提交的内容合入真实推�
   gitAt(bare, 'update-ref', 'refs/heads/test', moved)
   assert.equal((await merge(freshToken)).code, 'preview_stale')
   assert.equal(gitAt(bare, 'rev-parse', 'test'), moved)
+})
+
+test('模拟合并抓取远端实际目标并检出冲突，不写任何分支、FETCH_HEAD、索引和工作文件', async t => {
+  const { root, work, bare, workspace } = await fixtureRepository(t)
+  const send = operationOf(workspace)
+  const sibling = join(root, 'sibling')
+  gitAt(root, 'clone', '--quiet', '--branch=test', bare, sibling)
+  const advanceTarget = () => {
+    gitAt(sibling, 'commit', '--quiet', '--allow-empty', '--all', '--message=advance')
+    gitAt(sibling, 'push', '--quiet', 'origin', 'HEAD:test')
+  }
+  advanceTarget()
+  const target = gitAt(bare, 'rev-parse', 'test')
+  gitAt(work, 'fetch', '--quiet', 'origin', 'main')
+  await fs.writeFile(join(work, 'fixture.txt'), 'staged')
+  gitAt(work, 'add', 'fixture.txt')
+  await fs.writeFile(join(work, 'fixture.txt'), 'unstaged')
+  await fs.writeFile(join(work, 'local-only.txt'), 'local')
+  const snapshot = () => [
+    gitAt(work, 'worktree', 'list', '--porcelain'), gitAt(work, 'show-ref', '--head'),
+    gitAt(work, 'rev-parse', 'FETCH_HEAD'), gitAt(work, 'ls-files', '--stage'), gitAt(work, 'diff'),
+  ]
+  const before = snapshot()
+  const initial = confirmedPreview(await send('merge-preview'))
+  assert.ok(!('alreadyUpToDate' in initial.preview))
+  const events = await (await send('merge-preview', { simulate: true }, { stream: true })).complete()
+  assert.deepEqual(events.slice(0, -1).map(event => event.step), ['repository', 'remote', 'mergeTarget', 'mergeFetch', 'mergeSimulate'])
+  const simulated = confirmedPreview(events.at(-1).data)
+  assert.deepEqual(simulated.preview, { ...initial.preview, alreadyUpToDate: false })
+  assert.ok(simulated.token === initial.token, '模拟结果不改变确认绑定的提交')
+  assert.equal(gitAt(bare, 'rev-parse', 'test'), target)
+  assert.deepEqual(snapshot(), before)
+
+  await fs.writeFile(join(sibling, 'fixture.txt'), 'conflicting remote edit')
+  advanceTarget()
+  const conflicting = gitAt(bare, 'rev-parse', 'test')
+  assert.equal((await send('merge', { token: simulated.token })).code, 'preview_stale')
+  const conflict = await send('merge-preview', { simulate: true })
+  assert.equal(conflict.code, 'merge_conflict')
+  assert.ok(!('preview' in conflict) && !conflict.message.includes(root))
+  assert.equal((await send('merge-preview', { simulate: true, targetBranch: 'missing' })).code, 'target_missing')
+  assert.equal(gitAt(bare, 'rev-parse', 'test'), conflicting)
+  assert.deepEqual(snapshot(), before)
+  assert.equal(await fs.readFile(join(work, 'local-only.txt'), 'utf8'), 'local')
 })
 
 test('状态短时间缓存，fresh 或工作区列表变化时重新读取', async t => {
@@ -496,6 +634,52 @@ test('状态短时间缓存，fresh 或工作区列表变化时重新读取', as
   workspaces = []
   const empty = await (await host.git.fetch(request({ action: 'status', fresh: false }))).json()
   assert.deepEqual(empty.repositories, [])
+})
+
+test('局部刷新与 Fetch 使共享同一 Git 引用的其他 worktree 全量缓存失效', async t => {
+  const { root, work, workspace } = await fixtureRepository(t)
+  const linked = { id: 'linked', path: join(root, 'linked') }
+  gitAt(work, 'worktree', 'add', '--quiet', linked.path, 'main')
+  gitAt(linked.path, 'branch', '--set-upstream-to=origin/main')
+  const send = operationOf(workspace, [workspace, linked])
+  const behind = async () => (await send('status', { workspaceId: undefined })).repositories[1].behind
+  assert.equal(await behind(), 0)
+  gitAt(work, 'update-ref', 'refs/remotes/origin/main', 'HEAD')
+  assert.equal(await behind(), 0, '全量仍复用短期缓存')
+  const local = await send('status', { fresh: true })
+  assert.deepEqual(local.repositories.map(row => row.workspaceId), [workspace.id])
+  assert.equal(await behind(), 1)
+  assert.equal((await send('fetch', { remote: 'origin' })).state, 'ready')
+  assert.equal(await behind(), 0)
+})
+
+test('较早启动的全量扫描晚于局部刷新返回时不能覆盖较新的全量缓存', async t => {
+  const { work, workspace } = await fixtureRepository(t)
+  const send = operationOf(workspace)
+  const full = async () => (await send('status', { workspaceId: undefined })).repositories[0]
+  const captured = Promise.withResolvers()
+  const release = Promise.withResolvers()
+  const realpath = fs.realpath
+  let calls = 0
+  t.mock.method(fs, 'realpath', async path => {
+    // 发现目录、确认根、Git 状态读取后复核顶层；只延迟第一次扫描的最后一步。
+    if (path === work && ++calls === 3) {
+      captured.resolve()
+      await release.promise
+    }
+    return realpath(path)
+  })
+  const earlier = full()
+  await Promise.race([captured.promise, earlier.then(() => assert.fail('旧请求未进入等待点'))])
+  try {
+    await fs.writeFile(join(work, 'changed.txt'), 'changed')
+    assert.equal((await send('status', { fresh: true })).repositories[0].dirty, true)
+    assert.equal((await full()).dirty, true)
+  } finally {
+    release.resolve()
+  }
+  assert.equal((await earlier).dirty, false)
+  assert.equal((await full()).dirty, true)
 })
 
 test('兼容 Connection 传入的兼容 signal 对象', async t => {
@@ -548,7 +732,7 @@ async function waitForFixture(file) {
   assert.fail('未收到 mock 子进程的门闩信号')
 }
 
-test('MR 一步查询或创建：实际使用不同名上游，流式展示真实阶段并保护未发布、请求失败和分支切换', { timeout: 15_000 }, async t => {
+test('MR 使用真实上游：仅源提交不同时确认，保护未发布、请求失败、预检失效和分支切换', { timeout: 15_000 }, async t => {
   const { root, bare, work, workspace } = await fixtureRepository(t)
   const remote = 'team/gitlab'
   const sourceBranch = 'feature/fixture'
@@ -589,15 +773,15 @@ if (command === '--version') process.exit(0)
 if (command !== 'api' || hostnameFlag !== '--hostname' || hostname !== 'gitlab.example.invalid') process.exit(1)
 const postFile = ${JSON.stringify(posted)}
 const mr = { iid: 12, web_url: 'https://gitlab.example.invalid/group/repo/-/merge_requests/12?fixture_probe=ignored',
-  state: 'opened', source_project_id: 10, target_project_id: 10 }
+  state: 'opened', source_project_id: 10, target_project_id: 10, source_branch: ${JSON.stringify(remoteSourceBranch)}, target_branch: 'main' }
 if (endpoint === 'projects/group%2Frepo') console.log(JSON.stringify({ default_branch: 'main' }))
 else if (endpoint?.startsWith('projects/group%2Frepo/merge_requests?')) {
   const query = new URLSearchParams(endpoint.split('?')[1])
   if (query.get('source_branch') !== ${JSON.stringify(remoteSourceBranch)} ||
-      query.get('target_branch') !== 'main' || query.get('state') !== 'opened') process.exit(1)
+      !['main', 'release'].includes(query.get('target_branch')) || query.get('state') !== 'opened') process.exit(1)
   const mode = fs.readFileSync(${JSON.stringify(lookupMode)}, 'utf8')
   if (mode === 'failure') process.exit(1)
-  const reply = () => console.log(JSON.stringify(fs.existsSync(postFile) ? [mr] : []))
+  const reply = () => console.log(JSON.stringify(mode === 'existing' || fs.existsSync(postFile) ? [mr] : []))
   if (mode === 'hold') {
     process.on('SIGTERM', () => {
       fs.writeFileSync(${JSON.stringify(lookupStopped)}, '')
@@ -617,7 +801,8 @@ else if (endpoint?.startsWith('projects/group%2Frepo/merge_requests?')) {
 } else process.exit(1)
 `, { mode: 0o755 })
   setEnv(t, 'PATH', `${bin}${delimiter}${process.env.PATH}`)
-  const send = operationOf(workspace)
+  const alias = { ...workspace, id: 'alias' }
+  const send = operationOf(workspace, [workspace, alias])
   const open = (args = {}, options) => send('mr-open-or-create', {
     expectedBranch: sourceBranch, title: 'Test title', ...args,
   }, options)
@@ -629,10 +814,10 @@ else if (endpoint?.startsWith('projects/group%2Frepo/merge_requests?')) {
     { type: 'progress', step: 'mrLookup', params: { source: remoteSourceBranch, target: 'main' } },
   ]
   const sourceProgress = { type: 'progress', step: 'mrSource', params: { remote, branch: remoteSourceBranch } }
-  const enterLookup = async options => {
+  const enterLookup = async (options, args = {}) => {
     await fs.writeFile(lookupMode, 'hold')
     for (const file of [lookupStarted, lookupStopped, lookupRelease]) await fs.rm(file, { force: true })
-    const stream = await open({}, { ...streamOptions, ...options })
+    const stream = await open(args, { ...streamOptions, ...options })
     for (const event of lookupProgress) assert.deepEqual(await stream.next(), event)
     await waitForFixture(lookupStarted)
     // 此时已读到子进程阶段，真实 glab mock 已启动，但仍未释放输出或请求创建。
@@ -706,21 +891,56 @@ else if (endpoint?.startsWith('projects/group%2Frepo/merge_requests?')) {
   await assert.rejects(fs.access(posted), { code: 'ENOENT' })
   gitAt(work, 'checkout', '--quiet', sourceBranch)
 
-  const creating = await enterLookup()
-  const sourceCommit = gitAt(work, 'rev-parse', 'HEAD')
+  const preflight = await enterLookup()
+  let sourceCommit = gitAt(work, 'rev-parse', 'HEAD')
   await fs.writeFile(lookupRelease, '')
-  const created = { state: 'ready', sourceBranch, mr: { iid: 12,
-    url: 'https://gitlab.example.invalid/group/repo/-/merge_requests/12', state: 'opened', created: true, target: 'main' } }
-  assert.deepEqual(await creating.complete(), [
+  const events = await preflight.complete()
+  assert.deepEqual(events.slice(0, -1), [
     sourceProgress,
     { type: 'progress', step: 'mrRemoteDiffers', params: { localCommit: sourceCommit.slice(0, 8), remoteCommit: remoteCommit.slice(0, 8) }, tone: 'warn' },
+  ])
+  const { preview, token } = confirmedPreview(events.at(-1).data)
+  assert.deepEqual(preview, { sourceBranch, sourceCommit, remote, remoteSourceBranch, remoteCommit, targetBranch: 'main' })
+  await assert.rejects(fs.access(posted), { code: 'ENOENT' })
+  await fs.writeFile(lookupMode, 'ready')
+  assert.equal((await open({ token: 'invalid' })).code, 'preview_stale')
+  assert.equal((await open({ token, workspaceId: alias.id })).code, 'preview_stale')
+  assert.equal((await open({ token, title: 'changed' })).code, 'preview_stale')
+  await fs.mkdir(join(root, 'DSH'))
+  const metaFile = join(root, 'DSH', 'panel-meta.json')
+  await fs.writeFile(metaFile, JSON.stringify({ workspaces: { [workspace.id]: { repositories: { '.': { baseBranch: 'release' } } } } }))
+  assert.equal((await open({ token })).code, 'preview_stale')
+  await fs.unlink(metaFile)
+  gitAt(work, 'push', '--quiet', 'origin', `HEAD:refs/heads/${sourceBranch}`)
+  gitAt(bare, 'update-ref', `refs/heads/${remoteSourceBranch}`, sourceCommit)
+  assert.equal((await open({ token })).code, 'preview_stale', '即使变为同一提交也不能跳过已提供的令牌')
+  gitAt(bare, 'update-ref', `refs/heads/${remoteSourceBranch}`, remoteCommit)
+  const moving = await enterLookup(undefined, { token })
+  gitAt(work, 'commit', '--allow-empty', '--message=during lookup')
+  await fs.writeFile(lookupRelease, '')
+  assert.equal((await moving.complete()).at(-1).data.code, 'preview_stale')
+  await fs.writeFile(lookupMode, 'ready')
+  assert.equal((await open({ token })).code, 'preview_stale')
+  await assert.rejects(fs.access(posted), { code: 'ENOENT' })
+
+  sourceCommit = gitAt(work, 'rev-parse', 'HEAD')
+  const updated = confirmedPreview(await open())
+  assert.equal(updated.preview.sourceCommit, sourceCommit)
+  const created = { state: 'ready', sourceBranch, mr: { iid: 12,
+    url: 'https://gitlab.example.invalid/group/repo/-/merge_requests/12', state: 'opened', created: true, target: 'main' } }
+  const existing = { ...created, mr: { ...created.mr, created: false } }
+  await fs.writeFile(lookupMode, 'existing')
+  assert.deepEqual(await open({ token: updated.token }), existing, '确认前已出现 MR 必须直接打开')
+  await assert.rejects(fs.access(posted), { code: 'ENOENT' })
+  await fs.writeFile(lookupMode, 'ready')
+  const creating = await open({ token: updated.token }, streamOptions)
+  assert.deepEqual(await creating.complete(), [
+    ...lookupProgress, sourceProgress,
     { type: 'progress', step: 'mrCreate', params: { source: remoteSourceBranch, target: 'main' } },
     { type: 'result', data: created },
   ])
 
-  await fs.writeFile(lookupMode, 'ready')
   await fs.writeFile(transportMode, 'network')
-  const existing = { ...created, mr: { ...created.mr, created: false } }
   assert.deepEqual(await (await open({}, streamOptions)).complete(), [...lookupProgress, { type: 'result', data: existing }],
     '找到 MR 后既不检查远端源分支，也不创建')
   assert.deepEqual(await send('mr'), existing)
@@ -731,4 +951,107 @@ else if (endpoint?.startsWith('projects/group%2Frepo/merge_requests?')) {
   assert.equal(posts.length, 1)
   const fields = JSON.parse(posts[0]).filter(arg => /^(?:source_branch|target_branch|title)=/.test(arg))
   assert.deepEqual(fields, [`source_branch=${remoteSourceBranch}`, 'target_branch=main', 'title=Test title'])
+
+  // 模拟该 MR 已关闭；远端与本地完全同步时无需预检确认。
+  gitAt(work, 'symbolic-ref', 'HEAD', `refs/heads/${sourceBranch}`)
+  gitAt(work, 'push', '--quiet', 'origin', `HEAD:refs/heads/${sourceBranch}`)
+  gitAt(bare, 'update-ref', `refs/heads/${remoteSourceBranch}`, sourceCommit)
+  await fs.writeFile(transportMode, 'ready')
+  await fs.unlink(posted)
+  assert.deepEqual(await open(), created)
+  assert.equal((await fs.readFile(posted, 'utf8')).trim().split('\n').length, 1)
+})
+
+test('交付状态只读查询本项目 opened 或最近 merged MR，校验分支、流水线和链接并区分空结果与错误', async t => {
+  const { root, work, workspace } = await fixtureRepository(t)
+  const sourceBranch = 'feature/fixture'
+  const remoteSourceBranch = 'review/upstream'
+  const targetBranch = 'release'
+  gitAt(work, 'config', `branch.${sourceBranch}.remote`, 'gitlab')
+  gitAt(work, 'config', `branch.${sourceBranch}.merge`, `refs/heads/${remoteSourceBranch}`)
+  await fs.mkdir(join(root, 'DSH'))
+  await fs.writeFile(join(root, 'DSH', 'panel-meta.json'), JSON.stringify({
+    version: 1, workspaces: { [workspace.id]: { repositories: { '.': { baseBranch: targetBranch } } } },
+  }))
+  const bin = join(root, 'bin')
+  const replies = join(root, 'replies.json')
+  const calls = join(root, 'calls.jsonl')
+  await fs.mkdir(bin)
+  await fs.writeFile(join(bin, 'ssh'), '#!/bin/sh\nexit 1\n', { mode: 0o755 })
+  await fs.writeFile(join(bin, 'glab'), `#!/usr/bin/env node
+const fs = require('node:fs')
+const args = process.argv.slice(2)
+if (args[0] === '--version') process.exit(0)
+fs.appendFileSync(${JSON.stringify(calls)}, JSON.stringify(args) + '\\n')
+const [command, flag, host, endpoint] = args
+if (args.length !== 4 || command !== 'api' || flag !== '--hostname' || host !== 'gitlab.example.invalid') process.exit(1)
+const data = JSON.parse(fs.readFileSync(${JSON.stringify(replies)}, 'utf8'))
+if (!Object.hasOwn(data, endpoint)) process.exit(1)
+console.log(JSON.stringify(data[endpoint]))
+`, { mode: 0o755 })
+  setEnv(t, 'PATH', `${bin}${delimiter}${process.env.PATH}`)
+  const send = operationOf(workspace)
+  const read = (args = {}) => send('delivery-status', { expectedBranch: sourceBranch, ...args })
+  const respond = data => fs.writeFile(replies, JSON.stringify(data))
+  const base = 'projects/group%2Frepo/merge_requests'
+  const query = new URLSearchParams({ source_branch: remoteSourceBranch, target_branch: targetBranch, per_page: '100' })
+  const opened = `${base}?state=opened&${query}`
+  const merged = `${base}?state=merged&${query}&order_by=merged_at&sort=desc`
+  const project = 'https://gitlab.example.invalid/group/repo/-'
+  const item = (iid, state) => ({
+    iid, state, web_url: `${project}/merge_requests/${iid}?tracker=ignored`, source_project_id: 5, target_project_id: 5,
+    source_branch: remoteSourceBranch, target_branch: targetBranch,
+  })
+  const open = item(12, 'opened')
+  const older = item(14, 'merged')
+  const latest = item(19, 'merged')
+  const fork = { ...open, source_project_id: 7 }
+  const ready = { state: 'ready', sourceBranch, remoteSourceBranch, targetBranch }
+  const pipeline = { id: 37, status: 'running', web_url: `${project}/pipelines/37?tracker=ignored#anchor` }
+  const detail = { ...open, has_conflicts: false, head_pipeline: pipeline }
+  const withOpen = details => respond({ [opened]: [fork, open], [`${base}/12`]: details })
+  const lookup = async () => (await fs.readFile(calls, 'utf8')).trim().split('\n').map(line => JSON.parse(line))
+
+  assert.equal((await read({ expectedBranch: undefined })).code, 'input')
+  assert.equal((await read({ expectedBranch: 'main' })).code, 'source_changed')
+  assert.equal((await read({ create: true })).code, 'input')
+  await assert.rejects(fs.access(calls), { code: 'ENOENT' })
+  await withOpen(detail)
+  assert.deepEqual(await read(), { ...ready, mr: {
+    iid: 12, url: `${project}/merge_requests/12`, state: 'opened', target: targetBranch, conflicts: false,
+    pipeline: { status: 'running', url: `${project}/pipelines/37` },
+  } })
+  assert.deepEqual((await lookup()).map(args => args[3]), [opened, `${base}/12`])
+  await withOpen({ ...detail, has_conflicts: true, head_pipeline: { status: 'failed' } })
+  const failed = await read()
+  assert.equal(failed.mr.conflicts, true)
+  assert.deepEqual(failed.mr.pipeline, { status: 'failed' })
+  await respond({
+    [opened]: [fork, { ...open, source_branch: 'different' }, { ...open, target_branch: 'other' }],
+    [merged]: [latest, older], [`${base}/19`]: { ...latest, head_pipeline: null },
+  })
+  assert.deepEqual(await read(), { ...ready, mr: {
+    iid: 19, url: `${project}/merge_requests/19`, state: 'merged', target: targetBranch, conflicts: null, pipeline: null,
+  } })
+  await respond({ [opened]: [], [merged]: [] })
+  assert.deepEqual(await read(), { ...ready, mr: null })
+  await respond({ [opened]: [] })
+  assert.equal((await read()).code, 'command_failed', '查已合并 MR 失败不是没有 MR')
+  await respond({ [opened]: [open] })
+  assert.equal((await read()).code, 'command_failed', '详情不可读不能显示成没有流水线')
+  await respond({ [opened]: {} })
+  assert.equal((await read()).code, 'gitlab_response')
+  for (const invalid of [
+    { ...detail, source_project_id: 14 }, { ...detail, target_branch: 'other' },
+    { ...detail, web_url: `${project}/merge_requests/12/../../other` },
+    { ...detail, head_pipeline: {} },
+    { ...detail, head_pipeline: { ...pipeline, web_url: 'https://gitlab.example.invalid/group/other/-/pipelines/37' } },
+    { ...detail, head_pipeline: { ...pipeline, web_url: 'https://identity@gitlab.example.invalid/group/repo/-/pipelines/37' } },
+  ]) {
+    await withOpen(invalid)
+    const result = await read()
+    assert.equal(result.code, 'gitlab_response')
+    assert.ok(!JSON.stringify(result).includes('identity') && !JSON.stringify(result).includes(root))
+  }
+  assert.ok((await lookup()).every(args => args.length === 4 && args[3].startsWith(base)), '只能用 GET 查询当前项目 MR')
 })

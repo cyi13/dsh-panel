@@ -34,7 +34,7 @@ async function lstatOrNull(path) {
   try {
     return await fs.lstat(path)
   } catch (error) {
-    if (error.code === 'ENOENT' || error.code === 'ENOTDIR') return null
+    if (error.code === 'ENOENT') return null
     throw error
   }
 }
@@ -59,32 +59,33 @@ async function readCodeWorkspaceFolders(workspaceRoot) {
   let handle
   try {
     handle = await fs.open(manifestPath, fsConstants.O_RDONLY | fsConstants.O_NOFOLLOW | fsConstants.O_NONBLOCK)
-  } catch {
-    return null
+  } catch (error) {
+    if (error.code === 'ENOENT') return null
+    throw error
   }
   try {
     const stat = await handle.stat()
-    if (!stat.isFile() || stat.size > 1024 * 1024) return null
+    if (!stat.isFile() || stat.size > 1024 * 1024) throw new Error('工作区清单不可用。')
     const parsed = JSON.parse(await handle.readFile('utf8'))
-    if (!isRecord(parsed) || !Array.isArray(parsed.folders)) return null
+    if (!isRecord(parsed) || !Array.isArray(parsed.folders)) throw new Error('工作区清单格式无效。')
     const found = []
     for (const entry of parsed.folders) {
-      if (!isRecord(entry) || !isText(entry.path) || entry.path.includes('\0')) continue
+      if (!isRecord(entry) || !isText(entry.path) || entry.path.includes('\0')) throw new Error('工作区清单目录无效。')
       const candidate = isAbsolute(entry.path) ? entry.path : join(workspaceRoot, entry.path)
+      const label = isText(entry.name) && !isAbsolute(entry.name.trim()) ? entry.name.trim() : undefined
       let realPath
       try {
         realPath = await fs.realpath(candidate)
-        if (!(await fs.stat(realPath)).isDirectory()) continue
+        if (!(await fs.stat(realPath)).isDirectory()) throw new Error('不是目录。')
+        if (!(await hasGitMarker(realPath))) continue
       } catch {
+        // 清单里单个目录失效不能掩盖其他仓库，也不能把不可用路径交给 Git。
+        found.push({ repositoryId: stableRepositoryId(workspaceRoot, candidate), name: label ?? basename(candidate), path: null })
         continue
       }
-      if (!(await hasGitMarker(realPath))) continue
-      const name = isText(entry.name) ? entry.name.trim() : basename(realPath)
-      found.push({ repositoryId: stableRepositoryId(workspaceRoot, realPath), name, path: realPath })
+      found.push({ repositoryId: stableRepositoryId(workspaceRoot, realPath), name: label ?? basename(realPath), path: realPath })
     }
     return found
-  } catch {
-    return null
   } finally {
     await handle.close()
   }
@@ -97,16 +98,11 @@ async function readCodeWorkspaceFolders(workspaceRoot) {
  * 2) Multi-root folders declared in `workspace.code-workspace`;
  * 3) Direct child Git directories (e.g. task workspaces created under `~/DSH/workspaces`).
  */
-export async function discoverWorkspaceRepositories(workspacePath, signal) {
+export async function inspectWorkspaceRepositories(workspacePath, signal) {
   signal?.throwIfAborted()
-  if (!isText(workspacePath) || !isAbsolute(workspacePath)) return []
-  let root
-  try {
-    root = await fs.realpath(workspacePath)
-    if (!(await fs.stat(root)).isDirectory()) return []
-  } catch {
-    return []
-  }
+  if (!isText(workspacePath) || !isAbsolute(workspacePath)) throw new Error('工作区路径无效。')
+  const root = await fs.realpath(workspacePath)
+  if (!(await fs.stat(root)).isDirectory()) throw new Error('工作区不是目录。')
   signal?.throwIfAborted()
 
   if (await hasGitMarker(root)) {
@@ -119,7 +115,7 @@ export async function discoverWorkspaceRepositories(workspacePath, signal) {
     const out = []
     for (const item of items) {
       if (byPath.has(item.path) || byId.has(item.repositoryId)) continue
-      byPath.add(item.path)
+      if (item.path !== null) byPath.add(item.path)
       byId.add(item.repositoryId)
       out.push(item)
     }
@@ -130,12 +126,7 @@ export async function discoverWorkspaceRepositories(workspacePath, signal) {
   if (fromManifest && fromManifest.length > 0) return dedupe(fromManifest)
   signal?.throwIfAborted()
 
-  let entries
-  try {
-    entries = await fs.readdir(root, { withFileTypes: true })
-  } catch {
-    return []
-  }
+  const entries = await fs.readdir(root, { withFileTypes: true })
   const childNames = entries
     .filter(entry => entry.isDirectory() && !entry.name.startsWith('.'))
     .map(entry => entry.name)
@@ -145,12 +136,7 @@ export async function discoverWorkspaceRepositories(workspacePath, signal) {
   for (const name of childNames) {
     signal?.throwIfAborted()
     const candidate = join(root, name)
-    let realPath
-    try {
-      realPath = await fs.realpath(candidate)
-    } catch {
-      continue
-    }
+    const realPath = await fs.realpath(candidate)
     if (realPath !== candidate) continue
     if (!(await hasGitMarker(realPath))) continue
     discovered.push({ repositoryId: name, name, path: realPath })
@@ -158,29 +144,57 @@ export async function discoverWorkspaceRepositories(workspacePath, signal) {
   return dedupe(discovered)
 }
 
-/**
- * Persistent lightweight metadata store for DSH workspaces (e.g. saved baseBranch per repository).
- * Corrupt or missing files degrade gracefully to empty metadata.
- */
+/** 编辑器只用可打开的目录生成清单；找不到可用仓库时仍按原逻辑直接打开目录。 */
+export async function discoverWorkspaceRepositories(workspacePath, signal) {
+  try {
+    const repositories = await inspectWorkspaceRepositories(workspacePath, signal)
+    return repositories.filter(repository => repository.path !== null)
+  } catch (error) {
+    if (signal?.aborted) throw error
+    return []
+  }
+}
+
+/** Missing records are legacy workspaces; malformed records must not select GitLab's default branch. */
+export function storedBaseBranch(all, workspaceId, repositoryId) {
+  if (!Object.hasOwn(all, workspaceId)) return ''
+  const repositories = all[workspaceId]?.repositories
+  if (!isRecord(repositories)) return null
+  if (!Object.hasOwn(repositories, repositoryId)) return ''
+  const base = repositories[repositoryId]?.baseBranch
+  return isText(base) ? base.trim() : null
+}
+
+/** Persistent lightweight metadata store for DSH workspaces. */
 export function createWorkspaceMeta({ file }) {
   let writeChain = Promise.resolve()
+  const unsaved = new Map()
 
   async function readAll(signal) {
     try {
       const source = await fs.readFile(file, { encoding: 'utf8', signal })
       const parsed = JSON.parse(source)
-      if (!isRecord(parsed) || !isRecord(parsed.workspaces)) return {}
+      if (!isRecord(parsed) || (parsed.version !== undefined && parsed.version !== 1) || !isRecord(parsed.workspaces)) {
+        throw new Error('工作区元数据格式无效。')
+      }
       return parsed.workspaces
     } catch (error) {
-      if (error?.name === 'AbortError' || signal?.aborted) throw error
-      return {}
+      if (error.code === 'ENOENT') return {}
+      throw error
     }
   }
 
   function recordWorkspaceRepositories(workspaceId, repositories) {
     if (!isText(workspaceId) || !Array.isArray(repositories) || repositories.length === 0) return Promise.resolve()
+    // 登记已经完成；写入期间及失败后，不能把这些新仓库误认为没有基准记录的旧仓库。
+    unsaved.set(workspaceId, new Set(repositories.map(item => item.key)))
     const run = async () => {
       const all = await readAll()
+      for (const [id, workspace] of Object.entries(all)) {
+        if (!isRecord(workspace?.repositories) || Object.keys(workspace.repositories).some(key => storedBaseBranch(all, id, key) === null)) {
+          throw new Error('工作区基准分支记录损坏。')
+        }
+      }
       const existing = isRecord(all[workspaceId]) ? all[workspaceId] : {}
       const repoMap = isRecord(existing.repositories) ? { ...existing.repositories } : {}
       for (const item of repositories) {
@@ -201,6 +215,7 @@ export function createWorkspaceMeta({ file }) {
       try {
         await fs.writeFile(temp, `${JSON.stringify(next, null, 2)}\n`, { encoding: 'utf8', mode: 0o600 })
         await fs.rename(temp, file)
+        unsaved.delete(workspaceId)
       } catch (error) {
         await fs.rm(temp, { force: true }).catch(() => {})
         throw error
@@ -212,6 +227,7 @@ export function createWorkspaceMeta({ file }) {
 
   return {
     readAll,
+    isUnsaved: (workspaceId, repositoryId) => unsaved.get(workspaceId)?.has(repositoryId) === true,
     recordWorkspaceRepositories,
   }
 }

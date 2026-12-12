@@ -1,0 +1,5 @@
+.ddw-usage { display: grid; gap: 6px; min-width: 0; font-size: 12px; line-height: 1.5; color: var(--dsw-alias-label-secondary); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.ddw-usage-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 12px; color: var(--dsw-alias-label-primary); font-size: 14px; }
+.ddw-usage-warning { color: var(--dsw-alias-state-warn-primary); }
+.ddw-usage dl { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 115px), 1fr)); margin: 0; padding: 9px 12px; gap: 8px; border-radius: 8px; background: var(--dsw-alias-bg-layer-2); }
+.ddw-usage dd { margin: 0; color: var(--dsw-alias-label-primary); font-size: 14px; font-weight: 550; }

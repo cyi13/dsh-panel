@@ -8,6 +8,9 @@
 .ddw-recent button { display: grid; grid-template-columns: 16px minmax(0, 1fr) auto; align-items: center; gap: 8px; width: 100%; padding: 0 6px; border: 0; border-radius: var(--dsw-radius-md); background: transparent; color: var(--dsw-alias-label-primary); font: inherit; text-align: start; cursor: pointer; }
 .ddw-recent .ddw-recent-workspace { min-height: 26px; font-size: 12px; color: var(--dsw-alias-label-secondary); }
 .ddw-recent .ddw-recent-session { min-height: 32px; font-size: 14px; line-height: 20px; }
+.ddw-recent [data-ddw-activity] { padding-bottom: 6px; border-bottom: 1px solid var(--dsw-alias-border-l1); }
+.ddw-recent [data-ddw-activity] button { padding-block: 4px; }
+.ddw-recent-label small { display: block; font-size: 11px; line-height: 16px; color: var(--dsw-alias-label-secondary); }
 .ddw-recent button:hover:not([aria-disabled]) { background: var(--dsw-alias-interactive-bg-hover); }
 .ddw-recent button[aria-disabled] { cursor: default; }
 .ddw-recent button:focus-visible { outline: 2px solid var(--dsw-alias-brand-primary); outline-offset: -2px; }

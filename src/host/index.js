@@ -1,6 +1,6 @@
 import { homedir } from 'node:os'
 import { join } from 'node:path'
-import { createWorkspace, inspectRepository, inspectWorkspaceCopy, WorkspaceCreateError } from './create-workspace.js'
+import { createWorkspace, inspectRepository, inspectWorkspaceCleanup, inspectWorkspaceCopy, WorkspaceCreateError } from './create-workspace.js'
 import { editorRoute, registerEditor } from './editors.js'
 import { gitRoute, registerGit } from './git-actions.js'
 import { createRepositoryCatalog, RepositoryCatalogError } from './repository-catalog.js'
@@ -58,6 +58,19 @@ function registerCreation(ctx, { workspaceMeta }) {
           case 'catalog-scan': return json({ state: 'ready', ...await catalog.scan(data.path, signal) })
           case 'catalog-add-many': return json({ state: 'ready', repositories: await catalog.addMany(data.paths) })
           case 'catalog-remove': return json({ state: 'ready', repositories: await catalog.remove(data.path) })
+          case 'cleanup-check': {
+            if (!isText(data.workspaceId)) return json({ state: 'error', code: 'input' }, 400)
+            const workspace = registry.get(data.workspaceId)
+            if (!workspace) throw new WorkspaceCreateError('cleanup_unavailable')
+            const report = await inspectWorkspaceCleanup(root, workspace.path, {
+              signal,
+              async readRepositories() {
+                const all = await workspaceMeta.readAll(signal)
+                return Object.hasOwn(all, workspace.id) ? all[workspace.id]?.repositories : {}
+              },
+            })
+            return json({ state: 'ready', ...report })
+          }
           case 'copy-inspect': {
             if (!isText(data.workspaceId)) return json({ state: 'error', code: 'input' }, 400)
             const source = registry.get(data.workspaceId)
@@ -75,10 +88,14 @@ function registerCreation(ctx, { workspaceMeta }) {
                 return (await registry.create(path, name)).id
               },
             })
-            await workspaceMeta.recordWorkspaceRepositories(
-              workspace.workspaceId,
-              createdRepositories.map(({ name, base }) => ({ key: name, baseBranch: base })),
-            ).catch(() => {})
+            try {
+              await workspaceMeta.recordWorkspaceRepositories(
+                workspace.workspaceId,
+                createdRepositories.map(({ name, base }) => ({ key: name, baseBranch: base })),
+              )
+            } catch {
+              return json({ state: 'ready', workspace, metadataWarning: true }, 201)
+            }
             return json({ state: 'ready', workspace }, 201)
           }
           default: return json({ state: 'error', code: 'input' }, 400)

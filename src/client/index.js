@@ -1,15 +1,17 @@
 import { createElement as h } from 'react'
 import { panel } from './constants.js'
 import { followWorkspaceInEditor } from './editor-follow.js'
+import { makeEnvironment } from './environment.js'
 import { dictionaries } from './i18n.js'
 import { Icon } from './icons.js'
 import { makeOverview } from './overview.js'
 import { makeOpenWorkspace, makeRememberSession, makeWorkspaceSidebar, restoreWorkspaceExpansion } from './sidebar.js'
 import { createCardPins, createEditorPreference } from './storage.js'
+import { registerSwitcher } from './switcher.js'
 
 export default {
   inject: ['slots', 'layout', 'uiWorkspace', 'locale', 'contextMenus', 'connection', 'sessions', 'workspaces',
-    'uiSession.sessionStatus'],
+    'uiSession.sessionStatus', 'shortcuts'],
   apply(ctx) {
     ctx.effect(() => ctx.locale.register(panel, dictionaries))
     const t = ctx.locale.bind(panel)
@@ -33,6 +35,7 @@ export default {
     const gitMenu = { open: null, hasRepos: null }
     const editorNavigation = { enter: null }
     const openWorkspace = makeOpenWorkspace(ctx, memory, reveal, editorNavigation)
+    const switcher = registerSwitcher(ctx, openWorkspace, t)
 
     ctx.effect(() => ctx.contextMenus.register({
       id: panel, target: panel, order: 0,
@@ -61,6 +64,10 @@ export default {
       name: 'conversation.session.header.utilities', id: panel,
     }, makeRememberSession(memory)))
 
+    ctx.slots.inject('conversation.session.panel.environment.row', () => ctx.slots.register({
+      name: 'conversation.session.panel.environment.row', id: `${panel}-environment`, order: 15, locale: panel,
+    }, makeEnvironment(ctx, editorNavigation, editorPreference)))
+
     ctx.slots.inject('sidebar.panellist', () => ctx.slots.register({
       name: 'sidebar.panellist', id: panel, order: -10, label: () => t('overview'),
     }, ({ size }) => h(Icon, { name: 'board', size })))
@@ -86,7 +93,7 @@ export default {
       return () => { unsubscribe(); restore?.() }
     })
 
-    const Overview = makeOverview(ctx, memory, reveal, cardPins, editorPreference, copyMenu, gitMenu, openWorkspace)
+    const Overview = makeOverview(ctx, memory, reveal, cardPins, editorPreference, copyMenu, gitMenu, openWorkspace, switcher)
     ctx.slots.inject('main', () => {
       const dispose = ctx.slots.register({ name: 'main', key: panel, locale: panel }, Overview)
       if (chooseInitialPanel) {

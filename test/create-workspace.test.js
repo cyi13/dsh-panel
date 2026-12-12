@@ -6,7 +6,7 @@ import { devNull, tmpdir } from 'node:os'
 import { basename, dirname, join } from 'node:path'
 import { test } from 'node:test'
 import {
-  createWorkspace, inspectRepository, inspectWorkspaceCopy, WorkspaceCreateError,
+  createWorkspace, inspectRepository, inspectWorkspaceCleanup, inspectWorkspaceCopy, WorkspaceCreateError,
 } from '../src/host/create-workspace.js'
 
 function git(path, ...args) {
@@ -356,6 +356,126 @@ function addLegacyCheckout(repo, workspace, name, branch) {
   git(repo, 'worktree', 'add', ...(branch ? ['-b', branch] : ['--detach']), '--', path, 'HEAD')
   return path
 }
+
+const cleanup = (root, path, records = {}, signal) => inspectWorkspaceCleanup(root, path, {
+  signal, readRepositories: async () => records,
+})
+
+test('清理检查只读验证 linked 工作树与分支起始标记，按真实本地基准和唯一上游计算提交', async t => {
+  const parent = await fixture(t)
+  const root = join(parent, 'workspaces')
+  const source = await repo(parent, 'repo')
+  const branch = 'feature/task'
+  const { path } = await create(root, [selected(source)], () => 'workspace')
+  const checkout = join(path, 'repo')
+  const admin = git(checkout, 'rev-parse', '--absolute-git-dir')
+  const read = async () => cleanup(root, path, { repo: { baseBranch: 'main' } })
+  const original = { name: 'repo', branch, managed: true, clean: true, ahead: null, baseBranch: 'main', merged: true }
+  const before = await fs.readFile(join(admin, 'index'))
+  assert.deepEqual(await read(), { managed: true, extraFiles: false, repositories: [original] })
+  assert.deepEqual(await fs.readFile(join(admin, 'index')), before)
+  git(checkout, 'remote', 'add', 'team', 'https://example.invalid/group/repo.git')
+  git(checkout, 'config', `branch.${branch}.remote`, 'team')
+  git(checkout, 'config', `branch.${branch}.merge`, 'refs/heads/review')
+  git(checkout, '-c', 'user.name=Fixture', '-c', 'user.email=fixture@localhost', 'commit', '--allow-empty', '-m', 'additional change')
+  assert.deepEqual((await read()).repositories[0], { ...original, merged: false }, '跟踪引用尚未下载不能当成已推送')
+  git(checkout, 'update-ref', 'refs/remotes/team/review', 'main')
+  const refs = git(checkout, 'show-ref', '--head')
+  const worktrees = git(source, 'worktree', 'list', '--porcelain')
+  const log = git(checkout, 'reflog', 'show', branch)
+  assert.deepEqual((await read()).repositories[0], { ...original, merged: false, ahead: 1 })
+  assert.equal(git(checkout, 'show-ref', '--head'), refs)
+  assert.equal(git(source, 'worktree', 'list', '--porcelain'), worktrees)
+  assert.equal(git(checkout, 'reflog', 'show', branch), log)
+  git(checkout, 'update-ref', 'refs/remotes/team/review', 'HEAD')
+  assert.equal((await read()).repositories[0].ahead, 0)
+  git(checkout, 'config', '--add', `branch.${branch}.merge`, 'refs/heads/ambiguous')
+  assert.equal((await read()).repositories[0].ahead, null)
+  const noBase = (await cleanup(root, path)).repositories[0]
+  assert.equal(noBase.baseBranch, null)
+  assert.equal(noBase.merged, null)
+  const missingBase = (await cleanup(root, path, { repo: { baseBranch: 'missing' } })).repositories[0]
+  assert.equal(missingBase.merged, null)
+  git(checkout, 'checkout', '--detach', '--quiet')
+  const detached = await read()
+  assert.equal(detached.managed, false)
+  assert.equal(detached.repositories[0].branch, null)
+  assert.equal(detached.repositories[0].ahead, null)
+})
+
+test('清理检查保留未跟踪、忽略、隐藏、空目录、暂存和索引掩盖的改动，不运行外部过滤器', async t => {
+  const parent = await fixture(t)
+  const root = join(parent, 'workspaces')
+  const source = await repo(parent, 'repo', { '.gitignore': 'ignored\n', '.gitattributes': 'source.txt filter=fixture\n' })
+  const { path } = await create(root, [selected(source)], () => 'workspace')
+  const checkout = join(path, 'repo')
+  const read = async () => (await cleanup(root, path)).repositories[0]
+  for (const name of ['untracked', 'ignored', '.hidden']) {
+    const file = join(checkout, name)
+    await fs.writeFile(file, 'keep')
+    assert.equal((await read()).clean, false, name)
+    assert.equal(await fs.readFile(file, 'utf8'), 'keep')
+    assert.equal(await fs.realpath(file), file)
+    await fs.unlink(file)
+  }
+  const empty = join(checkout, 'empty')
+  await fs.mkdir(empty)
+  assert.equal((await read()).clean, false)
+  assert.equal(await fs.realpath(empty), empty)
+  await fs.rmdir(empty)
+  for (const flag of ['skip-worktree', 'assume-unchanged']) {
+    git(checkout, 'update-index', `--${flag}`, 'source.txt')
+    assert.equal((await read()).clean, false)
+    git(checkout, 'update-index', `--no-${flag}`, 'source.txt')
+  }
+  const file = join(checkout, 'source.txt')
+  await fs.writeFile(file, 'staged')
+  assert.equal((await read()).clean, false)
+  git(checkout, 'add', 'source.txt')
+  assert.equal((await read()).clean, false)
+  const marker = join(parent, 'external-executed')
+  const external = `printf MARKER > '${marker}'; cat`
+  git(checkout, 'config', 'filter.fixture.clean', external)
+  git(checkout, 'config', 'filter.fixture.required', 'true')
+  git(checkout, 'config', 'core.fsmonitor', external)
+  await fs.utimes(file, new Date(0), new Date(0))
+  const index = join(git(checkout, '-c', 'core.fsmonitor=false', 'rev-parse', '--absolute-git-dir'), 'index')
+  const before = await fs.readFile(index)
+  assert.equal((await read()).clean, false)
+  assert.deepEqual(await fs.readFile(index), before)
+  assert.equal(await fs.readFile(file, 'utf8'), 'staged')
+  await assert.rejects(fs.lstat(marker), { code: 'ENOENT' })
+})
+
+test('目录同名、无标记、额外文件、缺失仓库或链接替换均不当成可清理；检查可取消', async t => {
+  const { parent, root, path } = await legacyWorkspace(t)
+  const source = await repo(parent, 'repo')
+  const plain = await cleanup(root, source)
+  assert.deepEqual(plain, { managed: false, extraFiles: false, repositories: [] })
+  addLegacyCheckout(source, path, 'repo', 'manually-created')
+  const fake = await cleanup(root, path, { repo: { baseBranch: 'main' } })
+  assert.equal(fake.managed, false)
+  assert.equal(fake.repositories[0].managed, false)
+  assert.equal(fake.repositories[0].branch, 'manually-created')
+  const created = await create(root, [selected(source)], () => 'new')
+  await fs.writeFile(join(created.path, '.hidden'), 'keep')
+  const extra = await cleanup(root, created.path)
+  assert.equal(extra.extraFiles, true)
+  assert.equal(extra.repositories[0].managed, true)
+  await fs.symlink(source, join(created.path, 'alias'))
+  const damaged = await cleanup(root, created.path, { repo: { baseBranch: 'main' }, alias: { baseBranch: 'main' }, missing: { baseBranch: 'main' } })
+  assert.equal(damaged.managed, false)
+  assert.equal(damaged.repositories.length, 3)
+  assert.deepEqual(damaged.repositories.filter(item => item.unavailable).map(item => item.name), ['alias', 'missing'])
+  assert.ok(!JSON.stringify(damaged).includes(parent))
+  const alias = join(root, workspaceName())
+  await fs.symlink(created.path, alias)
+  await assert.rejects(cleanup(root, alias), expected('cleanup_unavailable'))
+  await assert.rejects(cleanup(root, created.path, { [source]: { baseBranch: 'main' } }), expected('cleanup_unavailable'))
+  const abort = new AbortController()
+  abort.abort()
+  await assert.rejects(cleanup(root, created.path, {}, abort.signal), { name: 'AbortError' })
+})
 
 test('可从已登记的普通 Git 根复制，无需专属根且不扫描 Git 根下的仓库', async t => {
   const parent = await fixture(t)

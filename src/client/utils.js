@@ -19,30 +19,16 @@ export function workspaceSessions(workspace, summaries, archived) {
     .filter(summary => ordinary(summary) && !archived.has(summary.id))
 }
 
-export function recentWorkspaces(workspaces, summaries, archivedIds, currentWorkspaceId) {
-  const archived = new Set(archivedIds)
-  return workspaces.filter(workspace => workspace.workspaceId !== currentWorkspaceId).map(workspace => {
-    const rows = workspaceSessions(workspace, summaries, archived)
-    const updatedAt = rows.reduce((latest, row) => Math.max(latest, row.updatedAt), -Infinity)
-    return { workspace, rows, updatedAt }
-  }).filter(item => item.rows.length > 0).sort((a, b) => b.updatedAt - a.updatedAt).slice(0, 5)
-}
-
-export function workspaceActivities(rows, statuses) {
-  const limit = 2
-  const waiting = []
-  const running = []
-  const recent = []
-  for (const row of rows) {
-    const state = sessionState(row, statuses)
-    if (state === 'waiting') waiting.push({ row, state })
-    else if (state === 'running') running.push({ row, state })
-    else recent.push({ row, state })
+export function matchingSessions(cards, state, term = '', workspaceMatches) {
+  const matches = []
+  for (const card of cards) {
+    for (const row of card.rows) {
+      if (state && row.state !== state) continue
+      if (term && !workspaceMatches?.has(card) && !row.title.toLowerCase().includes(term)) continue
+      matches.push({ card, row })
+    }
   }
-  const newestFirst = (a, b) => b.row.updatedAt - a.row.updatedAt
-  const items = [...waiting.sort(newestFirst), ...running.sort(newestFirst)].slice(0, limit)
-  if (items.length < limit) items.push(...recent.sort(newestFirst).slice(0, limit - items.length))
-  return { items, more: Math.max(0, waiting.length + running.length - limit) }
+  return matches.sort((a, b) => b.row.updatedAt - a.row.updatedAt)
 }
 
 export function firstSession(rows, rememberedId, pinnedIds) {
@@ -61,9 +47,9 @@ export function buildBoard(workspaces, summaries, statuses, archivedIds) {
     let latest
     const rows = []
     for (const summary of workspaceSessions(workspace, summaries, archived)) {
-      const row = { id: summary.id, title: summary.displayTitle, updatedAt: summary.updatedAt }
-      rows.push(row)
       const state = sessionState(summary, statuses)
+      const row = { id: summary.id, title: summary.displayTitle, updatedAt: summary.updatedAt, state }
+      rows.push(row)
       if (state !== 'idle') ++counts[state]
       if (!latest || row.updatedAt > latest.updatedAt) latest = row
     }
@@ -96,7 +82,9 @@ export function Badge({ state, children }) {
   return h('span', { className: 'ddw-badge', 'data-tone': state }, h('span', { className: 'ddw-dot', 'aria-hidden': true }), children)
 }
 
-export function Summary({ counts, t }) {
+export function Summary({ counts, t, onSelect, disabled }) {
   return h('span', { className: 'ddw-badges' }, ...activeStates.filter(state => counts[state] > 0).map(state =>
-    h(Badge, { key: state, state }, t(`count.${state}`, { n: counts[state] }))))
+    h('button', { key: state, type: 'button', className: 'ddw-inline', disabled,
+      'data-ddw-state': state, onClick: () => onSelect(state) },
+    h(Badge, { state }, t(`count.${state}`, { n: counts[state] })))))
 }

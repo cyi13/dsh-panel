@@ -1,0 +1,18 @@
+.ddw-environment { display: grid; min-width: 0; gap: 6px; padding-block: 4px; color: var(--dsw-alias-label-secondary); font-size: 12px; line-height: 1.5; overflow-wrap: anywhere; }
+.ddw-environment ul { display: grid; gap: 6px; list-style: none; margin: 0; padding: 0; }
+.ddw-environment li, .ddw-env-actions, .ddw-env-flags { display: flex; align-items: center; flex-wrap: wrap; gap: 2px 8px; }
+.ddw-environment strong { color: var(--dsw-alias-label-primary); font-weight: 550; }
+.ddw-env-head, .ddw-env-head > span, .ddw-env-branch, .ddw-environment button { display: flex; align-items: center; gap: 4px; }
+.ddw-env-head { justify-content: space-between; }
+.ddw-env-head progress { width: 32px; height: 4px; accent-color: var(--dsw-alias-brand-primary); }
+.ddw-environment svg { flex: none; }
+.ddw-env-flags { flex-basis: 100%; font-size: 11px; }
+.ddw-env-dirty { color: var(--dsw-alias-state-warn-primary); }
+.ddw-env-error { color: var(--dsw-alias-state-error-primary); }
+.ddw-environment button { border: 0; border-radius: 6px; background: transparent; padding: 5px; color: inherit; font: inherit; cursor: pointer; }
+.ddw-env-actions { gap: 6px; }
+.ddw-env-actions button { border: 1px solid var(--dsw-alias-border-l1); color: var(--dsw-alias-label-primary); padding: 4px 7px; }
+.ddw-environment button:hover:not(:disabled) { background: var(--dsw-alias-bg-layer-2); }
+.ddw-environment button:focus-visible { outline: 2px solid var(--dsw-alias-brand-primary); outline-offset: 1px; }
+.ddw-environment button:disabled { opacity: .6; cursor: wait; }
+.ddw-env-dialog { display: contents; color: var(--dsw-alias-label-primary); }

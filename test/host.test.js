@@ -7,6 +7,8 @@ import { dirname, join } from 'node:path'
 import { test } from 'node:test'
 import { apply, creationRoute, editorRoute, inject } from '../src/host/index.js'
 import { gitRoute } from '../src/host/git-actions.js'
+import { resolveEditorTarget } from '../src/host/editors.js'
+import { discoverWorkspaceRepositories } from '../src/host/workspace-repos.js'
 
 function fakeHost(list = () => [], create = () => assert.fail('这次请求不应该登记工作区')) {
   const apiRoutes = new Map()
@@ -108,6 +110,17 @@ test('编辑器入口只接受回环同源页面的固定动作和登记 ID', as
   for (const body of [follow, open]) {
     await expectJSON(await fakeHost().editor.fetch(editorRequest(body)), 404, { state: 'error', code: 'workspace_unavailable' })
   }
+})
+
+test('编辑器发现不把失效目录写入生成清单，普通或缺失目录仍直接打开目录', async t => {
+  const root = await fs.realpath(await tempDir(t))
+  const missing = join(root, 'missing')
+  const options = { targetMode: 'code-workspace', generatedDir: join(root, 'generated') }
+  assert.equal(await resolveEditorTarget(root, options), root)
+  assert.equal(await resolveEditorTarget(missing, options), missing)
+  await fs.writeFile(join(root, 'workspace.code-workspace'), JSON.stringify({ folders: [{ path: missing }] }))
+  assert.deepEqual(await discoverWorkspaceRepositories(root), [])
+  await assert.rejects(fs.access(options.generatedDir), { code: 'ENOENT' })
 })
 
 test('手动打开走稳定版 VS Code，优先使用登记根目录的普通清单文件', async t => {
@@ -258,7 +271,7 @@ test('创建入口拒绝无浏览器来源、跨来源、非 JSON 和坏请求',
   await expectJSON(await invoke({ ...content, ...origin }, '{"action":"unknown"}'), 400, malformed)
 })
 
-test('独立创建、常用仓库、复制来源与 Git 状态打通并自动记录基准分支', async t => {
+async function creationFixture(t) {
   const root = await fs.realpath(await tempDir(t))
   setEnv(t, 'HOME', root)
   const source = join(root, 'fixture-repo')
@@ -270,6 +283,48 @@ test('独立创建、常用仓库、复制来源与 Git 状态打通并自动记
   await fs.writeFile(join(source, 'fixture.txt'), 'fixture content')
   git('add', 'fixture.txt')
   git('-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid', 'commit', '--quiet', '--message=Fixture')
+  return { root, source, git }
+}
+
+const post = (route, handler, body) => handler.fetch(new Request(`http://localhost${route}`, {
+  method: 'POST',
+  headers: { origin: 'http://localhost', 'sec-fetch-site': 'same-origin', 'content-type': 'application/json' },
+  body: JSON.stringify(body),
+}))
+
+test('登记成功后基准持久化失败返回 201 与提示，不能把该仓库当成旧工作区创建 MR', async t => {
+  const { root, source } = await creationFixture(t)
+  const file = join(root, 'DSH', 'panel-meta.json')
+  const rename = fs.rename
+  t.mock.method(fs, 'rename', async (from, to) => {
+    if (to === file) throw Object.assign(new Error(`写入失败: ${root}`), { code: 'EACCES' })
+    return rename(from, to)
+  })
+  const registered = []
+  const { creation, git } = fakeHost(() => registered, async (path, title) => {
+    const workspace = { path, title, id: 'created' }
+    registered.push(workspace)
+    return workspace
+  })
+  const response = await post(creationRoute, creation, {
+    action: 'create', name: '保存失败', repositories: [{ path: source, base: 'main', branch: 'feature/partial' }],
+  })
+  assert.equal(registered.length, 1)
+  await expectJSON(response, 201, {
+    state: 'ready', workspace: { workspaceId: 'created', path: registered[0].path }, metadataWarning: true,
+  })
+  await assert.rejects(fs.access(file), { code: 'ENOENT' })
+  const read = async action => (await post(gitRoute, git, {
+    action, workspaceId: 'created', repositoryId: 'fixture-repo', expectedBranch: 'feature/partial',
+  })).json()
+  const [row] = (await read('status')).repositories
+  assert.equal(row.branch, 'feature/partial')
+  assert.equal(row.metadataError, true)
+  assert.equal((await read('mr-open-or-create')).code, 'metadata_unavailable')
+})
+
+test('独立创建、常用仓库、复制来源与 Git 状态打通并自动记录基准分支', async t => {
+  const { root, source, git } = await creationFixture(t)
   const existing = { id: 'fixture-existing', path: source, title: '既有工作区' }
   let registration
   const { creation, git: gitHandler } = fakeHost(() => registration ? [registration, existing] : [existing], async (path, name) => {
@@ -278,11 +333,6 @@ test('独立创建、常用仓库、复制来源与 Git 状态打通并自动记
     return registration
   })
   const clientRoot = join(root, 'untrusted-output')
-  const post = (route, handler, body) => handler.fetch(new Request(`http://localhost${route}`, {
-    method: 'POST',
-    headers: { origin: 'http://localhost', 'sec-fetch-site': 'same-origin', 'content-type': 'application/json' },
-    body: JSON.stringify(body),
-  }))
   const postCreation = body => post(creationRoute, creation, body)
   await expectJSON(await postCreation({ action: 'catalog-list' }), 200, { state: 'ready', repositories: [] })
   await expectJSON(await postCreation({ action: 'catalog-scan', path: root }), 200, {
@@ -308,6 +358,21 @@ test('独立创建、常用仓库、复制来源与 Git 状态打通并自动记
   assert.equal(createdRepo.branch, 'feature/fixture')
   assert.equal(createdRepo.baseBranch, 'main')
   assert.equal(createdRepo.mrTarget, 'main')
+
+  const check = workspaceId => postCreation({ action: 'cleanup-check', workspaceId, path: clientRoot })
+  await expectJSON(await check('fixture-workspace'), 200, {
+    state: 'ready', managed: true, extraFiles: false,
+    repositories: [{ name: 'fixture-repo', branch: 'feature/fixture', managed: true, clean: true, ahead: null, baseBranch: 'main', merged: true }],
+  })
+  await expectJSON(await check(existing.id), 200, { state: 'ready', managed: false, extraFiles: false, repositories: [] })
+  assert.equal((await (await check('not-registered')).json()).code, 'cleanup_unavailable')
+  assert.equal((await (await check('')).json()).code, 'input')
+  assert.equal((await (await postCreation({ action: 'cleanup', workspaceId: 'fixture-workspace' })).json()).code, 'input')
+  const metaFile = join(root, 'DSH', 'panel-meta.json')
+  await fs.writeFile(metaFile, `invalid ${root}`)
+  const unreadable = await (await check('fixture-workspace')).json()
+  assert.equal(unreadable.code, 'cleanup_unavailable')
+  assert.ok(!JSON.stringify(unreadable).includes(root))
 
   await expectJSON(await postCreation({ action: 'copy-inspect', workspaceId: existing.id, path: clientRoot }), 200, {
     state: 'ready', title: '既有工作区', repositories: [{ path: source, name: 'fixture-repo', branches: ['feature/fixture', 'main'], suggestedBase: 'main' }],

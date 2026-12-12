@@ -1,5 +1,7 @@
 import { createElement as h, useEffect, useRef, useState } from 'react'
 import { gitRoute, gitTargetKey } from './constants.js'
+import { Delivery } from './delivery.js'
+import { GitHistory, useGitHistory } from './git-history.js'
 import { Icon } from './icons.js'
 
 const progressType = 'application/x-ndjson'
@@ -85,8 +87,19 @@ function RemoteChoice({ action, remotes, onRequest, onCancel, t }) {
   h('button', { type: 'button', className: 'ddw-control ddw-control-sm', onClick: onCancel }, t('gitCancel')))
 }
 
-function GitPreview({ action, preview, onRequest, onCancel, t }) {
+function GitPreview({ action, preview, onRequest, onCancel, title, t }) {
   const { sourceBranch, sourceCommit, targetBranch, remote, token } = preview
+  if (action === 'mr-open-or-create') {
+    return h('div', { className: 'ddw-git-detail', role: 'group', 'aria-label': t('mrReview') },
+      h('strong', { className: 'ddw-warn' }, t('mrReview')),
+      h('div', { className: 'ddw-git-preview-refs' }, `${remote}/${preview.remoteSourceBranch} → ${targetBranch}`),
+      h('div', null, t('gitProgress.mrRemoteDiffers', { localCommit: sourceCommit.slice(0, 8), remoteCommit: preview.remoteCommit.slice(0, 8) })),
+      h('div', { className: 'ddw-git-detail-actions' },
+        h('button', { type: 'button', className: 'ddw-control ddw-control-sm', onClick: onCancel }, t('gitCancel')),
+        h('button', { type: 'button', className: 'ddw-control ddw-control-sm', onClick: () => onRequest('push-preview') }, t('gitPreflightPush')),
+        h('button', { type: 'button', className: 'ddw-control ddw-control-sm ddw-primary',
+          onClick: () => onRequest(action, { expectedBranch: sourceBranch, title, token }) }, t('mrUseRemote'))))
+  }
   const target = `${remote}/${targetBranch}`
   const isPush = action === 'push-preview'
   const confirmAction = isPush ? 'push' : 'merge'
@@ -136,9 +149,18 @@ export function GitPanel({ card, statuses, loading, statusError, onClose, onChan
   const closeRef = useRef(null)
   const followUpRef = useRef(null)
   const triggerRef = useRef(null)
+  const batchFocus = useRef(false)
   const repositories = statuses ?? []
   const target = targetBranch.trim() || 'test'
   const failed = statusError === true && repositories.length === 0
+  const { history, record } = useGitHistory(workspaceId)
+
+  async function request(body, onProgress) {
+    const repository = repositories.find(item => item.repositoryId === body.repositoryId)
+    const data = await gitRequest(body, onProgress)
+    record(body, data, repositoryLabel(repository))
+    return data
+  }
 
   function repositoryLabel(repository) {
     return repositories.some(item => item.name === repository.name && item.repositoryId !== repository.repositoryId)
@@ -160,6 +182,10 @@ export function GitPanel({ card, statuses, loading, statusError, onClose, onChan
 
   useEffect(() => {
     if (busy) dialogRef.current?.focus()
+    else if (batchFocus.current) {
+      batchFocus.current = false
+      dialogRef.current?.querySelector('[data-ddw-batch-result]')?.focus()
+    }
     else if (followUp) followUpRef.current?.focus()
     else if (triggerRef.current?.isConnected) triggerRef.current.focus()
     else if (!dialogRef.current?.contains(document.activeElement) || document.activeElement === dialogRef.current) closeRef.current?.focus()
@@ -179,7 +205,8 @@ export function GitPanel({ card, statuses, loading, statusError, onClose, onChan
       return
     }
     if (event.key !== 'Tab') return
-    const controls = [...event.currentTarget.querySelectorAll('button:enabled, input:enabled, select:enabled')]
+    const controls = [...event.currentTarget.querySelectorAll('button:enabled, input:enabled, select:enabled, summary, a[href], textarea:enabled')]
+      .filter(element => element.getClientRects().length > 0)
     const first = controls[0]
     const last = controls.at(-1)
     const active = document.activeElement
@@ -197,7 +224,7 @@ export function GitPanel({ card, statuses, loading, statusError, onClose, onChan
     setBusy({ repositoryId, action })
     setNotice(null)
     setFollowUp(null)
-    const data = await gitRequest({ action, workspaceId, repositoryId, ...args }, event => {
+    const data = await request({ action, workspaceId, repositoryId, ...args }, event => {
       const entry = { ...event, at: Date.now() }
       setTrace(current => ({ ...current, entries: [...current.entries, entry] }))
     })
@@ -210,7 +237,7 @@ export function GitPanel({ card, statuses, loading, statusError, onClose, onChan
     if (data.state !== 'ready') {
       const unknown = data.code === 'network' || data.code === 'response'
       show('error', data.message || t(unknown ? 'gitResultUnknown' : 'gitActionFailed'))
-      if (data.code === 'source_changed') onChanged?.()
+      if (['source_changed', 'preview_stale', 'metadata_unavailable'].includes(data.code)) onChanged?.()
       return
     }
     if (data.preview) {
@@ -223,6 +250,7 @@ export function GitPanel({ card, statuses, loading, statusError, onClose, onChan
       const text = t(data.mr.created ? 'mrCreated' : 'mrFound', { iid: data.mr.iid })
       show('ok', `${text} · ${t('mrBranchUsed', { branch: data.sourceBranch })}`, data.mr.url)
       window.open(data.mr.url, '_blank', 'noopener')
+      onChanged?.()
       return
     }
     const result = data.result
@@ -276,6 +304,11 @@ export function GitPanel({ card, statuses, loading, statusError, onClose, onChan
           onClick: () => { triggerRef.current = null; setFollowUp(null); onChanged?.() },
         }, h(Icon, { name: 'refresh', size: 13 }), t('gitRefresh'))),
       h('div', { className: 'ddw-git-body' },
+        h(Delivery, { card, repositories, repositoryLabel, target, request, busy, loading, onChanged, t,
+          onStart: () => { triggerRef.current = null; setBusy({ action: 'batch' }); setFollowUp(null); setNotice(null); setTrace(null) },
+          onEnd: () => { batchFocus.current = true; setBusy(null) },
+        }),
+        h(GitHistory, { history, t }),
         missingTraceRow && h(GitProgressLog, { trace, busy, showRepository: true, t }),
         notice && !repositories.some(item => item.repositoryId === notice.repositoryId)
           && h(ActionNotice, { notice, showRepository: true, t }),
@@ -292,7 +325,7 @@ export function GitPanel({ card, statuses, loading, statusError, onClose, onChan
           const rowTrace = trace?.repositoryId === repositoryId ? trace : null
           const rowNotice = notice?.repositoryId === repositoryId ? notice : null
           const step = followUp?.repositoryId === repositoryId ? followUp : null
-          const blocked = Boolean(busy) || repository.unavailable
+          const blocked = Boolean(busy) || loading || repository.unavailable
           const noBranch = repository.branch === null
           const onRequest = (action, args) => { void runAction(repository, action, args, true) }
           const begin = (action, args) => event => {
@@ -315,7 +348,8 @@ export function GitPanel({ card, statuses, loading, statusError, onClose, onChan
                     ? t('gitUpstream', { branch: repository.upstream }) : t('gitNoUpstream')),
                   repository.ahead > 0 && h('span', { className: 'ddw-git-chip' }, t('gitAhead', { n: repository.ahead })),
                   repository.behind > 0 && h('span', { className: 'ddw-git-chip' }, t('gitBehind', { n: repository.behind })),
-                  h('span', { className: 'ddw-meta' }, t('mrBase', { branch: repository.mrTarget || t('mrDefaultTarget') }))),
+                  repository.metadataError ? h('span', { className: 'ddw-error' }, t('mrMetadataError'))
+                    : h('span', { className: 'ddw-meta' }, t('mrBase', { branch: repository.mrTarget || t('mrDefaultTarget') }))),
                 repository.unavailable && h('p', { className: 'ddw-error ddw-git-reason' }, repository.reason)),
               h('div', { className: 'ddw-git-actions' },
                 h('button', {
@@ -327,8 +361,8 @@ export function GitPanel({ card, statuses, loading, statusError, onClose, onChan
                   onClick: begin('push-preview'),
                 }, t('gitPush')),
                 h('button', {
-                  type: 'button', className: 'ddw-control ddw-control-sm', disabled: blocked || noBranch,
-                  title: t('mrOpenOrCreateHint'),
+                  type: 'button', className: 'ddw-control ddw-control-sm', disabled: blocked || noBranch || repository.metadataError,
+                  title: t(repository.metadataError ? 'mrMetadataError' : 'mrOpenOrCreateHint'),
                   onClick: begin('mr-open-or-create', { expectedBranch: repository.branch, title: card.title }),
                 }, h(Icon, { name: 'search', size: 13 }), t('mrOpenOrCreate')),
                 h('button', {
@@ -345,7 +379,7 @@ export function GitPanel({ card, statuses, loading, statusError, onClose, onChan
                 t('mrOpen'))),
             step && h('div', { ref: followUpRef, tabIndex: -1 }, step.remotes
               ? h(RemoteChoice, { action: step.action, remotes: step.remotes, onRequest, onCancel, t })
-              : h(GitPreview, { action: step.action, preview: step.preview, onRequest, onCancel, t })))
+              : h(GitPreview, { action: step.action, preview: step.preview, title: card.title, onRequest, onCancel, t })))
         }))),
       h('footer', { className: 'ddw-git-footer' },
         h('p', { className: 'ddw-meta' }, t('gitHint')))))

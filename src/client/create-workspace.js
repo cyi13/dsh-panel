@@ -2,6 +2,7 @@ import { createElement as h, useEffect, useMemo, useRef, useState } from 'react'
 import { creationRoute } from './constants.js'
 import { dictionaries } from './i18n.js'
 import { Icon } from './icons.js'
+import { inspectTemplate, readTemplates, rememberTarget, templateFromForm, validTargetBranch, writeTemplates } from './templates.js'
 import { Search } from './utils.js'
 
 async function creationRequest(body, signal) {
@@ -27,11 +28,11 @@ export function createWorkspaceOperation() {
       return () => listeners.delete(listener)
     },
     clear() { if (snapshot?.state !== 'creating') set(null) },
-    async run(body, owner) {
+    async run({ targetBranch, ...body }, owner) {
       if (snapshot?.state === 'creating') return
       const detail = { name: body.name, owner, action: 'create' }
       set({ ...detail, state: 'creating' })
-      try { set({ ...await creationRequest(body), ...detail }) }
+      try { set({ ...rememberTarget(await creationRequest(body), targetBranch), ...detail }) }
       catch { set({ ...detail, state: 'error', code: 'unknown' }) }
     },
   }
@@ -243,11 +244,72 @@ export function RepositoryCatalogPanel({ renderFactorySlot, onClose, t, language
     }))
 }
 
+function TemplatePanel({ repositories, targetBranch, canSave, onApply, t }) {
+  const [items, setItems] = useState(() => {
+    try { return readTemplates(window.localStorage) }
+    catch { return null }
+  })
+  const [name, setName] = useState('')
+  const [selected, setSelected] = useState('')
+  const [notice, setNotice] = useState(null)
+  if (items === null) return h('div', { role: 'alert', className: 'ddw-error' }, t('templateReadFailed'))
+  const choice = items.find(item => item.name === selected)
+  const enabled = canSave && Boolean(name.trim())
+
+  function update(remove) {
+    const template = remove ? choice : templateFromForm(name, targetBranch, repositories)
+    if (!remove && items.some(item => item.name === template.name)) {
+      setNotice({ error: true, key: 'templateDuplicate' })
+      return
+    }
+    const next = remove ? items.filter(item => item !== choice) : [...items, template]
+    try { writeTemplates(window.localStorage, items, next) }
+    catch { setNotice({ error: true, key: 'templateWriteFailed' }); return }
+    setItems(next)
+    setSelected(remove ? '' : template.name)
+    if (!remove) setName('')
+    setNotice({ key: remove ? 'templateDeleted' : 'templateSaved', name: template.name })
+  }
+
+  return h('fieldset', { className: 'ddw-repository ddw-library' },
+    h('legend', null, t('templates')),
+    h('span', { className: 'ddw-meta' }, t('templateHint')),
+    items.length > 0 && h('div', { className: 'ddw-field-grid' },
+      h('label', null, t('templateSelect'), h('select', {
+        value: selected, 'data-ddw-template-select': true,
+        onChange: event => { setSelected(event.target.value); setNotice(null) },
+      }, h('option', { value: '', disabled: true }, t('templateSelect')),
+      items.map(item => h('option', { key: item.name, value: item.name }, item.name)))),
+      h('div', { className: 'ddw-actions', style: { alignSelf: 'end' } },
+        h('button', {
+          type: 'button', className: 'ddw-control', disabled: !choice,
+          onClick: async () => {
+            setNotice(null)
+            if (await onApply(choice)) setNotice({ key: 'templateApplied', name: choice.name })
+          },
+        }, t('templateApply')),
+        h('button', { type: 'button', className: 'ddw-control', disabled: !choice, onClick: () => update(true) }, t('templateDelete')))),
+    h('div', { className: 'ddw-field-grid ddw-copy-source' },
+      h('label', null, t('templateName'), h('input', {
+        value: name, 'data-ddw-template-name': true,
+        onChange: event => { setName(event.target.value); setNotice(null) },
+        onKeyDown: event => {
+          if (event.key !== 'Enter' || event.nativeEvent.isComposing) return
+          event.preventDefault()
+          if (enabled) update(false)
+        },
+      })),
+      h('button', { type: 'button', className: 'ddw-control', disabled: !enabled, onClick: () => update(false) }, t('templateSave'))),
+    notice && h('span', { className: notice.error ? 'ddw-error' : 'ddw-meta', role: notice.error ? 'alert' : 'status' },
+      t(notice.key, { name: notice.name })))
+}
+
 export function CreateWorkspaceForm({ renderFactorySlot, operation, sources, copyIntent, onCancel, onCreate, t, language }) {
   const copySourceId = copyIntent?.workspaceId
   const choosingSource = Boolean(copyIntent && !copySourceId && sources.length)
   const [name, setName] = useState('')
   const [sharedBranch, setSharedBranch] = useState('')
+  const [targetBranch, setTargetBranch] = useState('')
   const [repositories, setRepositories] = useState([])
   const [picking, setPicking] = useState(false)
   const [inspecting, setInspecting] = useState(copySourceId ? 'copy-inspect' : null)
@@ -266,7 +328,7 @@ export function CreateWorkspaceForm({ renderFactorySlot, operation, sources, cop
   }, [sources])
   const busy = operation?.state === 'creating' ? 'create' : inspecting
   const error = inspectError ?? (operation?.state === 'error' ? operation : null)
-  const unknownResult = error?.action === 'create' && error.code === 'unknown'
+  const unknownResult = operation?.action === 'create' && operation.code === 'unknown'
   useEffect(() => {
     if (copySourceId) void prepare({ action: 'copy-inspect', workspaceId: copySourceId })
     return () => { pending.current?.abort(); pending.current = null }
@@ -279,7 +341,10 @@ export function CreateWorkspaceForm({ renderFactorySlot, operation, sources, cop
   useEffect(() => { if (copiedFrom !== null) branchInput.current?.focus() }, [copiedFrom])
 
   const branchFor = repo => repo.branch.trim() || sharedBranch.trim()
-  const ready = name.trim() !== '' && repositories.length > 0 && repositories.every(repo => branchFor(repo))
+  const target = targetBranch.trim()
+  const invalidTarget = Boolean(target) && !validTargetBranch(target)
+  const canSave = !invalidTarget && repositories.length > 0 && repositories.every(repo => repo.base)
+  const ready = canSave && name.trim() !== '' && repositories.every(repo => branchFor(repo))
   const updateRepository = (path, changes) => setRepositories(current => current.map(repo =>
     repo.path === path ? { ...repo, ...changes } : repo))
   const invalid = (repo, field) => error?.repository === repo.path && error?.field === field
@@ -293,10 +358,16 @@ export function CreateWorkspaceForm({ renderFactorySlot, operation, sources, cop
     setInspectError(null)
     setInspecting(body.action)
     try {
-      const result = await creationRequest(body, request.signal)
+      const result = body.action === 'template'
+        ? await inspectTemplate(body.template, repositories, creationRequest, request.signal)
+        : await creationRequest(body, request.signal)
       if (request.signal.aborted) return
-      if (result.state !== 'ready') setInspectError({ ...result, action: body.action })
-      else if (body.action === 'copy-inspect') {
+      if (result.state !== 'ready') setInspectError({ action: body.action, ...result })
+      else if (body.action === 'template') {
+        setRepositories(result.repositories)
+        setTargetBranch(current => current.trim() ? current : body.template.targetBranch)
+        return true
+      } else if (body.action === 'copy-inspect') {
         setName(current => current.trim() ? current : t('copyName', { name: result.title }))
         setRepositories(result.repositories.map(readyRepository))
         setCopiedFrom(result.title)
@@ -314,7 +385,7 @@ export function CreateWorkspaceForm({ renderFactorySlot, operation, sources, cop
     if (!ready || busy || picking || unknownResult) return
     setInspectError(null)
     onCreate({
-      action: 'create', name: name.trim(),
+      action: 'create', name: name.trim(), targetBranch: target,
       repositories: repositories.map(repo => ({ path: repo.path, base: repo.base, branch: branchFor(repo) })),
     })
   }
@@ -330,7 +401,12 @@ export function CreateWorkspaceForm({ renderFactorySlot, operation, sources, cop
           })),
           h('label', null, t('sharedBranch'), h('input', {
             ref: branchInput, value: sharedBranch, onChange: event => setSharedBranch(event.target.value), placeholder: t('sharedBranchExample'), spellCheck: false,
-          }))),
+          })),
+          h('label', null, t('gitTarget'), h('input', {
+            value: targetBranch, placeholder: 'test', spellCheck: false, 'data-ddw-template-target': true,
+            'aria-invalid': invalidTarget || undefined, onChange: event => setTargetBranch(event.target.value),
+          }), invalidTarget && h('span', { className: 'ddw-error', role: 'alert' }, t('templateInvalidTarget')))),
+        h(TemplatePanel, { repositories, targetBranch, canSave, t, onApply: template => prepare({ action: 'template', template }) }),
         repositories.length === 0 && h('div', { className: 'ddw-field-grid ddw-copy-source' },
           h('label', null, t('copyFromWorkspace'), h('select', {
             value: selectedCopyId, disabled: sources.length === 0, autoFocus: choosingSource, onChange: event => setSelectedCopyId(event.target.value),
@@ -364,8 +440,12 @@ export function CreateWorkspaceForm({ renderFactorySlot, operation, sources, cop
             }, t('removeRepository', { name: repo.name }))),
           h('div', { className: 'ddw-field-grid' },
             h('label', null, t('baseBranch'), h('select', {
-              value: repo.base, onChange: event => updateRepository(repo.path, { base: event.target.value }), ...invalid(repo, 'base'),
-            }, ...repo.branches.map(branch => h('option', { key: branch, value: branch }, branch)))),
+              value: repo.base, 'aria-invalid': !repo.base || undefined, ...invalid(repo, 'base'),
+              onChange: event => updateRepository(repo.path, { base: event.target.value, missingBase: undefined }),
+            }, !repo.base && h('option', { value: '', disabled: true }, t('templateChooseBase')),
+            ...repo.branches.map(branch => h('option', { key: branch, value: branch }, branch))),
+            repo.missingBase && h('span', { role: 'alert', className: repo.base ? 'ddw-warn' : 'ddw-error' },
+              t(repo.base ? 'templateBaseKept' : 'templateMissingBase', { branch: repo.missingBase }))),
             h('label', null, t('overrideBranch'), h('input', {
               value: repo.branch, onChange: event => updateRepository(repo.path, { branch: event.target.value }),
               placeholder: sharedBranch.trim() || t('useSharedBranch'), spellCheck: false, ...invalid(repo, 'branch'),

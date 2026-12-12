@@ -19,6 +19,7 @@ const messages = {
   repository_changed: '创建期间 Git 仓库或工作树发生变化。',
   copy_unavailable: '所选工作区不可用，或没有可复制的 Git 仓库。',
   copy_repository_unavailable: '无法读取来源的仓库配置，或找不到可用的原始 Git 仓库。',
+  cleanup_unavailable: '无法核实工作区或读取基准记录，请手动检查。',
   create_failed: '创建独立工作区失败。',
   publish_failed: '登记独立工作区失败。',
 }
@@ -293,16 +294,16 @@ async function requireCopyCheckout({ checkout, admin, common, links }) {
   for (const link of links) await requireCopyFile(link)
 }
 
-async function requireGitCopyScope(path, admin, common) {
+async function requireGitCopyScope(path, admin, common, signal) {
   // 不用 --work-tree 覆盖 Git 的发现结果，否则会掩盖 core.worktree 重定向。
   const scope = await git(path, [
     'rev-parse', '--is-bare-repository', '--is-inside-work-tree', '--show-toplevel',
     '--absolute-git-dir', '--path-format=absolute', '--git-common-dir',
-  ])
+  ], [], undefined, signal)
   requireCopy(scope === `false\ntrue\n${path}\n${admin}\n${common}\n`)
 }
 
-async function inspectCopyCheckout(checkout, marker, allowMain) {
+async function inspectCopyCheckout(checkout, marker, allowMain, signal) {
   requireCopy(await directoryMatches(checkout))
   const dotGitPath = join(checkout.path, '.git')
   if (allowMain && marker.isDirectory()) {
@@ -325,8 +326,8 @@ async function inspectCopyCheckout(checkout, marker, allowMain) {
   const tree = { checkout, admin, common, links: [dotGit, gitdir, commondir], linked: true }
   // 配对 .git 与反向指针；仅靠 worktree list 的路径无法确认同库的哪个 admin 指向此目录。
   await requireCopyCheckout(tree)
-  await requireGitCopyScope(checkout.path, admin.path, common.path)
-  await git(checkout.path, ['rev-parse', '--verify', 'HEAD^{commit}'], [], admin.path)
+  await requireGitCopyScope(checkout.path, admin.path, common.path, signal)
+  await git(checkout.path, ['rev-parse', '--verify', 'HEAD^{commit}'], [], admin.path, signal)
   return tree
 }
 
@@ -443,10 +444,10 @@ async function assertRepository(project) {
   throw new WorkspaceCreateError('repository_changed')
 }
 
-async function checkoutConfig({ checkout, admin }) {
+async function checkoutConfig({ checkout, admin }, signal) {
   // 必须从新工作树读取有效配置，以纳入指向新 gitdir / 新分支的条件 include。
   // 用 Git 的命令级配置（会传到其子进程）禁用 clean、smudge、process 及 required。
-  const keys = await git(checkout, ['config', '--null', '--includes', '--name-only', '--list'], [], admin)
+  const keys = await git(checkout, ['config', '--null', '--includes', '--name-only', '--list'], [], admin, signal)
   return [...new Set(keys.split('\0'))].filter(key => /^filter\..*\.(?:clean|smudge|process|required)$/s.test(key))
     .map(key => [key, key.endsWith('.required') ? 'false' : ''])
 }
@@ -495,15 +496,15 @@ async function assertCheckout(project) {
   }
 }
 
-async function listWorktrees(project, admin) {
-  const output = await git(project.path, ['worktree', 'list', '--porcelain', '-z'], [], admin)
+async function listWorktrees(project, admin, signal) {
+  const output = await git(project.path, ['worktree', 'list', '--porcelain', '-z'], [], admin, signal)
   return output.split('\0\0').filter(Boolean).map(record => record.split('\0'))
 }
 
-async function checkCheckoutClean(project, overrides) {
+async function checkCheckoutClean(project, overrides, signal) {
   const { checkout, admin } = project
   // 不应用 ignore 规则；连空的未知目录也保留。S 和小写标记可能隐藏本地改动。
-  const files = await git(checkout, ['ls-files', '--stage', '--others', '--directory', '-v', '-z'], [], admin)
+  const files = await git(checkout, ['ls-files', '--stage', '--others', '--directory', '-v', '-z'], [], admin, signal)
   for (const file of files.split('\0')) {
     if (/^[?Sa-z]/.test(file)) return false
     if (!file.startsWith('H 160000 ')) continue
@@ -514,7 +515,97 @@ async function checkCheckoutClean(project, overrides) {
     if (entry && (!entry.isDirectory() || (await fs.readdir(target)).length)) return false
   }
   return !await git(checkout, ['-c', 'core.filemode=true', '-c', 'core.trustctime=true', '-c', 'core.checkStat=default',
-    'status', '--porcelain=v1', '-z', '--untracked-files=all', '--ignored', '--ignore-submodules=none'], overrides, admin)
+    'status', '--porcelain=v1', '-z', '--untracked-files=all', '--ignored', '--ignore-submodules=none'], overrides, admin, signal)
+}
+
+async function cleanupAhead(run, branch, head) {
+  const format = '%(upstream)%00%(upstream:remotename)%00%(upstream:remoteref)'
+  const [upstream, remote, ref] = line(await run(['for-each-ref', `--format=${format}`, headRef(branch)])).split('\0')
+  if (!upstream?.startsWith('refs/remotes/') || !remote || remote === '.' || !ref?.startsWith('refs/heads/')) return null
+  // 不联网。只有唯一的远端上游且本地确实有该跟踪引用，才有可比的提交数。
+  const mergeRefs = await run(['config', '--null', '--get-all', `branch.${branch}.merge`])
+  if (mergeRefs !== `${ref}\0`) return null
+  const tracked = line(await run(['for-each-ref', '--format=%(refname)%00%(objectname)%00%(symref)', upstream]))
+  const [name, oid, symref] = tracked.split('\0')
+  if (name !== upstream || !oid || symref) return null
+  return Number(await run(['rev-list', '--count', `${oid}..${head}`]))
+}
+
+async function inspectCleanupCheckout(path, marker, baseBranch, signal) {
+  const checkout = await copyDirectory(path)
+  const tree = await inspectCopyCheckout(checkout, await identity(join(path, '.git')), false, signal)
+  const project = { checkout: path, admin: tree.admin.path }
+  const run = args => git(path, args, [], project.admin, signal)
+  const [main, ...linked] = await listWorktrees(checkout, project.admin, signal)
+  const record = linked.find(item => listedWorktreePath(item) === path)
+  requireCopy(main && !main.includes('bare') && record && !record.some(field => /^prunable(?: |$)/.test(field)))
+  const branch = record.find(field => field.startsWith('branch refs/heads/'))?.slice('branch refs/heads/'.length) ?? null
+  const head = record.find(field => field.startsWith('HEAD '))?.slice('HEAD '.length)
+  requireCopy(head && (branch || record.includes('detached')))
+  let managed = false
+  if (branch && !record.some(field => /^locked(?: |$)/.test(field))) {
+    // 只认分支最早保留下来的创建记录，不能只看最新一条（正常提交会追加 reflog）。
+    const history = await run(['reflog', 'show', '--no-show-signature', '--format=%gs', headRef(branch)])
+    managed = line(history).split('\n').at(-1) === marker
+  }
+  const clean = await checkCheckoutClean(project, await checkoutConfig(project, signal), signal)
+  let ahead = null
+  let merged = null
+  if (line(await run(['rev-parse', '--is-shallow-repository'])) === 'false') {
+    if (branch) ahead = await cleanupAhead(run, branch, head)
+    if (baseBranch && baseBranch !== branch) {
+      const base = (await localRefs(path, { admin: project.admin, signal })).get(baseBranch)
+      if (base && !base.symref) merged = line(await run(['rev-list', '--max-count=1', `${base.oid}..${head}`])) === ''
+    }
+  }
+  await requireCopyCheckout(tree)
+  const current = (await listWorktrees(checkout, project.admin, signal)).find(item => listedWorktreePath(item) === path)
+  requireCopy(current && current.join('\0') === record.join('\0'))
+  return { name: basename(path), branch, managed, clean, ahead, baseBranch, merged }
+}
+
+/** 只核对登记目录及其直接子工作树，不从清单或基准记录解析目录，不清理任何内容。 */
+export async function inspectWorkspaceCleanup(input, path, { readRepositories, signal }) {
+  try {
+    signal?.throwIfAborted()
+    const source = await copyDirectory(path)
+    const root = workspaceFolder.test(basename(path)) ? await copyRoot(input) : null
+    if (!root || !directChild(root.path, path)) return { managed: false, extraFiles: false, repositories: [] }
+    await requireCopyLocation(root, source)
+    const records = await readRepositories()
+    requireCopy(records && typeof records === 'object' && !Array.isArray(records))
+    const expected = new Set(Object.keys(records))
+    for (const name of expected) {
+      // 元数据只提供名称和本地分支；不能用它指定路径，也不能向页面透传路径。
+      const base = records[name]?.baseBranch
+      requireCopy(name && name === basename(name) && name !== '.' && name !== '..' && shortBranch(base) && !base.startsWith('/'))
+    }
+    const marker = `DSH workspace ${basename(path).slice('workspace-'.length)}`
+    const repositories = []
+    let extraFiles = false
+    const names = await fs.readdir(path)
+    await requireCopyLocation(root, source)
+    for (const name of [...new Set([...names, ...expected])].sort()) {
+      signal?.throwIfAborted()
+      const baseBranch = expected.has(name) ? records[name].baseBranch : null
+      const entry = join(path, name)
+      try {
+        if (!expected.has(name) && (!(await identity(entry)).isDirectory() || !await present(join(entry, '.git')))) {
+          extraFiles = true
+          continue
+        }
+        repositories.push(await inspectCleanupCheckout(entry, marker, baseBranch, signal))
+      } catch (error) {
+        signal?.throwIfAborted()
+        repositories.push({ name, branch: null, managed: false, clean: null, ahead: null, baseBranch, merged: null, unavailable: true })
+      }
+    }
+    await requireCopyLocation(root, source)
+    return { managed: repositories.length > 0 && repositories.every(row => row.managed), extraFiles, repositories }
+  } catch (error) {
+    signal?.throwIfAborted()
+    throw new WorkspaceCreateError('cleanup_unavailable')
+  }
 }
 
 async function removeCheckout(project) {

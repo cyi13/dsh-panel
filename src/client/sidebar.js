@@ -2,7 +2,7 @@ import { createElement as h, Fragment, useEffect, useMemo, useState, useSyncExte
 import { legacyMemoryKey, memoryKey } from './constants.js'
 import { Icon } from './icons.js'
 import recentStyles from './recent.css'
-import { firstSession, focusedSessionId, ordinary, recentWorkspaces, workspaceActivities, workspaceSessions } from './utils.js'
+import { buildBoard, firstSession, focusedSessionId, matchingSessions, ordinary, workspaceSessions } from './utils.js'
 
 export function makeRememberSession(memory) {
   return function RememberSession({ sessionId, useSession, useSessions, useWorkspaces }) {
@@ -196,7 +196,8 @@ function RecentWorkspaces({ useSessions, useWorkspaces, useSessionStatus, curren
   const archived = useWorkspaces(state => state.archivedSessionIds)
   const summaries = useSessions(state => state.byId)
   const statuses = useSessionStatus(state => state)
-  const recent = useMemo(() => recentWorkspaces(workspaces, summaries, archived, currentWorkspaceId), [workspaces, summaries, archived, currentWorkspaceId])
+  const cards = useMemo(() => buildBoard(workspaces.filter(item => item.workspaceId !== currentWorkspaceId), summaries, statuses, archived)
+    .filter(card => card.latest).sort((a, b) => b.latest.updatedAt - a.latest.updatedAt), [workspaces, summaries, archived, statuses, currentWorkspaceId])
   const [opening, setOpening] = useState(false)
   async function select(workspaceId, sessionId) {
     if (opening) return
@@ -205,33 +206,41 @@ function RecentWorkspaces({ useSessions, useWorkspaces, useSessionStatus, curren
     catch { notify(t('openFailed')) }
     finally { setOpening(false) }
   }
-  if (!recent.length) return null
+  if (!cards.length) return null
   const title = t('recentWorkspaces')
   const now = Date.now()
+  function sessionButton(card, row, showGroup) {
+    const time = recentTimeLabel(row.updatedAt, now, t)
+    const description = [card.title, row.title, row.state !== 'idle' && t(row.state), time].filter(Boolean).join(' · ')
+    return h('li', { key: row.id }, h('button', {
+      type: 'button', className: 'ddw-recent-session', title: description, 'aria-label': description,
+      'aria-disabled': opening || undefined, 'data-ddw-session-id': row.id,
+      onClick: () => { void select(card.workspace.workspaceId, row.id) },
+    }, h('span', { className: 'ddw-recent-dot', 'data-state': row.state, 'aria-hidden': true }),
+    h('span', { className: 'ddw-recent-label' }, row.title,
+      showGroup && h('small', { className: 'ddw-recent-label' }, card.title)),
+    h('time', { className: 'ddw-recent-meta', dateTime: new Date(row.updatedAt).toISOString() }, time)))
+  }
+  // 先取所有工作区的非空闲会话，再限制最近分组数量，旧工作区的待处理不会被挤掉。
+  const groups = ['waiting', 'failed', 'running', 'unread'].map(state => {
+    const matches = matchingSessions(cards, state)
+    if (!matches.length) return null
+    return h('section', { key: state, 'data-ddw-activity': state },
+      h('h2', null, t(`count.${state}`, { n: matches.length })),
+      h('ul', null, matches.map(({ card, row }) => sessionButton(card, row, true))))
+  })
   return h('nav', { className: 'ddw-recent', 'aria-label': title, 'aria-busy': opening || undefined },
-    h('style', null, recentStyles), h('h2', null, title),
-    h('ul', { className: 'ddw-recent-list' }, recent.map(({ workspace: { workspaceId, title: label }, rows }) => {
-      const { items, more } = workspaceActivities(rows, statuses)
-      const extra = more > 0 ? t('moreActiveSessions', { n: more }) : undefined
+    h('style', null, recentStyles), h('div', { className: 'ddw-recent-list' }, groups, h('h2', null, title),
+    h('ul', null, cards.slice(0, 5).map(card => {
+      const { workspaceId, title: label } = card.workspace
+      const items = card.rows.filter(row => row.state === 'idle').sort((a, b) => b.updatedAt - a.updatedAt).slice(0, 2)
       return h('li', { key: workspaceId }, h('button', {
-        type: 'button', className: 'ddw-recent-workspace', title: extra ? `${label} · ${extra}` : label,
+        type: 'button', className: 'ddw-recent-workspace', title: label,
         'aria-disabled': opening || undefined,
         onClick: () => { void select(workspaceId) },
-      }, h(Icon, { name: 'folder', size: 14 }), h('span', { className: 'ddw-recent-label' }, label),
-      extra && h('span', { className: 'ddw-recent-meta', title: extra }, `+${more}`)),
-      h('ul', { className: 'ddw-recent-sessions', 'aria-label': label }, items.map(({ row, state }) => {
-        const time = recentTimeLabel(row.updatedAt, now, t)
-        const description = [row.displayTitle, state !== 'idle' && t(state), time].filter(Boolean).join(' · ')
-        return h('li', { key: row.id }, h('button', {
-          type: 'button', className: 'ddw-recent-session', title: description,
-          'aria-label': description,
-          'aria-disabled': opening || undefined, 'data-ddw-session-id': row.id,
-          onClick: () => { void select(workspaceId, row.id) },
-        }, h('span', { className: 'ddw-recent-dot', 'data-state': state, 'aria-hidden': true }),
-        h('span', { className: 'ddw-recent-label' }, row.displayTitle),
-        h('time', { className: 'ddw-recent-meta', dateTime: new Date(row.updatedAt).toISOString() }, time)))
-      })))
-    })))
+      }, h(Icon, { name: 'folder', size: 14 }), h('span', { className: 'ddw-recent-label' }, label)),
+      items.length > 0 && h('ul', { className: 'ddw-recent-sessions', 'aria-label': label }, items.map(row => sessionButton(card, row, false))))
+    }))))
 }
 
 export function makeWorkspaceSidebar(ctx, reveal, openWorkspace, notify) {

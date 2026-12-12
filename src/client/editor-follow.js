@@ -169,9 +169,15 @@ export function followWorkspaceInEditor(ctx, t, editorNavigation, editorPreferen
     schedule()
   }
   editorNavigation.cancel = () => { cardEntry = undefined }
+  editorNavigation.open = async nextWorkspaceId => {
+    const chosen = selectedEditor()
+    if (!chosen) throw new Error('No editor selected')
+    return open(chosen, nextWorkspaceId, lifetime.signal)
+  }
   return () => {
     editorNavigation.enter = null
     editorNavigation.cancel = null
+    editorNavigation.open = null
     lifetime.abort()
     pending?.abort()
     removeMenu?.()
