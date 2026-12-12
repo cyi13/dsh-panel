@@ -162,7 +162,7 @@ test('自动联动只操作探针选中的已启用应用，采用多窗口切�
   t.mock.method(fs, 'access', async p => {
     if (String(p).endsWith('/panel-editors.json')) throw Object.assign(new Error('ENOENT'), { code: 'ENOENT' })
   })
-  const commands = fakeMacCommands(t, () => probe)
+  const commands = fakeMacCommands(t, () => ({ screenCount: 2, ...probe }))
   setEnv(t, 'VSCODE_IPC_HOOK_CLI', 'fixture-remote')
   setEnv(t, 'NODE_OPTIONS', 'fixture-only')
   const { editor } = fakeHost(() => [{ id: 'workspace', path: directory }])
@@ -190,9 +190,9 @@ test('自动联动只操作探针选中的已启用应用，采用多窗口切�
   ])
 })
 
-test('Winc 可手动打开，可见或运行中时优先复用窗口切到项目', async t => {
+test('单屏不激活可见或后台 Winc，手动打开仍复用；接入和拔掉扩展屏立即生效', async t => {
   const directory = await fs.realpath(await tempDir(t))
-  let probe = { visible: null, running: [] }
+  let probe = { screenCount: 1, visible: null, running: [] }
   t.mock.method(fs, 'access', async p => {
     if (String(p).endsWith('/panel-editors.json')) throw Object.assign(new Error('ENOENT'), { code: 'ENOENT' })
   })
@@ -208,13 +208,25 @@ test('Winc 可手动打开，可见或运行中时优先复用窗口切到项目
   })
   // Winc 未运行时走 open -b 启动应用
   await expectJSON(await post({ action: 'open', workspaceId: 'workspace', editor: 'winc' }), 200, { state: 'ready' })
-  probe = { visible: { editor: 'winc', bundle: '/Applications/Fixture winc.app' }, running: [{ editor: 'winc', bundle: '/Applications/Fixture winc.app' }] }
+  const winc = { editor: 'winc', bundle: '/Applications/Fixture winc.app' }
+  const follow = () => post({ action: 'follow', workspaceId: 'workspace', editors: ['winc'] })
+  const single = { state: 'skipped', reason: 'single_screen' }
+  probe.running = [winc]
+  await expectJSON(await follow(), 200, single)
+  probe.visible = winc
+  await expectJSON(await follow(), 200, single)
   // Winc 运行中时，手动打开也直接走 winc CLI 复用当前窗口，不弹出新窗口
   await expectJSON(await post({ action: 'open', workspaceId: 'workspace', editor: 'winc' }), 200, { state: 'ready' })
-  await expectJSON(await post({ action: 'follow', workspaceId: 'workspace', editors: ['winc'] }), 200, { state: 'ready' })
+  probe.screenCount = 2
+  await expectJSON(await follow(), 200, { state: 'ready' })
   await expectJSON(await post({ action: 'follow', workspaceId: 'workspace', editors: ['zed'] }), 200, { state: 'skipped' })
+  probe.screenCount = 1
+  await expectJSON(await follow(), 200, single)
+  delete probe.screenCount
+  await expectJSON(await follow(), 500, { state: 'error', code: 'editor-follow' })
 
   const launches = commands.calls.map(call => call.arguments).filter(args => args[0] !== '/usr/bin/osascript')
+  assert.equal(launches.length, 3)
   assert.deepEqual(launches[0].slice(0, 2), ['/usr/bin/open', ['-b', 'com.deeix.winc', directory]])
   assert.match(launches[1][0], /\/winc$/)
   assert.deepEqual(launches[1][1], [directory])
@@ -230,7 +242,7 @@ test('旁边没有可见编辑器，或其他编辑器在前台但目标编辑�
   t.mock.method(fs, 'access', async p => {
     if (String(p).endsWith('/panel-editors.json')) throw Object.assign(new Error('ENOENT'), { code: 'ENOENT' })
   })
-  const commands = fakeMacCommands(t, () => probe)
+  const commands = fakeMacCommands(t, () => ({ screenCount: 2, ...probe }))
   const { editor } = fakeHost(() => [{ id: 'workspace', path: directory }])
 
   await expectJSON(await editor.fetch(editorRequest({ action: 'follow', workspaceId: 'workspace', editors: ['winc'] })), 200, { state: 'ready' })

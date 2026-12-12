@@ -178,6 +178,7 @@ function buildVisibilityProbeScript(registry) {
 ObjC.import('AppKit');
 ObjC.import('CoreGraphics');
 const bundleToEditor = ${JSON.stringify(byBundleId)};
+const screens = $.NSScreen.screens;
 function visibleEditor() {
   const list = $.CGWindowListCopyWindowInfo($.kCGWindowListOptionOnScreenOnly | $.kCGWindowListExcludeDesktopElements, 0);
   const windows = ObjC.deepUnwrap(ObjC.castRefToObject(list));
@@ -187,7 +188,6 @@ function visibleEditor() {
   const [front, ...behind] = ordinary;
   if (!front || front.kCGWindowOwnerPID !== Number($.NSWorkspace.sharedWorkspace.frontmostApplication.processIdentifier)) return null;
   const frame = front.kCGWindowBounds;
-  const screens = $.NSScreen.screens;
   const displays = [];
   for (let i = 0; i < Number(screens.count); i++) {
     const id = Number(ObjC.unwrap(screens.objectAtIndex(i).deviceDescription.objectForKey('NSScreenNumber')));
@@ -218,7 +218,7 @@ function runningEditors() {
   }
   return found;
 }
-JSON.stringify({ visible: visibleEditor(), running: runningEditors() });
+JSON.stringify({ screenCount: Number(screens.count), visible: visibleEditor(), running: runningEditors() });
 `
 }
 
@@ -427,6 +427,9 @@ export function registerEditor(ctx, { editorConfigFile, generatedWorkspacesDir }
           const probe = JSON.parse(await execFileAsync('/usr/bin/osascript', ['-l', 'JavaScript', '-e', buildVisibilityProbeScript(editors)], {
             env, signal, timeout: 2500,
           }))
+          // 每次联动按当前逻辑屏幕数判断；单屏分屏或后台运行都不应抢走 DSH 焦点。
+          if (!Number.isInteger(probe?.screenCount) || probe.screenCount < 1) return failure('editor-follow')
+          if (probe.screenCount === 1) return json({ state: 'skipped', reason: 'single_screen' })
           // 优先旁边可见且在允许列表中的编辑器；若旁边露着的是其他编辑器，继续查找正在运行的目标编辑器。
           const visible = probe?.visible && data.editors.includes(probe.visible.editor) ? probe.visible : undefined
           const candidate = visible
