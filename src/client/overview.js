@@ -117,14 +117,21 @@ export function makeOverview(ctx, memory, reveal, cardPins, editorPreference, ed
     const formatDate = useMemo(() => new Intl.DateTimeFormat(locale, { dateStyle: 'short', timeStyle: 'short' }).format, [locale])
     const initialLoading = workspacePhase !== 'ready' && !workspaceError
 
-    function beginCreation(intent = null) {
+    function beginCreation(intent, trigger) {
       if (creation.getSnapshot()?.state === 'creating') return
+      createTrigger.current = trigger
       creation.clear()
       setOpenFailed(false)
       setCreationOpenFailed(false)
       setCopyIntent(intent)
       setScreen('create')
     }
+    useEffect(() => {
+      if (screen === 'board' && createTrigger.current) {
+        createTrigger.current.focus({ preventScroll: true })
+        createTrigger.current = null
+      }
+    }, [screen])
     function showGit(id) {
       setGitCardId(id)
       void git.refresh(id)
@@ -132,7 +139,8 @@ export function makeOverview(ctx, memory, reveal, cardPins, editorPreference, ed
     useEffect(() => {
       if (screen !== 'board') return
       cardMenu.details = setDetailsId
-      cardMenu.copy = workspaceId => beginCreation({ workspaceId })
+      cardMenu.copy = workspaceId => beginCreation({ workspaceId },
+        boardRef.current?.querySelector(`[data-ddw-tools="${CSS.escape(workspaceId)}"] [aria-haspopup="menu"]`))
       cardMenu.git = showGit
       return () => { cardMenu.details = cardMenu.copy = cardMenu.git = null }
     }, [screen])
@@ -250,18 +258,17 @@ export function makeOverview(ctx, memory, reveal, cardPins, editorPreference, ed
           h('h1', null, t('overview')),
           h('div', { className: 'ddw-actions' },
             !showCatalog && h('button', {
-              type: 'button', className: 'ddw-control ddw-primary', ref: createTrigger,
+              type: 'button', className: 'ddw-control ddw-primary', 'aria-haspopup': 'dialog',
               disabled: operation?.state === 'creating',
-              'aria-expanded': showCreator, 'aria-controls': showCreator ? 'ddw-creator' : undefined,
-              onClick: () => { if (!showCreator) beginCreation() },
+              onClick: event => beginCreation(null, event.currentTarget),
             }, h(Icon, { name: 'plus' }), t('createWorkspace')),
-            screen === 'board' && h('button', {
-              type: 'button', className: 'ddw-control',
+            !showCatalog && h('button', {
+              type: 'button', className: 'ddw-control', 'aria-haspopup': 'dialog',
               disabled: operation?.state === 'creating' || workspaces.length === 0,
               title: workspaces.length === 0 ? t('noCopySource') : undefined,
-              onClick: () => beginCreation({}),
+              onClick: event => beginCreation({}, event.currentTarget),
             }, h(Icon, { name: 'copy' }), t('copyAction')),
-            !showCreator && h('button', {
+            h('button', {
               type: 'button', className: 'ddw-control', ref: catalogTrigger,
               disabled: operation?.state === 'creating', 'aria-expanded': showCatalog,
               onClick: () => setScreen('catalog'),
@@ -270,7 +277,7 @@ export function makeOverview(ctx, memory, reveal, cardPins, editorPreference, ed
               type: 'button', className: 'ddw-control', disabled: git.loading,
               onClick: () => { void git.refresh() },
             }, h(Icon, { name: 'refresh' }), t(git.loading ? 'gitLoading' : 'refresh')),
-            screen === 'board' && editorState.available.length > 0 && h('label', {
+            !showCatalog && editorState.available.length > 0 && h('label', {
               className: 'ddw-control ddw-editor-select',
               'data-disabled': editorState.available.length <= 1 || undefined,
             },
@@ -284,21 +291,17 @@ export function makeOverview(ctx, memory, reveal, cardPins, editorPreference, ed
               }, ...editorState.available.map(({ id, name }) => h('option', { key: id, value: id }, name))),
               editorState.available.length > 1 && h('span', { className: 'ddw-editor-caret', 'aria-hidden': true },
                 h(Icon, { name: 'chevronDown', size: 12 })))),
-            screen === 'board' && editor?.canFollow && h(FollowSwitch, { ctx, t }),
+            !showCatalog && editor?.canFollow && h(FollowSwitch, { ctx, t }),
             !showCatalog && h('button', {
-              type: 'button', className: 'ddw-control', disabled: showCreator,
+              type: 'button', className: 'ddw-control',
               onClick: () => { reveal.focused = false; reveal.restoreExpansion?.(); ctx.layout.selectPanel(null) },
             }, h(Icon, { name: 'list' }), t('native')))),
         showCatalog ? h(RepositoryCatalogPanel, {
           renderFactorySlot, language: locale, t,
           onClose: () => { setScreen('board'); catalogTrigger.current?.focus() },
-        }) : showCreator ? h(CreateWorkspaceForm, {
-          renderFactorySlot, language: locale, t, operation, sources: workspaces, copyIntent,
-          onCancel: () => { setScreen('board'); createTrigger.current?.focus() },
-          onCreate: body => { void creation.run(body, origin.current) },
         }) : h('div', null,
-          operation?.state === 'creating' && h('p', { role: 'status', className: 'ddw-notice' }, t('creatingWorkspace')),
-          operation?.state === 'error' && h(CreationError, { error: operation, t, language: locale }),
+          !showCreator && operation?.state === 'creating' && h('p', { role: 'status', className: 'ddw-notice' }, t('creatingWorkspace')),
+          !showCreator && operation?.state === 'error' && h(CreationError, { error: operation, t, language: locale }),
           operation?.state === 'ready' && h('p', { role: operation.metadataWarning || creationOpenFailed || workspaceError ? 'alert' : 'status', className: 'ddw-notice' },
             t(operation.metadataWarning ? 'creationMetadataWarning' : creationOpenFailed || workspaceError ? 'creationOpenFailed'
               : operation.owner === origin.current ? 'creationRegistered' : 'creationStored', { name: operation.name })),
@@ -352,6 +355,11 @@ export function makeOverview(ctx, memory, reveal, cardPins, editorPreference, ed
                   onFilter: chooseFilter, onGit: showGit, gitError: git.states.get(card.workspace.workspaceId)?.error,
                   gitStatus: git.states.get(card.workspace.workspaceId)?.rows,
                 })))))))), gitPanelNode,
+      showCreator && h(CreateWorkspaceForm, {
+        renderFactorySlot, language: locale, t, operation, sources: workspaces, copyIntent,
+        onCancel: () => setScreen('board'),
+        onCreate: body => { void creation.run(body, origin.current) },
+      }),
       detailsCard && h(WorkspaceDetails, { key: detailsId, card: detailsCard, value: preferences.details?.[detailsId],
         onSave: preferences.save, onClose: () => setDetailsId(null), t },
       sessionsReady ? h(Usage, { card: detailsCard, summaries, t }) : t('syncing'),

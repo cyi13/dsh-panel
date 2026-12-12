@@ -20,6 +20,7 @@ const symbols = {
   copy: 'M8 8h12v12H8zM16 8V4H4v12h4',
   chevronDown: 'm6 9 6 6 6-6',
   check: 'm4 12 5 5L20 6',
+  info: 'M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0ZM12 11v5m0-9v.3',
   close: 'M18 6 6 18M6 6l12 12',
   branch: 'M6 3v12M18 9a3 3 0 1 0 0-6 3 3 0 0 0 0 6ZM6 21a3 3 0 1 0 0-6 3 3 0 0 0 0 6ZM18 9a9 9 0 0 1-9 9',
 }

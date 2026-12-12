@@ -95,6 +95,7 @@ var __dshPanelPlugin = (() => {
     copy: "M8 8h12v12H8zM16 8V4H4v12h4",
     chevronDown: "m6 9 6 6 6-6",
     check: "m4 12 5 5L20 6",
+    info: "M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0ZM12 11v5m0-9v.3",
     close: "M18 6 6 18M6 6l12 12",
     branch: "M6 3v12M18 9a3 3 0 1 0 0-6 3 3 0 0 0 0 6ZM6 21a3 3 0 1 0 0-6 3 3 0 0 0 0 6ZM18 9a9 9 0 0 1-9 9"
   };
@@ -1399,17 +1400,12 @@ var __dshPanelPlugin = (() => {
 .ddw-control.ddw-primary { color: var(--dsw-alias-label-primary-foreground); background: var(--dsw-alias-button-primary-fill); border-color: transparent; }
 .ddw-control.ddw-primary:hover:not(:disabled) { background: var(--dsw-alias-button-primary-hover); }
 .ddw-creator { max-width: 820px; margin-inline: auto; padding: clamp(14px, 3vw, 26px); border: 1px solid var(--dsw-alias-border-l1); border-radius: 12px; background: var(--dsw-alias-bg-layer-1); }
-.ddw-create-fields { display: grid; gap: 16px; margin: 20px 0 14px; padding: 0; border: 0; min-width: 0; }
-.ddw-create-fields h3 { font: inherit; font-weight: 650; margin: 0; }
 .ddw-field-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr)); gap: 12px; }
-.ddw-copy-source { grid-template-columns: minmax(0, 1fr) auto; align-items: end; }
 .ddw-field-grid label { display: flex; flex-direction: column; gap: 5px; min-width: 0; font-size: 13px; }
 .ddw-field-grid input,.ddw-field-grid select { box-sizing: border-box; width: 100%; min-height: 36px; padding: 6px 10px; border: 1px solid var(--dsw-alias-border-l2); border-radius: 8px; font: inherit; color: inherit; background: var(--dsw-alias-bg-base); }
 .ddw-field-grid input:focus-visible,.ddw-field-grid select:focus-visible { outline: 2px solid var(--dsw-alias-brand-primary); outline-offset: 1px; }
 .ddw-field-grid [aria-invalid="true"] { border-color: var(--dsw-alias-state-error-primary); }
-.ddw-repository { min-width: 0; margin: 0; padding: 10px; border: 1px solid var(--dsw-alias-border-l1); border-radius: 8px; }
-.ddw-repository legend,.ddw-repository code,.ddw-creation-error code { overflow-wrap: anywhere; }
-.ddw-repository .ddw-section-head { margin-bottom: 10px; }
+.ddw-creation-error code { overflow-wrap: anywhere; }
 .ddw-create-actions { justify-content: flex-end; margin-top: 16px; }
 .ddw-creator .ddw-control:disabled { cursor: not-allowed; }
 .ddw-creation-error { padding: 8px 0; font-size: 13px; }
@@ -1722,6 +1718,8 @@ var __dshPanelPlugin = (() => {
     templates: "\u9700\u6C42\u6A21\u677F",
     templateName: "\u6A21\u677F\u540D\u79F0",
     templateSelect: "\u9009\u62E9\u6A21\u677F",
+    templateReuse: "{n} \u4E2A\u53EF\u7528\u6A21\u677F",
+    templateSaveHint: "\u4FDD\u5B58\u5F53\u524D\u4ED3\u5E93\u548C\u5206\u652F\u914D\u7F6E",
     templateSave: "\u4FDD\u5B58\u4E3A\u6A21\u677F",
     templateApply: "\u5E26\u5165\u6A21\u677F",
     templateDelete: "\u5220\u9664\u6A21\u677F",
@@ -1742,6 +1740,8 @@ var __dshPanelPlugin = (() => {
     templates: "Task templates",
     templateName: "Template name",
     templateSelect: "Choose a template",
+    templateReuse: "Available templates: {n}",
+    templateSaveHint: "Save repositories and branch settings",
     templateSave: "Save as template",
     templateApply: "Apply template",
     templateDelete: "Delete template",
@@ -1983,15 +1983,20 @@ var __dshPanelPlugin = (() => {
       workspaceNameExample: "\u4F8B\u5982\uFF1A\u4F18\u5316\u641C\u7D22\u4F53\u9A8C",
       sharedBranch: "\u7EDF\u4E00\u65B0\u5206\u652F\u540D",
       sharedBranchExample: "\u4F8B\u5982\uFF1Afeature/search",
-      localRepositories: "\u672C\u5730 Git \u4ED3\u5E93",
-      chooseRepositories: "\u6DFB\u52A0\u4E00\u4E2A\u6216\u591A\u4E2A\u4ED3\u5E93\uFF0C\u4E3A\u6BCF\u4E2A\u4ED3\u5E93\u9009\u62E9\u672C\u5730\u57FA\u51C6\u5206\u652F\u3002",
+      localRepositories: "\u5DF2\u9009\u4ED3\u5E93",
+      selectRepositories: "\u9009\u62E9\u4ED3\u5E93",
+      chooseRepositories: "\u4ECE\u5E38\u7528\u4ED3\u5E93\u6DFB\u52A0\uFF0C\u6216\u9009\u62E9\u672C\u5730 Git \u76EE\u5F55\u3002",
       baseBranch: "\u57FA\u51C6\u5206\u652F",
-      overrideBranch: "\u5355\u72EC\u7684\u65B0\u5206\u652F\u540D\uFF08\u9009\u586B\uFF09",
-      useSharedBranch: "\u7559\u7A7A\u4F7F\u7528\u7EDF\u4E00\u5206\u652F\u540D",
+      overrideBranch: "\u72EC\u7ACB\u5206\u652F\u540D\uFF08\u9009\u586B\uFF09",
+      useSharedBranch: "\u4F7F\u7528\u7EDF\u4E00\u5206\u652F\u540D",
+      needName: "\u8BF7\u586B\u5199\u9700\u6C42\u540D\u79F0",
+      needRepo: "\u8BF7\u81F3\u5C11\u9009\u62E9\u4E00\u4E2A\u4ED3\u5E93",
+      needBranch: "\u8BF7\u586B\u5199\u65B0\u5206\u652F\u540D",
+      creationReady: "\u5C06\u521B\u5EFA {n} \u4E2A\u5DE5\u4F5C\u6811",
       removeRepository: "\u79FB\u9664 {name}",
       duplicateRepository: "\u8FD9\u4E2A\u4ED3\u5E93\u5DF2\u6DFB\u52A0\u3002",
-      creationScope: "\u5728 ~/DSH/workspaces \u4E0B\u4E3A\u6BCF\u4E2A\u4ED3\u5E93\u65B0\u5EFA Worktree \u548C\u672C\u5730\u5206\u652F\uFF0C\u4E0D\u5207\u6362\u539F\u76EE\u5F55\uFF0C\u4E0D\u590D\u5236\u672A\u63D0\u4EA4\u6539\u52A8\uFF0C\u4E0D\u62C9\u53D6\u6216\u63A8\u9001\u3002",
-      gitPermissions: "\u4E0D\u6539\u53D8\u4F1A\u8BDD\u6743\u9650\uFF1B\u5982\u679C\u300C\u5DE5\u4F5C\u533A\u53EF\u5199\u300D\u6A21\u5F0F\u4E0D\u5141\u8BB8\u5199\u5165\u539F\u4ED3\u5E93\u7684 Git \u5143\u6570\u636E\uFF0C\u8BF7\u5728\u672C\u673A\u7EC8\u7AEF\u63D0\u4EA4\u3002",
+      creationScope: "\u5728 ~/DSH/workspaces \u4E3A\u6BCF\u4E2A\u4ED3\u5E93\u521B\u5EFA\u72EC\u7ACB\u5DE5\u4F5C\u6811\u548C\u672C\u5730\u5206\u652F\u3002",
+      gitPermissions: "\u4E0D\u5207\u6362\u539F\u5206\u652F\uFF0C\u4E0D\u590D\u5236\u672A\u63D0\u4EA4\u6539\u52A8\uFF0C\u4E0D\u62C9\u53D6\u6216\u63A8\u9001\u3002\u4F1A\u8BDD\u6743\u9650\u4E0D\u53D8\uFF0C\u53D7\u9650\u65F6\u8BF7\u5728\u672C\u673A\u7EC8\u7AEF\u63D0\u4EA4\u3002",
       cancelCreation: "\u53D6\u6D88",
       confirmCreation: "\u521B\u5EFA\u5E76\u6253\u5F00\u4F1A\u8BDD",
       inspectingRepository: "\u6B63\u5728\u8BFB\u53D6\u672C\u5730\u5206\u652F\u2026",
@@ -2050,7 +2055,7 @@ var __dshPanelPlugin = (() => {
       noCopySource: "\u6682\u65E0\u5DF2\u767B\u8BB0\u7684\u5DE5\u4F5C\u533A",
       loadCopySource: "\u5E26\u5165\u4ED3\u5E93",
       copyName: "{name} \u526F\u672C",
-      copyLoaded: "\u5DF2\u4ECE\u300C{name}\u300D\u5E26\u5165\u4ED3\u5E93\u3002\u8BF7\u786E\u8BA4\u672C\u5730\u57FA\u51C6\u5E76\u586B\u5199\u65B0\u7684\u5206\u652F\u540D\u3002",
+      copyLoaded: "\u4ED3\u5E93\u6765\u81EA\u300C{name}\u300D\uFF0C\u8BF7\u6838\u5BF9\u57FA\u51C6\u5206\u652F\u3002",
       copyLoading: "\u6B63\u5728\u8BFB\u53D6\u539F\u5DE5\u4F5C\u533A\u7684\u4ED3\u5E93\u2026",
       copyFailed: "\u65E0\u6CD5\u8BFB\u53D6\u539F\u5DE5\u4F5C\u533A\u7684\u4ED3\u5E93\u3002"
     },
@@ -2244,17 +2249,22 @@ var __dshPanelPlugin = (() => {
       createWorkspace: "New task workspace",
       workspaceName: "Workspace name",
       workspaceNameExample: "e.g. Improve search",
-      sharedBranch: "Shared new branch name",
+      sharedBranch: "Shared new branch",
       sharedBranchExample: "e.g. feature/search",
-      localRepositories: "Local Git repositories",
-      chooseRepositories: "Add one or more repositories and choose a local base branch for each.",
+      localRepositories: "Selected repositories",
+      selectRepositories: "Choose repositories",
+      chooseRepositories: "Add a saved repository or choose a local Git directory.",
       baseBranch: "Base branch",
-      overrideBranch: "Repository-specific branch (optional)",
-      useSharedBranch: "Leave blank to use the shared branch name",
+      overrideBranch: "Branch override (optional)",
+      useSharedBranch: "Use the shared branch",
+      needName: "Enter a workspace name",
+      needRepo: "Select at least one repository",
+      needBranch: "Enter a new branch name",
+      creationReady: "Worktrees to create: {n}",
       removeRepository: "Remove {name}",
       duplicateRepository: "This repository is already on the list.",
-      creationScope: "Creates a worktree and local branch for each repository under ~/DSH/workspaces. Does not switch the source checkout, copy uncommitted changes, fetch, or push.",
-      gitPermissions: "Session permissions are unchanged. If workspace-write mode blocks writes to the source Git metadata, commit from your local terminal.",
+      creationScope: "Create a worktree and local branch for each repository under ~/DSH/workspaces.",
+      gitPermissions: "This won\u2019t switch the source branch, copy uncommitted changes, fetch, or push. Session permissions stay the same. If restricted, commit from your local terminal.",
       cancelCreation: "Cancel",
       confirmCreation: "Create and open session",
       inspectingRepository: "Reading local branches\u2026",
@@ -2325,7 +2335,7 @@ var __dshPanelPlugin = (() => {
       noCopySource: "No registered workspaces yet",
       loadCopySource: "Load repositories",
       copyName: "{name} copy",
-      copyLoaded: "Repositories copied from \u201C{name}\u201D. Confirm the local bases and enter new branch names.",
+      copyLoaded: "Repositories from \u201C{name}\u201D. Check the base branches.",
       copyLoading: "Reading the source workspace\u2019s repositories\u2026",
       copyFailed: "Could not read the source workspace\u2019s repositories.",
       "creation.catalog_read": "Could not read saved repositories.",
@@ -2407,6 +2417,9 @@ var __dshPanelPlugin = (() => {
 
   // src/client/create-workspace.js
   var import_react10 = __toESM(require_react(), 1);
+
+  // src/client/create-workspace.css
+  var create_workspace_default = ".ddw-create-dialog {\n  --pad: clamp(16px, 3vw, 24px);\n  --divider: 1px solid var(--dsw-alias-border-l1);\n  box-sizing: border-box;\n  width: min(780px, 94vw);\n  max-height: 90dvh;\n  padding: 0;\n  border: 1px solid var(--dsw-alias-border-l2);\n  border-radius: 18px;\n  color: var(--dsw-alias-label-primary);\n  background: var(--dsw-alias-bg-layer-1);\n  box-shadow: 0 18px 60px color-mix(in srgb, var(--dsw-alias-label-primary) 10%, transparent);\n  font-size: 13px;\n  line-height: 1.5;\n  overflow-wrap: anywhere;\n}\n.ddw-create-dialog::backdrop { background: color-mix(in srgb, var(--dsw-alias-bg-base) 68%, transparent); backdrop-filter: blur(4px); }\n.ddw-create-dialog[open],.ddw-create-dialog form { display: flex; flex-direction: column; min-height: 0; }\n.ddw-create-dialog header { display: flex; align-items: center; gap: 12px; padding: 18px var(--pad); border-bottom: var(--divider); }\n.ddw-create-dialog header .ddw-folder { flex-basis: 40px; height: 40px; border-radius: 11px; color: inherit; }\n.ddw-create-dialog header h2 { font-size: 17px; }\n.ddw-create-dialog header p { margin-top: 2px; }\n.ddw-create-dialog .ddw-icon-btn { flex-shrink: 0; margin-inline-start: auto; background: transparent; border-color: transparent; }\n.ddw-create-dialog .ddw-control:disabled { cursor: not-allowed; }\n.ddw-create-body { container-type: inline-size; overflow-y: auto; overscroll-behavior: contain; padding: 20px var(--pad); }\n.ddw-create-fields { display: grid; grid-template-columns: minmax(0, 1fr); gap: 18px; min-width: 0; border: 0; margin: 0; padding: 0; }\n.ddw-create-fields h3 { font-size: 14px; font-weight: 600; margin: 0; }\n.ddw-create-fields .ddw-field-grid :is(input,select) { height: 36px; min-width: 0; }\n.ddw-create-fields .ddw-field-grid select { appearance: none; padding-inline-end: 28px; cursor: pointer; text-overflow: ellipsis; }\n.ddw-create-fields label:has(> select) { position: relative; }\n.ddw-create-fields label:has(> select)::after { content: ''; position: absolute; inset-inline-end: 13px; bottom: 16px; width: 6px; height: 6px; transform: rotate(45deg); border: solid var(--dsw-alias-label-secondary); border-width: 0 1.5px 1.5px 0; pointer-events: none; }\n.ddw-identity { grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr) minmax(0, .65fr); }\n.ddw-copy-source { grid-template-columns: minmax(0, 1fr) auto; align-items: end; }\n.ddw-copy-source .ddw-control { height: 36px; }\n.ddw-source-section { padding-block-start: 16px; border-top: var(--divider); }\n.ddw-source-section .ddw-actions { gap: 6px; }\n.ddw-source-section button[aria-expanded=true] { background: var(--dsw-alias-bg-layer-2); }\n.ddw-source-section button[aria-expanded=true] svg:last-child,.ddw-create-fields details[open] > summary svg:last-child { transform: rotate(180deg); }\n.ddw-selected-repos { margin-top: 12px; border: var(--divider); border-radius: 12px; }\n.ddw-repository { grid-template-columns: minmax(0, 1.3fr) minmax(0, .9fr) minmax(0, 1fr) auto; align-items: center; padding: 13px 12px 13px 14px; }\n.ddw-repository + .ddw-repository { border-top: var(--divider); }\n.ddw-repository .ddw-icon-btn:hover { color: var(--dsw-alias-state-error-primary); }\n.ddw-repository [role=alert] { grid-column: 1 / -1; }\n.ddw-repo-identity { display: flex; gap: 10px; min-width: 0; align-items: center; }\n.ddw-repo-identity > div { min-width: 0; }\n.ddw-repo-identity strong { font-size: 14px; }\n.ddw-repo-identity .ddw-meta { display: block; font-size: 11px; margin-top: 3px; }\n.ddw-create-dialog .ddw-library { margin-top: 12px; gap: 6px; grid-template-columns: minmax(0, 1fr); }\n.ddw-create-dialog .ddw-search { width: 100%; background: var(--dsw-alias-bg-base); }\n.ddw-create-dialog .ddw-library-list { max-height: min(28dvh, 15rem); padding: 0 6px 0 0; overscroll-behavior: contain; }\n.ddw-create-dialog .ddw-library-list li { padding: 8px 6px; }\n.ddw-create-dialog .ddw-library-list li:last-child { border-bottom: 0; }\n.ddw-create-dialog .ddw-library-item { grid-template-columns: minmax(100px, 170px) minmax(0, 1fr); flex: 1; gap: 12px; align-items: center; }\n.ddw-create-dialog .ddw-library-item code { font-family: inherit; }\n.ddw-create-fields summary { display: flex; gap: 8px; align-items: center; cursor: pointer; border-radius: 8px; }\n.ddw-create-fields summary::-webkit-details-marker { display: none; }\n.ddw-create-fields summary:focus-visible { outline: 2px solid var(--dsw-alias-brand-primary); }\n.ddw-create-fields summary svg { flex: none; color: var(--dsw-alias-label-secondary); }\n.ddw-copy-choice { margin-top: 10px; }\n.ddw-copy-choice summary { padding-block: 4px; font-size: 12px; color: var(--dsw-alias-label-secondary); width: fit-content; }\n.ddw-copy-choice summary:hover { color: var(--dsw-alias-label-primary); }\n.ddw-create-templates { border: var(--divider); border-radius: 10px; }\n.ddw-create-templates summary { padding: 11px 14px; font-weight: 550; }\n.ddw-create-templates summary:hover { background: var(--dsw-alias-interactive-bg-hover); }\n.ddw-create-templates summary .ddw-meta { font-weight: 400; }\n.ddw-create-templates summary svg:last-child { margin-inline-start: auto; }\n.ddw-template-body { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; padding: 2px 14px 14px; }\n.ddw-create-fields .ddw-create-permissions { display: flex; align-items: flex-start; gap: 7px; margin: 0; }\n.ddw-create-permissions svg { flex: none; margin-top: 2px; }\n.ddw-create-dialog footer { border-top: var(--divider); padding: 15px var(--pad); justify-content: flex-end; }\n.ddw-create-dialog footer > :not(button) { margin-inline-end: auto; flex: 1 1 120px; }\n.ddw-create-dialog footer button { padding-inline: 16px; height: 36px; }\n@container (max-width: 610px) {\n  .ddw-identity { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }\n  .ddw-identity > label:first-child { grid-column: 1 / -1; }\n  .ddw-repository { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); position: relative; }\n  .ddw-repo-identity { grid-column: 1 / -1; padding-inline-end: 30px; }\n  .ddw-repository .ddw-icon-btn { position: absolute; inset-inline-end: 6px; top: 6px; }\n  .ddw-create-dialog .ddw-library-item { grid-template-columns: minmax(0, 1fr); gap: 1px; }\n}\n@container (max-width: 420px) {\n  .ddw-identity,.ddw-repository,.ddw-copy-source { grid-template-columns: minmax(0, 1fr); }\n  .ddw-create-templates summary { flex-wrap: wrap; }\n  .ddw-create-templates summary .ddw-meta { order: 1; flex-basis: 100%; }\n  .ddw-create-body .ddw-control { justify-content: center; }\n}\n";
 
   // src/client/templates.js
   var templatesKey = "dsh-panel.templates";
@@ -2709,14 +2722,14 @@ var __dshPanelPlugin = (() => {
         return (0, import_react10.createElement)(
           "li",
           { key: repo.path },
-          (0, import_react10.createElement)("span", { className: "ddw-library-item" }, (0, import_react10.createElement)("strong", null, repo.name), (0, import_react10.createElement)("code", { className: "ddw-meta" }, repo.path)),
+          (0, import_react10.createElement)("span", { className: "ddw-library-item" }, (0, import_react10.createElement)("strong", null, repo.name), (0, import_react10.createElement)("code", { className: "ddw-meta", title: repo.path }, repo.path)),
           onChoose ? (0, import_react10.createElement)("button", {
             type: "button",
-            className: "ddw-control",
+            className: "ddw-control ddw-control-sm",
             disabled: selected || Boolean(catalog.busy),
             "aria-label": selected ? void 0 : t("catalogSelectNamed", { name: repo.name }),
             onClick: () => onChoose(repo.path)
-          }, t(selected ? "catalogSelected" : "catalogSelect")) : (0, import_react10.createElement)("button", {
+          }, (0, import_react10.createElement)(Icon, { name: selected ? "check" : "plus", size: 13 }), t(selected ? "catalogSelected" : "catalogSelect")) : (0, import_react10.createElement)("button", {
             type: "button",
             className: "ddw-control",
             disabled: Boolean(catalog.busy),
@@ -2905,6 +2918,81 @@ var __dshPanelPlugin = (() => {
       })
     );
   }
+  function CopySource({ sources, selectedCopyId, setSelectedCopyId, titleCounts, prepare, t }) {
+    return (0, import_react10.createElement)(
+      "div",
+      { className: "ddw-field-grid ddw-copy-source" },
+      (0, import_react10.createElement)("label", null, t("copyFromWorkspace"), (0, import_react10.createElement)(
+        "select",
+        {
+          name: "copySource",
+          value: selectedCopyId,
+          disabled: sources.length === 0,
+          onChange: (event) => setSelectedCopyId(event.target.value)
+        },
+        (0, import_react10.createElement)("option", { value: "", disabled: true }, t(sources.length ? "pickCopySource" : "noCopySource")),
+        sources.map((source) => (0, import_react10.createElement)(
+          "option",
+          { key: source.workspaceId, value: source.workspaceId },
+          titleCounts.get(source.title) > 1 ? `${source.title} \u2014 ${source.path}` : source.title
+        ))
+      )),
+      (0, import_react10.createElement)("button", {
+        type: "button",
+        className: "ddw-control",
+        disabled: !sources.some((source) => source.workspaceId === selectedCopyId),
+        onClick: () => {
+          void prepare({ action: "copy-inspect", workspaceId: selectedCopyId });
+        }
+      }, t("loadCopySource"))
+    );
+  }
+  function RepositoryRow({ repo, sharedBranch, invalid, updateRepository, remove, t }) {
+    const label = t("removeRepository", { name: repo.name });
+    return (0, import_react10.createElement)(
+      "div",
+      { className: "ddw-repository ddw-field-grid", role: "group", "aria-label": repo.name },
+      (0, import_react10.createElement)(
+        "div",
+        { className: "ddw-repo-identity" },
+        (0, import_react10.createElement)("span", { className: "ddw-folder" }, (0, import_react10.createElement)(Icon, { name: "branch" })),
+        (0, import_react10.createElement)(
+          "div",
+          null,
+          (0, import_react10.createElement)("strong", null, repo.name),
+          (0, import_react10.createElement)("span", { className: "ddw-meta", title: repo.path }, repo.path.split(/(?<=[/\\])/).map((part, index) => (0, import_react10.createElement)(import_react10.Fragment, { key: index }, index > 0 && (0, import_react10.createElement)("wbr"), part)))
+        )
+      ),
+      (0, import_react10.createElement)("label", null, t("baseBranch"), (0, import_react10.createElement)(
+        "select",
+        {
+          value: repo.base,
+          "aria-invalid": !repo.base || void 0,
+          ...invalid(repo, "base"),
+          onChange: (event) => updateRepository(repo.path, { base: event.target.value, missingBase: void 0 })
+        },
+        !repo.base && (0, import_react10.createElement)("option", { value: "", disabled: true }, t("templateChooseBase")),
+        ...repo.branches.map((branch) => (0, import_react10.createElement)("option", { key: branch, value: branch }, branch))
+      )),
+      (0, import_react10.createElement)("label", null, t("overrideBranch"), (0, import_react10.createElement)("input", {
+        value: repo.branch,
+        onChange: (event) => updateRepository(repo.path, { branch: event.target.value }),
+        placeholder: sharedBranch.trim() || t("useSharedBranch"),
+        spellCheck: false,
+        ...invalid(repo, "branch")
+      })),
+      (0, import_react10.createElement)(
+        "button",
+        { type: "button", className: "ddw-control ddw-icon-btn", title: label, "aria-label": label, onClick: remove },
+        (0, import_react10.createElement)(Icon, { name: "close", size: 14 })
+      ),
+      repo.missingBase && (0, import_react10.createElement)(
+        "span",
+        { role: "alert", className: repo.base ? "ddw-warn" : "ddw-error" },
+        t(repo.base ? "templateBaseKept" : "templateMissingBase", { branch: repo.missingBase })
+      )
+    );
+  }
   function TemplatePanel({ repositories, targetBranch, canSave, onApply, t }) {
     const [items, setItems] = (0, import_react10.useState)(() => {
       try {
@@ -2938,63 +3026,74 @@ var __dshPanelPlugin = (() => {
       setNotice({ key: remove ? "templateDeleted" : "templateSaved", name: template.name });
     }
     return (0, import_react10.createElement)(
-      "fieldset",
-      { className: "ddw-repository ddw-library" },
-      (0, import_react10.createElement)("legend", null, t("templates")),
-      (0, import_react10.createElement)("span", { className: "ddw-meta" }, t("templateHint")),
-      items.length > 0 && (0, import_react10.createElement)(
-        "div",
-        { className: "ddw-field-grid" },
-        (0, import_react10.createElement)("label", null, t("templateSelect"), (0, import_react10.createElement)(
-          "select",
-          {
-            value: selected,
-            "data-ddw-template-select": true,
-            onChange: (event) => {
-              setSelected(event.target.value);
-              setNotice(null);
-            }
-          },
-          (0, import_react10.createElement)("option", { value: "", disabled: true }, t("templateSelect")),
-          items.map((item) => (0, import_react10.createElement)("option", { key: item.name, value: item.name }, item.name))
-        )),
-        (0, import_react10.createElement)(
-          "div",
-          { className: "ddw-actions", style: { alignSelf: "end" } },
-          (0, import_react10.createElement)("button", {
-            type: "button",
-            className: "ddw-control",
-            disabled: !choice,
-            onClick: async () => {
-              setNotice(null);
-              if (await onApply(choice)) setNotice({ key: "templateApplied", name: choice.name });
-            }
-          }, t("templateApply")),
-          (0, import_react10.createElement)("button", { type: "button", className: "ddw-control", disabled: !choice, onClick: () => update(true) }, t("templateDelete"))
-        )
+      "details",
+      { className: "ddw-create-templates" },
+      (0, import_react10.createElement)(
+        "summary",
+        null,
+        (0, import_react10.createElement)(Icon, { name: "board" }),
+        t("templates"),
+        (0, import_react10.createElement)("span", { className: "ddw-meta" }, t(items.length ? "templateReuse" : "templateSaveHint", { n: items.length })),
+        (0, import_react10.createElement)(Icon, { name: "chevronDown", size: 14 })
       ),
       (0, import_react10.createElement)(
         "div",
-        { className: "ddw-field-grid ddw-copy-source" },
-        (0, import_react10.createElement)("label", null, t("templateName"), (0, import_react10.createElement)("input", {
-          value: name,
-          "data-ddw-template-name": true,
-          onChange: (event) => {
-            setName(event.target.value);
-            setNotice(null);
-          },
-          onKeyDown: (event) => {
-            if (event.key !== "Enter" || event.nativeEvent.isComposing) return;
-            event.preventDefault();
-            if (enabled) update(false);
-          }
-        })),
-        (0, import_react10.createElement)("button", { type: "button", className: "ddw-control", disabled: !enabled, onClick: () => update(false) }, t("templateSave"))
-      ),
-      notice && (0, import_react10.createElement)(
-        "span",
-        { className: notice.error ? "ddw-error" : "ddw-meta", role: notice.error ? "alert" : "status" },
-        t(notice.key, { name: notice.name })
+        { className: "ddw-template-body" },
+        (0, import_react10.createElement)("span", { className: "ddw-meta" }, t("templateHint")),
+        items.length > 0 && (0, import_react10.createElement)(
+          "div",
+          { className: "ddw-field-grid ddw-copy-source" },
+          (0, import_react10.createElement)("label", null, t("templateSelect"), (0, import_react10.createElement)(
+            "select",
+            {
+              value: selected,
+              "data-ddw-template-select": true,
+              onChange: (event) => {
+                setSelected(event.target.value);
+                setNotice(null);
+              }
+            },
+            (0, import_react10.createElement)("option", { value: "", disabled: true }, t("templateSelect")),
+            items.map((item) => (0, import_react10.createElement)("option", { key: item.name, value: item.name }, item.name))
+          )),
+          (0, import_react10.createElement)(
+            "div",
+            { className: "ddw-actions" },
+            (0, import_react10.createElement)("button", {
+              type: "button",
+              className: "ddw-control",
+              disabled: !choice,
+              onClick: async () => {
+                setNotice(null);
+                if (await onApply(choice)) setNotice({ key: "templateApplied", name: choice.name });
+              }
+            }, t("templateApply")),
+            (0, import_react10.createElement)("button", { type: "button", className: "ddw-control", disabled: !choice, onClick: () => update(true) }, t("templateDelete"))
+          )
+        ),
+        (0, import_react10.createElement)(
+          "div",
+          { className: "ddw-field-grid ddw-copy-source" },
+          (0, import_react10.createElement)("label", null, t("templateName"), (0, import_react10.createElement)("input", {
+            value: name,
+            "data-ddw-template-name": true,
+            onChange: (event) => {
+              setName(event.target.value);
+              setNotice(null);
+            },
+            onKeyDown: (event) => {
+              if (event.key !== "Enter" || event.nativeEvent.isComposing) return;
+              event.preventDefault();
+              if (enabled) update(false);
+            }
+          })),
+          (0, import_react10.createElement)("button", { type: "button", className: "ddw-control", disabled: !enabled, onClick: () => update(false) }, t("templateSave"))
+        ),
+        notice && (0, import_react10.createElement)(
+          "span",
+          { className: notice.error ? "ddw-error" : "ddw-meta", role: notice.error ? "alert" : "status" },
+          t(notice.key, { name: notice.name })
+        )
       )
     );
   }
@@ -3010,8 +3109,11 @@ var __dshPanelPlugin = (() => {
     const [inspectError, setInspectError] = (0, import_react10.useState)(null);
     const [copiedFrom, setCopiedFrom] = (0, import_react10.useState)(null);
     const [selectedCopyId, setSelectedCopyId] = (0, import_react10.useState)(copySourceId ?? "");
+    const [libraryOpen, setLibraryOpen] = (0, import_react10.useState)(!copyIntent);
     const catalog = useRepositoryCatalog();
     const pending = (0, import_react10.useRef)(null);
+    const dialog = (0, import_react10.useRef)(null);
+    const pickerReturn = (0, import_react10.useRef)(null);
     const formRef = (0, import_react10.useRef)(null);
     const errorRef = (0, import_react10.useRef)(null);
     const branchInput = (0, import_react10.useRef)(null);
@@ -3023,6 +3125,19 @@ var __dshPanelPlugin = (() => {
     const busy = operation?.state === "creating" ? "create" : inspecting;
     const error = inspectError ?? (operation?.state === "error" ? operation : null);
     const unknownResult = operation?.action === "create" && operation.code === "unknown";
+    (0, import_react10.useEffect)(() => {
+      const modal = dialog.current;
+      if (!modal || picking) return;
+      modal.showModal();
+      if (!pickerReturn.current) modal.querySelector(choosingSource ? '[name="copySource"]' : '[name="workspaceName"]')?.focus();
+      return () => modal.close();
+    }, [picking]);
+    (0, import_react10.useEffect)(() => {
+      if (!picking && !busy && pickerReturn.current) {
+        pickerReturn.current.focus();
+        pickerReturn.current = null;
+      }
+    }, [picking, busy]);
     (0, import_react10.useEffect)(() => {
       if (copySourceId) void prepare({ action: "copy-inspect", workspaceId: copySourceId });
       return () => {
@@ -3060,11 +3175,13 @@ var __dshPanelPlugin = (() => {
         else if (body.action === "template") {
           setRepositories(result.repositories);
           setTargetBranch((current) => current.trim() ? current : body.template.targetBranch);
+          setLibraryOpen(false);
           return true;
         } else if (body.action === "copy-inspect") {
           setName((current) => current.trim() ? current : t("copyName", { name: result.title }));
           setRepositories(result.repositories.map(readyRepository));
           setCopiedFrom(result.title);
+          setLibraryOpen(false);
         } else if (repositories.some((repo) => repo.path === result.repository.path)) setInspectError({ code: "duplicate" });
         else setRepositories((current) => [...current, readyRepository(result.repository)]);
       } catch {
@@ -3086,165 +3203,183 @@ var __dshPanelPlugin = (() => {
       });
     };
     const busyLabel = busy === "create" ? "creatingWorkspace" : busy === "copy-inspect" ? "copyLoading" : "inspectingRepository";
+    const hint = !name.trim() ? "needName" : !repositories.length ? "needRepo" : invalidTarget ? "templateInvalidTarget" : !canSave ? "templateChooseBase" : !ready ? "needBranch" : "creationReady";
+    function close(event) {
+      event.preventDefault();
+      if (busy !== "create" && !picking) onCancel();
+    }
     return (0, import_react10.createElement)(
-      "section",
-      { className: "ddw-creator", id: "ddw-creator", "aria-labelledby": "ddw-creator-title" },
-      (0, import_react10.createElement)("h2", { id: "ddw-creator-title" }, t("createWorkspace")),
-      (0, import_react10.createElement)("p", { className: "ddw-meta" }, t("creationScope")),
+      import_react10.Fragment,
+      null,
       (0, import_react10.createElement)(
-        "form",
-        { ref: formRef, onSubmit: submit, "aria-busy": Boolean(busy) },
+        "dialog",
+        { ref: dialog, className: "ddw-create-dialog", id: "ddw-creator", "aria-labelledby": "ddw-creator-title", onCancel: close },
+        (0, import_react10.createElement)("style", null, create_workspace_default),
         (0, import_react10.createElement)(
-          "fieldset",
-          { className: "ddw-create-fields", disabled: Boolean(busy) },
-          (0, import_react10.createElement)(
-            "div",
-            { className: "ddw-field-grid" },
-            (0, import_react10.createElement)("label", null, t("workspaceName"), (0, import_react10.createElement)("input", {
-              value: name,
-              onChange: (event) => setName(event.target.value),
-              placeholder: t("workspaceNameExample"),
-              required: true,
-              autoFocus: !choosingSource
-            })),
-            (0, import_react10.createElement)("label", null, t("sharedBranch"), (0, import_react10.createElement)("input", {
-              ref: branchInput,
-              value: sharedBranch,
-              onChange: (event) => setSharedBranch(event.target.value),
-              placeholder: t("sharedBranchExample"),
-              spellCheck: false
-            })),
-            (0, import_react10.createElement)("label", null, t("gitTarget"), (0, import_react10.createElement)("input", {
-              value: targetBranch,
-              placeholder: "test",
-              spellCheck: false,
-              "data-ddw-template-target": true,
-              "aria-invalid": invalidTarget || void 0,
-              onChange: (event) => setTargetBranch(event.target.value)
-            }), invalidTarget && (0, import_react10.createElement)("span", { className: "ddw-error", role: "alert" }, t("templateInvalidTarget")))
-          ),
-          (0, import_react10.createElement)(TemplatePanel, { repositories, targetBranch, canSave, t, onApply: (template) => prepare({ action: "template", template }) }),
-          repositories.length === 0 && (0, import_react10.createElement)(
-            "div",
-            { className: "ddw-field-grid ddw-copy-source" },
-            (0, import_react10.createElement)("label", null, t("copyFromWorkspace"), (0, import_react10.createElement)(
-              "select",
-              {
-                value: selectedCopyId,
-                disabled: sources.length === 0,
-                autoFocus: choosingSource,
-                onChange: (event) => setSelectedCopyId(event.target.value)
-              },
-              (0, import_react10.createElement)("option", { value: "", disabled: true }, t(sources.length ? "pickCopySource" : "noCopySource")),
-              sources.map((source) => (0, import_react10.createElement)(
-                "option",
-                { key: source.workspaceId, value: source.workspaceId },
-                titleCounts.get(source.title) > 1 ? `${source.title} \u2014 ${source.path}` : source.title
-              ))
-            )),
-            (0, import_react10.createElement)("button", {
-              type: "button",
-              className: "ddw-control",
-              disabled: !sources.some((source) => source.workspaceId === selectedCopyId),
-              onClick: () => {
-                void prepare({ action: "copy-inspect", workspaceId: selectedCopyId });
-              }
-            }, t("loadCopySource"))
-          ),
-          copiedFrom !== null && repositories.length > 0 && (0, import_react10.createElement)("p", { className: "ddw-meta", role: "status" }, t("copyLoaded", { name: copiedFrom })),
-          (0, import_react10.createElement)(
-            "div",
-            { className: "ddw-section-head" },
-            (0, import_react10.createElement)("div", null, (0, import_react10.createElement)("h3", null, t("localRepositories")), (0, import_react10.createElement)("p", { className: "ddw-meta" }, t("chooseRepositories"))),
-            (0, import_react10.createElement)("button", {
-              type: "button",
-              className: "ddw-control",
-              "aria-haspopup": "dialog",
-              onClick: () => setPicking(true)
-            }, (0, import_react10.createElement)(Icon, { name: "plus" }), t("chooseOtherRepository"))
-          ),
+          "header",
+          null,
+          (0, import_react10.createElement)("span", { className: "ddw-folder" }, (0, import_react10.createElement)(Icon, { name: copyIntent ? "copy" : "folder", size: 20 })),
           (0, import_react10.createElement)(
             "div",
             null,
-            (0, import_react10.createElement)("h3", null, t("savedRepositories")),
-            (0, import_react10.createElement)(SavedRepositoryList, {
-              catalog,
-              t,
-              language,
-              selectedPaths: repositories.map((repo) => repo.path),
-              onChoose: (path) => {
-                void prepare({ action: "inspect", path });
-              }
-            })
+            (0, import_react10.createElement)("h2", { id: "ddw-creator-title" }, t(copyIntent ? "copyWorkspace" : "createWorkspace")),
+            (0, import_react10.createElement)("p", { className: "ddw-meta" }, t("creationScope"))
           ),
-          ...repositories.map((repo) => (0, import_react10.createElement)(
-            "fieldset",
-            { key: repo.path, className: "ddw-repository" },
-            (0, import_react10.createElement)("legend", null, repo.name),
+          !unknownResult && (0, import_react10.createElement)("button", {
+            type: "button",
+            className: "ddw-control ddw-icon-btn",
+            disabled: busy === "create",
+            "aria-label": t("gitClose"),
+            onClick: close
+          }, (0, import_react10.createElement)(Icon, { name: "close" }))
+        ),
+        (0, import_react10.createElement)(
+          "form",
+          { ref: formRef, onSubmit: submit, "aria-busy": Boolean(busy) },
+          (0, import_react10.createElement)(
+            "div",
+            { className: "ddw-create-body" },
             (0, import_react10.createElement)(
-              "div",
-              { className: "ddw-section-head" },
-              (0, import_react10.createElement)("code", { className: "ddw-meta" }, repo.path),
-              (0, import_react10.createElement)("button", {
-                type: "button",
-                className: "ddw-control",
-                onClick: () => {
-                  if (repositories.length === 1) setCopiedFrom(null);
-                  setRepositories((current) => current.filter((item) => item.path !== repo.path));
-                }
-              }, t("removeRepository", { name: repo.name }))
-            ),
-            (0, import_react10.createElement)(
-              "div",
-              { className: "ddw-field-grid" },
+              "fieldset",
+              { className: "ddw-create-fields", disabled: Boolean(busy) },
+              repositories.length === 0 && choosingSource && (0, import_react10.createElement)(CopySource, {
+                sources,
+                selectedCopyId,
+                setSelectedCopyId,
+                titleCounts,
+                prepare,
+                t
+              }),
               (0, import_react10.createElement)(
-                "label",
-                null,
-                t("baseBranch"),
+                "div",
+                { className: "ddw-field-grid ddw-identity" },
+                (0, import_react10.createElement)("label", null, t("workspaceName"), (0, import_react10.createElement)("input", {
+                  name: "workspaceName",
+                  value: name,
+                  onChange: (event) => setName(event.target.value),
+                  placeholder: t("workspaceNameExample"),
+                  required: true
+                })),
+                (0, import_react10.createElement)("label", null, t("sharedBranch"), (0, import_react10.createElement)("input", {
+                  ref: branchInput,
+                  value: sharedBranch,
+                  onChange: (event) => setSharedBranch(event.target.value),
+                  placeholder: t("sharedBranchExample"),
+                  spellCheck: false
+                })),
+                (0, import_react10.createElement)("label", null, t("gitTarget"), (0, import_react10.createElement)("input", {
+                  value: targetBranch,
+                  placeholder: "test",
+                  spellCheck: false,
+                  "data-ddw-template-target": true,
+                  "aria-invalid": invalidTarget || void 0,
+                  onChange: (event) => setTargetBranch(event.target.value)
+                }), invalidTarget && (0, import_react10.createElement)("span", { className: "ddw-error", role: "alert" }, t("templateInvalidTarget")))
+              ),
+              (0, import_react10.createElement)(
+                "section",
+                { className: "ddw-source-section" },
                 (0, import_react10.createElement)(
-                  "select",
-                  {
-                    value: repo.base,
-                    "aria-invalid": !repo.base || void 0,
-                    ...invalid(repo, "base"),
-                    onChange: (event) => updateRepository(repo.path, { base: event.target.value, missingBase: void 0 })
-                  },
-                  !repo.base && (0, import_react10.createElement)("option", { value: "", disabled: true }, t("templateChooseBase")),
-                  ...repo.branches.map((branch) => (0, import_react10.createElement)("option", { key: branch, value: branch }, branch))
+                  "div",
+                  { className: "ddw-section-head" },
+                  (0, import_react10.createElement)(
+                    "h3",
+                    null,
+                    repositories.length ? t("localRepositories") : t("selectRepositories"),
+                    repositories.length > 0 && (0, import_react10.createElement)("span", { className: "ddw-section-count" }, repositories.length)
+                  ),
+                  (0, import_react10.createElement)(
+                    "div",
+                    { className: "ddw-actions" },
+                    (0, import_react10.createElement)(
+                      "button",
+                      {
+                        type: "button",
+                        className: "ddw-control ddw-control-sm",
+                        "aria-expanded": libraryOpen,
+                        "aria-controls": "ddw-library-choices",
+                        onClick: () => setLibraryOpen(!libraryOpen)
+                      },
+                      (0, import_react10.createElement)(Icon, { name: "list", size: 14 }),
+                      t("savedRepositories"),
+                      (0, import_react10.createElement)(Icon, { name: "chevronDown", size: 12 })
+                    ),
+                    (0, import_react10.createElement)("button", {
+                      type: "button",
+                      className: "ddw-control ddw-control-sm",
+                      "aria-haspopup": "dialog",
+                      onClick: (event) => {
+                        pickerReturn.current = event.currentTarget;
+                        dialog.current.close();
+                        setPicking(true);
+                      }
+                    }, (0, import_react10.createElement)(Icon, { name: "folder", size: 14 }), t("chooseOtherRepository"))
+                  )
                 ),
-                repo.missingBase && (0, import_react10.createElement)(
-                  "span",
-                  { role: "alert", className: repo.base ? "ddw-warn" : "ddw-error" },
-                  t(repo.base ? "templateBaseKept" : "templateMissingBase", { branch: repo.missingBase })
+                copiedFrom !== null && (0, import_react10.createElement)("p", { className: "ddw-meta", role: "status" }, t("copyLoaded", { name: copiedFrom })),
+                repositories.length > 0 && (0, import_react10.createElement)("div", { className: "ddw-selected-repos" }, repositories.map((repo) => (0, import_react10.createElement)(RepositoryRow, {
+                  key: repo.path,
+                  repo,
+                  t,
+                  sharedBranch,
+                  invalid,
+                  updateRepository,
+                  remove: () => {
+                    if (repositories.length === 1) {
+                      setCopiedFrom(null);
+                      setLibraryOpen(true);
+                    }
+                    setRepositories((current) => current.filter((item) => item.path !== repo.path));
+                  }
+                }))),
+                !libraryOpen && !repositories.length && !busy && (0, import_react10.createElement)("p", { className: "ddw-meta" }, t("chooseRepositories")),
+                (0, import_react10.createElement)(
+                  "div",
+                  {
+                    id: "ddw-library-choices",
+                    hidden: !libraryOpen,
+                    onKeyDown: (event) => {
+                      if (event.key === "Enter" && event.target.type === "search") event.preventDefault();
+                    }
+                  },
+                  (0, import_react10.createElement)(SavedRepositoryList, {
+                    catalog,
+                    t,
+                    language,
+                    selectedPaths: repositories.map((repo) => repo.path),
+                    onChoose: (path) => {
+                      void prepare({ action: "inspect", path });
+                    }
+                  })
+                ),
+                !choosingSource && !repositories.length && !busy && (0, import_react10.createElement)(
+                  "details",
+                  { className: "ddw-copy-choice" },
+                  (0, import_react10.createElement)("summary", null, (0, import_react10.createElement)(Icon, { name: "copy", size: 14 }), t("copyFromWorkspace"), (0, import_react10.createElement)(Icon, { name: "chevronDown", size: 12 })),
+                  (0, import_react10.createElement)(CopySource, { sources, selectedCopyId, setSelectedCopyId, titleCounts, prepare, t })
                 )
               ),
-              (0, import_react10.createElement)("label", null, t("overrideBranch"), (0, import_react10.createElement)("input", {
-                value: repo.branch,
-                onChange: (event) => updateRepository(repo.path, { branch: event.target.value }),
-                placeholder: sharedBranch.trim() || t("useSharedBranch"),
-                spellCheck: false,
-                ...invalid(repo, "branch")
-              }))
-            )
-          )),
-          (0, import_react10.createElement)("p", { className: "ddw-meta" }, t("gitPermissions"))
-        ),
-        busy && (0, import_react10.createElement)("div", { role: "status", className: "ddw-loading" }, (0, import_react10.createElement)("progress", { "aria-label": t(busyLabel) }), t(busyLabel)),
-        error && (0, import_react10.createElement)(CreationError, { error, t, language, elementRef: errorRef }),
-        (0, import_react10.createElement)(
-          "div",
-          { className: "ddw-actions ddw-create-actions" },
-          (0, import_react10.createElement)("button", {
-            type: "button",
-            className: unknownResult ? "ddw-control ddw-primary" : "ddw-control",
-            disabled: busy === "create",
-            onClick: onCancel
-          }, t(unknownResult ? "verifyCreation" : "cancelCreation")),
-          !unknownResult && (0, import_react10.createElement)("button", {
-            type: "submit",
-            className: "ddw-control ddw-primary",
-            disabled: !ready || Boolean(busy) || picking
-          }, t("confirmCreation"))
+              (0, import_react10.createElement)(TemplatePanel, { repositories, targetBranch, canSave, t, onApply: (template) => prepare({ action: "template", template }) }),
+              (0, import_react10.createElement)("p", { className: "ddw-meta ddw-create-permissions" }, (0, import_react10.createElement)(Icon, { name: "info", size: 14 }), t("gitPermissions"))
+            ),
+            error && (0, import_react10.createElement)(CreationError, { error, t, language, elementRef: errorRef })
+          ),
+          (0, import_react10.createElement)(
+            "footer",
+            { className: "ddw-actions" },
+            busy ? (0, import_react10.createElement)("div", { role: "status", className: "ddw-loading" }, (0, import_react10.createElement)("progress", { "aria-label": t(busyLabel) }), t(busyLabel)) : !unknownResult && (0, import_react10.createElement)("span", { className: "ddw-meta", role: "status" }, t(hint, { n: repositories.length })),
+            (0, import_react10.createElement)("button", {
+              type: "button",
+              className: unknownResult ? "ddw-control ddw-primary" : "ddw-control",
+              disabled: busy === "create",
+              onClick: onCancel
+            }, t(unknownResult ? "verifyCreation" : "cancelCreation")),
+            !unknownResult && (0, import_react10.createElement)("button", {
+              type: "submit",
+              className: "ddw-control ddw-primary",
+              disabled: !ready || Boolean(busy) || picking
+            }, t("confirmCreation"))
+          )
         )
       ),
       picking && (0, import_react10.createElement)(RepositoryDirectoryPicker, {
@@ -3982,14 +4117,21 @@ var __dshPanelPlugin = (() => {
       const { active: locale } = ctx.locale.getLocale();
       const formatDate = (0, import_react14.useMemo)(() => new Intl.DateTimeFormat(locale, { dateStyle: "short", timeStyle: "short" }).format, [locale]);
       const initialLoading = workspacePhase !== "ready" && !workspaceError;
-      function beginCreation(intent = null) {
+      function beginCreation(intent, trigger) {
         if (creation.getSnapshot()?.state === "creating") return;
+        createTrigger.current = trigger;
         creation.clear();
         setOpenFailed(false);
         setCreationOpenFailed(false);
         setCopyIntent(intent);
         setScreen("create");
       }
+      (0, import_react14.useEffect)(() => {
+        if (screen === "board" && createTrigger.current) {
+          createTrigger.current.focus({ preventScroll: true });
+          createTrigger.current = null;
+        }
+      }, [screen]);
       function showGit(id) {
         setGitCardId(id);
         void git.refresh(id);
@@ -3997,7 +4139,10 @@ var __dshPanelPlugin = (() => {
       (0, import_react14.useEffect)(() => {
         if (screen !== "board") return;
         cardMenu.details = setDetailsId;
-        cardMenu.copy = (workspaceId) => beginCreation({ workspaceId });
+        cardMenu.copy = (workspaceId) => beginCreation(
+          { workspaceId },
+          boardRef.current?.querySelector(`[data-ddw-tools="${CSS.escape(workspaceId)}"] [aria-haspopup="menu"]`)
+        );
         cardMenu.git = showGit;
         return () => {
           cardMenu.details = cardMenu.copy = cardMenu.git = null;
@@ -4132,22 +4277,19 @@ var __dshPanelPlugin = (() => {
               !showCatalog && (0, import_react14.createElement)("button", {
                 type: "button",
                 className: "ddw-control ddw-primary",
-                ref: createTrigger,
+                "aria-haspopup": "dialog",
                 disabled: operation?.state === "creating",
-                "aria-expanded": showCreator,
-                "aria-controls": showCreator ? "ddw-creator" : void 0,
-                onClick: () => {
-                  if (!showCreator) beginCreation();
-                }
+                onClick: (event) => beginCreation(null, event.currentTarget)
               }, (0, import_react14.createElement)(Icon, { name: "plus" }), t("createWorkspace")),
-              screen === "board" && (0, import_react14.createElement)("button", {
+              !showCatalog && (0, import_react14.createElement)("button", {
                 type: "button",
                 className: "ddw-control",
+                "aria-haspopup": "dialog",
                 disabled: operation?.state === "creating" || workspaces.length === 0,
                 title: workspaces.length === 0 ? t("noCopySource") : void 0,
-                onClick: () => beginCreation({})
+                onClick: (event) => beginCreation({}, event.currentTarget)
               }, (0, import_react14.createElement)(Icon, { name: "copy" }), t("copyAction")),
-              !showCreator && (0, import_react14.createElement)("button", {
+              (0, import_react14.createElement)("button", {
                 type: "button",
                 className: "ddw-control",
                 ref: catalogTrigger,
@@ -4163,7 +4305,7 @@ var __dshPanelPlugin = (() => {
                   void git.refresh();
                 }
               }, (0, import_react14.createElement)(Icon, { name: "refresh" }), t(git.loading ? "gitLoading" : "refresh")),
-              screen === "board" && editorState.available.length > 0 && (0, import_react14.createElement)(
+              !showCatalog && editorState.available.length > 0 && (0, import_react14.createElement)(
                 "label",
                 {
                   className: "ddw-control ddw-editor-select",
@@ -4186,11 +4328,10 @@ var __dshPanelPlugin = (() => {
                   )
                 )
               ),
-              screen === "board" && editor?.canFollow && (0, import_react14.createElement)(FollowSwitch, { ctx, t }),
+              !showCatalog && editor?.canFollow && (0, import_react14.createElement)(FollowSwitch, { ctx, t }),
               !showCatalog && (0, import_react14.createElement)("button", {
                 type: "button",
                 className: "ddw-control",
-                disabled: showCreator,
                 onClick: () => {
                   reveal.focused = false;
                   reveal.restoreExpansion?.();
@@ -4207,25 +4348,11 @@ var __dshPanelPlugin = (() => {
               setScreen("board");
               catalogTrigger.current?.focus();
             }
-          }) : showCreator ? (0, import_react14.createElement)(CreateWorkspaceForm, {
-            renderFactorySlot,
-            language: locale,
-            t,
-            operation,
-            sources: workspaces,
-            copyIntent,
-            onCancel: () => {
-              setScreen("board");
-              createTrigger.current?.focus();
-            },
-            onCreate: (body) => {
-              void creation.run(body, origin.current);
-            }
           }) : (0, import_react14.createElement)(
             "div",
             null,
-            operation?.state === "creating" && (0, import_react14.createElement)("p", { role: "status", className: "ddw-notice" }, t("creatingWorkspace")),
-            operation?.state === "error" && (0, import_react14.createElement)(CreationError, { error: operation, t, language: locale }),
+            !showCreator && operation?.state === "creating" && (0, import_react14.createElement)("p", { role: "status", className: "ddw-notice" }, t("creatingWorkspace")),
+            !showCreator && operation?.state === "error" && (0, import_react14.createElement)(CreationError, { error: operation, t, language: locale }),
             operation?.state === "ready" && (0, import_react14.createElement)(
               "p",
               { role: operation.metadataWarning || creationOpenFailed || workspaceError ? "alert" : "status", className: "ddw-notice" },
@@ -4331,6 +4458,18 @@ var __dshPanelPlugin = (() => {
           )
         ),
         gitPanelNode,
+        showCreator && (0, import_react14.createElement)(CreateWorkspaceForm, {
+          renderFactorySlot,
+          language: locale,
+          t,
+          operation,
+          sources: workspaces,
+          copyIntent,
+          onCancel: () => setScreen("board"),
+          onCreate: (body) => {
+            void creation.run(body, origin.current);
+          }
+        }),
         detailsCard && (0, import_react14.createElement)(
           WorkspaceDetails,
           {

@@ -884,6 +884,55 @@ test('多仓交付逐行反馈、冲突和旧预检不可执行，确认仅写�
   } finally { env.dispose() }
 })
 
+test('卡片复制弹窗先显示已选仓库，按需选仓；搜索回车不提交，移除最后一项恢复列表，取消后回到总览', async () => {
+  const repo = name => ({ name, path: `/tmp/${name}`, branches: ['main', 'dev'], suggestedBase: 'main' })
+  const env = mountClient({
+    workspaces: [{ workspaceId: 'a', title: 'Project', path: '/tmp/a', sessionIds: [] }],
+    onFetch: async (url, body) => {
+      if (url !== '/api/dsh-panel/creation') return
+      const data = body.action === 'catalog-list' ? { repositories: [repo('api'), repo('web')] }
+        : body.action === 'copy-inspect' ? { title: 'Project', repositories: [repo('api')] } : { repository: repo('web') }
+      return { ok: true, json: async () => ({ state: 'ready', ...data }) }
+    },
+  })
+  try {
+    const nodes = predicate => findNodes(env.renderOverview(), predicate)
+    const button = key => nodes(node => node.type === 'button' && node.children.includes(key))[0]
+    const list = () => nodes(node => node.props.id === 'ddw-library-choices')[0]
+    const rows = () => nodes(node => node.props.className === 'ddw-repository ddw-field-grid')
+    const dialog = () => nodes(node => node.type === 'dialog')[0]
+    env.renderOverview()
+    env.cardActions('a').find(action => action.id === 'copy-workspace').run()
+    assert.ok(dialog())
+    await flushMicrotasks()
+    assert.equal(list().props.hidden, true)
+    assert.equal(rows().length, 1)
+    assert.ok(nodes(node => node.type === 'h3' && node.children.includes('localRepositories')).length)
+    assert.ok(nodes(node => node.children.includes('needBranch')).length)
+    nodes(node => node.props.placeholder === 'sharedBranchExample')[0].props.onChange({ target: { value: 'feature/test' } })
+    assert.equal(button('confirmCreation').props.disabled, false)
+    button('savedRepositories').props.onClick()
+    assert.equal(list().props.hidden, false)
+    let prevented = false
+    list().props.onKeyDown({ key: 'Enter', target: { type: 'search' }, preventDefault() { prevented = true } })
+    assert.equal(prevented, true)
+    button('catalogSelect').props.onClick()
+    await flushMicrotasks()
+    assert.equal(rows().length, 2)
+    for (const count of [1, 0]) {
+      findNodes(rows()[0], node => node.type === 'button')[0].props.onClick()
+      assert.equal(rows().length, count)
+    }
+    assert.equal(list().props.hidden, false)
+    assert.equal(button('confirmCreation').props.disabled, true)
+    assert.ok(nodes(node => node.type === 'h3' && node.children.includes('selectRepositories')).length)
+    dialog().props.onCancel({ preventDefault() {} })
+    assert.equal(dialog(), undefined)
+    assert.equal(nodes(node => node.props['data-ddw-card']).length, 1)
+    assert.equal(env.fetchLog.some(item => item.body.action === 'create'), false)
+  } finally { env.dispose() }
+})
+
 test('需求模板带入时保留输入，基准失效需重新选择，测试分支只保存在成功创建的工作区', async () => {
   const template = { name: 'Web', targetBranch: 'staging', repositories: [{ path: '/tmp/web', base: 'missing' }] }
   const env = mountClient({
@@ -900,13 +949,15 @@ test('需求模板带入时保留输入，基准失效需重新选择，测试�
     const nodes = predicate => findNodes(env.renderOverview(), predicate)
     const button = key => nodes(node => node.type === 'button' && node.children.includes(key))[0]
     const change = (predicate, value) => nodes(predicate)[0].props.onChange({ target: { value } })
-    button('createWorkspace').props.onClick()
-    env.renderOverview()
+    button('createWorkspace').props.onClick({ currentTarget: { focus() {} } })
+    assert.equal(nodes(node => node.props.id === 'ddw-library-choices')[0].props.hidden, false)
+    assert.equal(nodes(node => node.props.className === 'ddw-create-templates')[0].props.open, undefined)
     await flushMicrotasks()
     change(node => node.props.placeholder === 'workspaceNameExample', 'New task')
     change(node => node.props.placeholder === 'sharedBranchExample', 'feature/next')
     change(node => node.props['data-ddw-template-select'], 'Web')
     await button('templateApply').props.onClick()
+    assert.equal(nodes(node => node.props.id === 'ddw-library-choices')[0].props.hidden, true)
     assert.equal(button('confirmCreation').props.disabled, true)
     assert.equal(nodes(node => node.props['data-ddw-template-target'])[0].props.value, 'staging')
     change(node => node.type === 'select' && node.props['aria-invalid'], 'main')

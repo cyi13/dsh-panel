@@ -1,5 +1,6 @@
 export const templateZh = {
   templates: '需求模板', templateName: '模板名称', templateSelect: '选择模板',
+  templateReuse: '{n} 个可用模板', templateSaveHint: '保存当前仓库和分支配置',
   templateSave: '保存为模板', templateApply: '带入模板', templateDelete: '删除模板',
   templateHint: '仅在此浏览器保存仓库路径、基准和测试分支。带入时重新读取仓库，保留已填内容及已选仓库。',
   templateApplied: '已带入「{name}」，请核对仓库和基准分支。',
@@ -15,6 +16,7 @@ export const templateZh = {
 
 export const templateEn = {
   templates: 'Task templates', templateName: 'Template name', templateSelect: 'Choose a template',
+  templateReuse: 'Available templates: {n}', templateSaveHint: 'Save repositories and branch settings',
   templateSave: 'Save as template', templateApply: 'Apply template', templateDelete: 'Delete template',
   templateHint: 'Only repository paths, base branches and the test branch are saved in this browser. Applying a template rechecks repositories and keeps your entries and selections.',
   templateApplied: 'Applied “{name}”. Check the repositories and base branches.',
