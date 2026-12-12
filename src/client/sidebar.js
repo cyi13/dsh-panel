@@ -2,7 +2,7 @@ import { createElement as h, Fragment, useEffect, useMemo, useState, useSyncExte
 import { legacyMemoryKey, memoryKey } from './constants.js'
 import { Icon } from './icons.js'
 import recentStyles from './recent.css'
-import { firstSession, focusedSessionId, ordinary, recentWorkspaces, workspaceActivity, workspaceSessions } from './utils.js'
+import { firstSession, focusedSessionId, ordinary, recentWorkspaces, workspaceActivities, workspaceSessions } from './utils.js'
 
 export function makeRememberSession(memory) {
   return function RememberSession({ sessionId, useSession, useSessions, useWorkspaces }) {
@@ -96,22 +96,30 @@ export function queueSidebarReveal(ctx, reveal, workspace, workspaces, sessionId
 }
 
 export function makeOpenWorkspace(ctx, memory, reveal, editorNavigation) {
-  return async workspaceId => {
+  return async (workspaceId, sessionId) => {
     const { items, archivedSessionIds, pinnedSessionIds } = ctx.workspaces.list.getSnapshot()
     const workspace = items.find(item => item.workspaceId === workspaceId)
     if (!workspace) throw new Error('Workspace no longer registered')
     const rows = workspaceSessions(workspace, ctx.sessions.list.getSnapshot().byId, new Set(archivedSessionIds))
-    let lastId
-    try {
-      lastId = window.localStorage.getItem(memoryKey(workspaceId))
-        ?? window.localStorage.getItem(legacyMemoryKey(workspaceId))
-    } catch {
-      memory.unavailable = true
+    const explicit = sessionId !== undefined
+    let target
+    if (explicit) {
+      target = rows.find(row => row.id === sessionId)
+      if (!target) throw new Error('Session no longer available in the workspace')
+    } else {
+      let lastId
+      try {
+        lastId = window.localStorage.getItem(memoryKey(workspaceId))
+          ?? window.localStorage.getItem(legacyMemoryKey(workspaceId))
+      } catch {
+        memory.unavailable = true
+      }
+      target = firstSession(rows, lastId, pinnedSessionIds)
     }
-    const target = firstSession(rows, lastId, pinnedSessionIds)
-    const beforeOpen = sessionId => {
-      queueSidebarReveal(ctx, reveal, workspace, items, sessionId)
-      editorNavigation.enter?.(workspaceId, sessionId)
+    const beforeOpen = targetId => {
+      queueSidebarReveal(ctx, reveal, workspace, items, targetId)
+      // 直开会话沿用原版导航的联动判断，不把同工作区切会话当作重新进入工作区。
+      if (!explicit) editorNavigation.enter?.(workspaceId, targetId)
     }
     try {
       if (target) {
@@ -120,7 +128,7 @@ export function makeOpenWorkspace(ctx, memory, reveal, editorNavigation) {
       } else await ctx.uiWorkspace.openWorkspace(workspaceId, beforeOpen)
     } catch (error) {
       reveal.current = null
-      editorNavigation.cancel?.()
+      if (!explicit) editorNavigation.cancel?.()
       throw error
     }
   }
@@ -171,82 +179,65 @@ function useNativeGroupBy(ctx) {
   return useSyncExternalStore(subscribe, () => nativeWorkspaceStore(ctx)?.getSnapshot().groupBy ?? 'workspace')
 }
 
-// 原版未读也可能是手工标记。只读结束轮次，不读取会话历史、不标记已读。
-const emptyCompletions = new Map()
-function useRecentCompletions(allowed, followCompletions) {
-  const [records, setRecords] = useState(emptyCompletions)
-  useEffect(() => {
-    setRecords(emptyCompletions)
-    if (!allowed) return
-    let stopped = false
-    let stream
-    const unavailable = () => { if (!stopped) setRecords(null) }
-    void (async () => {
-      stream = followCompletions(unavailable)
-      for await (const { value, signal, accept } of stream) {
-        if (stopped || signal.aborted) continue
-        if (value.type === 'baseline') {
-          setRecords(new Map(value.items.filter(item => item.completedTurn > 0).map(item => [item.sessionId, item])))
-          accept()
-        } else if (value.state.completedTurn > 0) {
-          const next = value.state
-          setRecords(previous => {
-            const existing = previous?.get(next.sessionId)
-            return existing?.completedTurn === next.completedTurn && existing.failed === next.failed
-              ? previous : new Map(previous).set(next.sessionId, next)
-          })
-        }
-      }
-    })().catch(unavailable)
-    return () => { stopped = true; void stream?.dispose() }
-  }, [allowed, followCompletions])
-  return allowed ? records : emptyCompletions
+// 与原版会话行使用相同的相对时间档位；随侧栏渲染更新，不单独轮询。
+function recentTimeLabel(at, now, t) {
+  const minutes = Math.floor((now - at) / 60_000)
+  if (minutes < 1) return t('recentTime.now')
+  if (minutes < 60) return t('recentTime.minutes', { n: minutes })
+  if (minutes < 24 * 60) return t('recentTime.hours', { n: Math.floor(minutes / 60) })
+  const days = Math.floor(minutes / (24 * 60))
+  if (days < 30) return t('recentTime.days', { n: days })
+  if (days < 365) return t('recentTime.months', { n: Math.floor(days / 30) })
+  return t('recentTime.years', { n: Math.floor(days / 365) })
 }
 
-function RecentWorkspaces({ useSessions, useWorkspaces, useSessionStatus, completions, activeId, openWorkspace, notify, t }) {
+function RecentWorkspaces({ useSessions, useWorkspaces, useSessionStatus, currentWorkspaceId, openWorkspace, notify, t }) {
   const workspaces = useWorkspaces(state => state.items)
   const archived = useWorkspaces(state => state.archivedSessionIds)
   const summaries = useSessions(state => state.byId)
   const statuses = useSessionStatus(state => state)
-  const recent = useMemo(() => recentWorkspaces(workspaces, summaries, archived), [workspaces, summaries, archived])
+  const recent = useMemo(() => recentWorkspaces(workspaces, summaries, archived, currentWorkspaceId), [workspaces, summaries, archived, currentWorkspaceId])
   const [opening, setOpening] = useState(false)
-  async function select(workspaceId) {
-    if (opening || workspaceId === activeId) return
+  async function select(workspaceId, sessionId) {
+    if (opening) return
     setOpening(true)
-    try { await openWorkspace(workspaceId) }
+    try { await openWorkspace(workspaceId, sessionId) }
     catch { notify(t('openFailed')) }
     finally { setOpening(false) }
   }
   if (!recent.length) return null
   const title = t('recentWorkspaces')
+  const now = Date.now()
   return h('nav', { className: 'ddw-recent', 'aria-label': title, 'aria-busy': opening || undefined },
     h('style', null, recentStyles), h('h2', null, title),
-    completions === null && h('p', { className: 'ddw-recent-unavailable' }, t('completionsUnavailable')),
-    h('ul', null, recent.map(({ workspace: { workspaceId, title: label }, rows }) => {
-      const active = activeId === workspaceId
-      const activity = workspaceActivity(rows, statuses, completions)
-      const stateLabel = activity && t(activity.state)
-      const extra = activity?.more ? t('moreActiveSessions', { n: activity.more }) : undefined
-      const detail = activity ? [label, `${stateLabel} · ${activity.row.displayTitle}`, extra].filter(Boolean).join('\n') : label
+    h('ul', { className: 'ddw-recent-list' }, recent.map(({ workspace: { workspaceId, title: label }, rows }) => {
+      const { items, more } = workspaceActivities(rows, statuses)
+      const extra = more > 0 ? t('moreActiveSessions', { n: more }) : undefined
       return h('li', { key: workspaceId }, h('button', {
-        type: 'button', title: detail,
-        'aria-current': active || undefined, 'aria-disabled': opening || active || undefined,
+        type: 'button', className: 'ddw-recent-workspace', title: extra ? `${label} · ${extra}` : label,
+        'aria-disabled': opening || undefined,
         onClick: () => { void select(workspaceId) },
-      }, h(Icon, { name: 'folder', size: 14 }), h('span', { className: 'ddw-recent-text' },
-        h('span', { className: 'ddw-recent-label' }, label),
-        activity && h('span', { className: 'ddw-recent-activity' },
-          h('span', { className: 'ddw-recent-state', 'data-tone': activity.state }, stateLabel),
-          h('span', { className: 'ddw-recent-label' }, activity.row.displayTitle),
-          extra && h('span', { className: 'ddw-recent-more', title: extra }, `+${activity.more}`)))))
+      }, h(Icon, { name: 'folder', size: 14 }), h('span', { className: 'ddw-recent-label' }, label),
+      extra && h('span', { className: 'ddw-recent-meta', title: extra }, `+${more}`)),
+      h('ul', { className: 'ddw-recent-sessions', 'aria-label': label }, items.map(({ row, state }) => {
+        const time = recentTimeLabel(row.updatedAt, now, t)
+        const description = [row.displayTitle, state !== 'idle' && t(state), time].filter(Boolean).join(' · ')
+        return h('li', { key: row.id }, h('button', {
+          type: 'button', className: 'ddw-recent-session', title: description,
+          'aria-label': description,
+          'aria-disabled': opening || undefined, 'data-ddw-session-id': row.id,
+          onClick: () => { void select(workspaceId, row.id) },
+        }, h('span', { className: 'ddw-recent-dot', 'data-state': state, 'aria-hidden': true }),
+        h('span', { className: 'ddw-recent-label' }, row.displayTitle),
+        h('time', { className: 'ddw-recent-meta', dateTime: new Date(row.updatedAt).toISOString() }, time)))
+      })))
     })))
 }
 
-export function makeWorkspaceSidebar(ctx, reveal, openWorkspace, notify, followCompletions) {
-  return function WorkspaceSidebar({ wide, usePanelInfo, useSessions, useWorkspaces, useSessionStatus, useRemoteAccess, t }) {
+export function makeWorkspaceSidebar(ctx, reveal, openWorkspace, notify) {
+  return function WorkspaceSidebar({ wide, usePanelInfo, useSessions, useWorkspaces, useSessionStatus, t }) {
     const activePanel = usePanelInfo(state => state.activePanelId)
     const visible = wide && activePanel === null
-    const mayFollowCompletions = useRemoteAccess('sessionStatus/follow')
-    const completions = useRecentCompletions(wide && mayFollowCompletions, followCompletions)
     const groupBy = useNativeGroupBy(ctx)
     const memberId = useSessions(state => visible ? focusedSessionId(state) : undefined)
     const workspaceId = useWorkspaces(state => memberId === undefined ? undefined
@@ -294,8 +285,8 @@ export function makeWorkspaceSidebar(ctx, reveal, openWorkspace, notify, followC
     }, [wide, activePanel, current, target])
     return visible ? h(Fragment, null, scopeStyles && h('style', null, scopeStyles),
       h(RecentWorkspaces, {
-        useSessions, useWorkspaces, useSessionStatus, completions,
-        activeId: workspaceId, openWorkspace, notify, t,
+        useSessions, useWorkspaces, useSessionStatus,
+        currentWorkspaceId: workspaceId, openWorkspace, notify, t,
       })) : null
   }
 }

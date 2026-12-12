@@ -1,4 +1,5 @@
 import { execFile } from 'node:child_process'
+import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto'
 import fs from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -17,26 +18,38 @@ export class GitActionError extends Error {
   }
 }
 
-function environment() {
+function environment(config = []) {
   const env = Object.fromEntries(scopedEnvironment
     .filter(name => process.env[name] !== undefined).map(name => [name, process.env[name]]))
   // Git 与 glab 使用本机用户身份，不继承 DSH 的密钥或自定义启动变量。
   env.PATH ??= '/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin'
   env.GIT_TERMINAL_PROMPT = '0'
+  if (config.length > 0) {
+    env.GIT_CONFIG_COUNT = String(config.length)
+    config.forEach(([key, value], index) => {
+      env[`GIT_CONFIG_KEY_${index}`] = key
+      env[`GIT_CONFIG_VALUE_${index}`] = value
+    })
+  }
   return env
 }
 
-async function run(file, args, { cwd, signal, timeout }) {
+async function run(file, args, { cwd, signal, timeout, config, noMatch, onFailure, message = 'Git 操作失败。' }) {
+  // Connection 有时传入包装对象；Node 子进程只接受原生 AbortSignal。
+  signal = abortSignalOf(signal)
+  signal?.throwIfAborted()
   try {
+    const env = environment(config)
+    if (onFailure) env.LC_ALL = 'C' // Git 的推送状态分类使用固定的诊断短语。
     const { stdout } = await execFileAsync(file, args, {
-      // 所有子进程都从这里启动；归一化后即使调用方误传包装对象也不会抛 AbortSignal 类型错误。
-      cwd, env: environment(), signal: abortSignalOf(signal), timeout, maxBuffer: 8 * 1024 * 1024,
+      cwd, env, signal, timeout, maxBuffer: 8 * 1024 * 1024,
     })
     return stdout
   } catch (error) {
     if (error.name === 'AbortError' || signal?.aborted) throw error
-    const detail = (error.stderr ?? '').toString().trim()
-    throw new GitActionError('command_failed', detail || error.message)
+    if (noMatch !== undefined && error.code === noMatch) return null
+    // Git 和 glab 的原始诊断可能带认证 URL 或本机路径，不送到浏览器。
+    throw onFailure ? onFailure(error) : new GitActionError('command_failed', message)
   }
 }
 
@@ -109,7 +122,7 @@ function parseRemote(remoteURL) {
     let parsed
     try { parsed = new URL(value) } catch { throw new GitActionError('remote_invalid', '远程仓库地址无效。') }
     if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:' && parsed.protocol !== 'ssh:' && parsed.protocol !== 'git:') {
-      throw new GitActionError('remote_invalid', `不支持 ${parsed.protocol} 协议的远程地址。`)
+      throw new GitActionError('remote_invalid', '不支持这个远程地址使用的协议。')
     }
     host = parsed.hostname
     path = parsed.pathname
@@ -131,17 +144,26 @@ function parseRemote(remoteURL) {
   return { host, path: `/${path}` }
 }
 
-/** Canonical GitLab project URL of the push remote; other hosts are rejected. */
+/** Canonical GitLab project URL of the push remote, without URL credentials. */
 export async function projectOf(root, remote, signal) {
-  const url = (await git(root, ['remote', 'get-url', '--push', remote], { signal })).trim()
+  return projectFromURL(await pushURL(root, remote, signal))
+}
+
+function projectFromURL(url) {
   const project = parseRemote(url)
   return { host: project.host, path: project.path, url: `https://${project.host}${project.path}` }
 }
 
 /** One `git status` call reports branch, upstream, ahead/behind, and changes together. */
 export async function repositoryStatus(root, signal) {
+  const { sourceCommit, ...status } = await readRepositoryState(root, signal)
+  return status
+}
+
+async function readRepositoryState(root, signal) {
   const output = await git(root, ['status', '--porcelain=v2', '--branch', '-z'], { signal })
   let branch = null
+  let sourceCommit = null
   let upstream = null
   let ahead = 0
   let behind = 0
@@ -151,6 +173,9 @@ export async function repositoryStatus(root, signal) {
     if (record.startsWith('# branch.head ')) {
       const name = record.slice('# branch.head '.length)
       branch = name === '(detached)' ? null : name
+    } else if (record.startsWith('# branch.oid ')) {
+      const oid = record.slice('# branch.oid '.length)
+      sourceCommit = oid === '(initial)' ? null : oid
     } else if (record.startsWith('# branch.upstream ')) {
       upstream = record.slice('# branch.upstream '.length)
     } else if (record.startsWith('# branch.ab ')) {
@@ -163,7 +188,173 @@ export async function repositoryStatus(root, signal) {
       dirty = true
     }
   }
-  return { branch, dirty, ahead, behind, upstream }
+  return { branch, dirty, ahead, behind, upstream, sourceCommit }
+}
+
+function requireSource({ branch, sourceCommit }) {
+  if (branch === null) throw new GitActionError('detached', '当前仓库不在任何分支上。')
+  if (sourceCommit === null) throw new GitActionError('source_unborn', '当前分支还没有提交。')
+}
+
+async function currentBranch(root, signal) {
+  const head = (await git(root, ['symbolic-ref', '--quiet', 'HEAD'], { signal, noMatch: 1 }))?.trim()
+  return head?.startsWith('refs/heads/') ? head.slice('refs/heads/'.length) : null
+}
+
+async function upstreamOf(root, branch, signal) {
+  if (branch === null) return null
+  // 即使跟踪引用还未下载，branch.* 配置也能给出准确的上游。
+  const [remote, mergeRefs] = await Promise.all([
+    git(root, ['config', '--null', '--get', `branch.${branch}.remote`], { signal, noMatch: 1 }),
+    git(root, ['config', '--null', '--get-all', `branch.${branch}.merge`], { signal, noMatch: 1 }),
+  ])
+  return mergeRefs === null ? null : { remote: remote?.slice(0, -1), refs: mergeRefs.split('\0').slice(0, -1) }
+}
+
+function singleRemoteUpstream(configured) {
+  if (!configured?.remote || configured.remote === '.' || configured.refs.length !== 1 || !configured.refs[0]) return null
+  return { remote: configured.remote, ref: configured.refs[0] }
+}
+
+async function chooseRemote(root, requested, upstream, signal) {
+  const names = (await git(root, ['remote'], { signal })).trim().split('\n').filter(Boolean)
+  const remote = requested ?? upstream?.remote
+  if ((remote !== undefined && !names.includes(remote)) || names.length === 0) {
+    throw new GitActionError('remote_missing', '没有找到所选的远程仓库。')
+  }
+  if (remote !== undefined || names.length === 1) return { remote: remote ?? names[0] }
+  return { remotes: names }
+}
+
+async function pushURL(root, remote, signal) {
+  const urls = await git(root, ['remote', 'get-url', '--push', '--all', '--', remote], { signal, noMatch: 2 })
+  const endpoints = urls?.split('\n').filter(Boolean) ?? []
+  if (endpoints.length === 0) throw new GitActionError('remote_missing', '没有找到所选的推送远端。')
+  if (endpoints.length !== 1) throw new GitActionError('remote_ambiguous', '这个远端配置了多个推送地址，无法确认唯一的目标。')
+  return endpoints[0]
+}
+
+async function targetRefOf(root, branch, signal) {
+  const ref = `refs/heads/${branch}`
+  if (branch.startsWith('-') || await git(root, ['check-ref-format', ref], { signal, noMatch: 1 }) === null) {
+    throw new GitActionError('target_invalid', '目标分支名称不合法。')
+  }
+  return ref
+}
+
+async function trackingRefOf(root, { remote, sourceBranch, targetRef, upstreamNew }, signal) {
+  // 首次发布用一次性配置询问 Git 的 fetch 映射，不改本地配置。
+  const config = upstreamNew ? [[`branch.${sourceBranch}.remote`, remote], [`branch.${sourceBranch}.merge`, targetRef]] : []
+  const output = await git(root, ['for-each-ref',
+    '--format=%(upstream:remotename)%00%(upstream:remoteref)%00%(upstream)', '--', `refs/heads/${sourceBranch}`], { signal, config })
+  const [trackingRemote, trackingTarget, ref] = output.trimEnd().split('\0')
+  return trackingRemote === remote && trackingTarget === targetRef && ref ? ref : null
+}
+
+async function pushDetails(root, requested, signal) {
+  const status = await readRepositoryState(root, signal)
+  requireSource(status)
+  const { branch: sourceBranch, sourceCommit } = status
+  const configured = await upstreamOf(root, sourceBranch, signal)
+  const upstream = singleRemoteUpstream(configured)
+  if (configured && !upstream) {
+    throw new GitActionError('upstream_ambiguous', '当前分支配置了本地或非唯一的上游；请先在 Git 中确认唯一的远端分支。')
+  }
+  if (upstream && requested !== undefined && requested !== upstream.remote) {
+    throw new GitActionError('remote_mismatch', '所选远端不是当前分支配置的上游。')
+  }
+  const chosen = await chooseRemote(root, requested, upstream, signal)
+  if (chosen.remotes) return chosen
+  const { remote } = chosen
+  const targetRef = upstream?.ref ?? `refs/heads/${sourceBranch}`
+  if (!targetRef.startsWith('refs/heads/')) throw new GitActionError('target_invalid', '配置的上游不是远端分支。')
+  const targetBranch = targetRef.slice('refs/heads/'.length)
+  await targetRefOf(root, targetBranch, signal)
+  const preview = { remote, sourceBranch, sourceCommit, targetBranch, upstreamNew: upstream === null }
+  const [url, trackingRef] = await Promise.all([
+    pushURL(root, remote, signal), trackingRefOf(root, { ...preview, targetRef }, signal),
+  ])
+  return { preview, url, targetRef, trackingRef }
+}
+
+async function compareTracking(root, sourceCommit, trackingRef, signal) {
+  const oid = trackingRef === null ? null
+    : await git(root, ['rev-parse', '--verify', '--quiet', `${trackingRef}^{commit}`], { signal, noMatch: 1 })
+  if (oid === null) return { ahead: null, behind: null }
+  const counts = await git(root, ['rev-list', '--left-right', '--count', `${sourceCommit}...${oid.trim()}`], { signal })
+  const [ahead, behind] = counts.trim().split(/\s+/).map(Number)
+  return { ahead, behind }
+}
+
+function pushError(error) {
+  const status = error.stdout?.split('\n').find(line => line.startsWith('!\t'))?.split('\t')[2] ?? ''
+  if (/^\[rejected\] \((?:non-fast-forward|fetch first)\)$/.test(status.trim())) {
+    return new GitActionError('push_non_fast_forward', '远端分支有此提交未包含的历史，普通推送不会覆盖；请先 Fetch 并核对分支。')
+  }
+  if (status.startsWith('[remote rejected]')) {
+    return new GitActionError('push_remote_rejected', '远端拒绝更新分支；请检查推送权限、保护规则或远端钩子。')
+  }
+  const detail = error.stderr ?? ''
+  if (/authentication failed|permission denied|access denied|could not read (?:username|password)|host key verification failed|returned error: (?:401|403)/i.test(detail)) {
+    return new GitActionError('push_auth', '推送认证或主机校验失败；请检查本机 Git 凭据与远端访问权限。')
+  }
+  if (/could not resolve (?:host|hostname)|failed to connect|connection (?:timed out|refused|reset)|network is unreachable|operation timed out/i.test(detail)) {
+    return new GitActionError('push_network', '无法连接推送远端；请检查网络和远端地址。')
+  }
+  return new GitActionError('push_failed', '推送失败；本次操作没有尝试强推。')
+}
+
+async function pushCommit(root, remote, url, sourceCommit, targetRef, signal, progress) {
+  if (await pushURL(root, remote, signal) !== url) throw stalePreview()
+  // 即使 Git 配置了 mirror 或 followTags，也只普通推送这一条明确的 refspec。
+  progress('push', { remote, branch: targetRef.slice('refs/heads/'.length), commit: sourceCommit.slice(0, 8) })
+  await git(root, ['push', '--porcelain', '--no-force', '--no-follow-tags', '--recurse-submodules=no', '--', remote, `${sourceCommit}:${targetRef}`], {
+    signal, config: [[`remote.${remote}.mirror`, 'false']], timeout: 120_000, onFailure: pushError,
+  })
+}
+
+async function pushBranch(root, { preview, url, targetRef, trackingRef }, signal, progress) {
+  const { remote, sourceBranch, sourceCommit, targetBranch, upstreamNew } = preview
+  await pushCommit(root, remote, url, sourceCommit, targetRef, signal, progress)
+  const result = { remote, targetBranch }
+  if (upstreamNew) {
+    if (trackingRef !== null) {
+      progress('upstream', { remote, branch: targetBranch })
+      try {
+        await git(root, ['branch', `--set-upstream-to=${trackingRef}`, '--', sourceBranch], { signal })
+        return result
+      } catch (error) {
+        if (signal?.aborted) throw error
+        // 远端已经推送成功，不能作为全失败处理。
+      }
+    }
+    result.upstreamError = '推送已成功，但未能绑定上游；请检查仓库的分支和远端配置。'
+  }
+  return result
+}
+
+async function remoteCommitOf(root, url, ref, signal) {
+  const output = await git(root, ['ls-remote', '--exit-code', '--heads', '--', url, ref], {
+    signal, noMatch: 2, message: '无法读取远端分支；请检查网络和仓库访问权限。',
+  })
+  if (output === null) return null
+  for (const line of output.trimEnd().split('\n')) {
+    const [oid, name] = line.split('\t')
+    if (name === ref) return oid
+  }
+  return null
+}
+
+function stalePreview() {
+  return new GitActionError('preview_stale', '预检缺失或已失效，请重新预检后确认。')
+}
+
+function requireToken(token) {
+  if (typeof token !== 'string' || !/^[a-f0-9]{64}$/.test(token)) throw stalePreview()
+}
+
+function verifyToken(token, expected) {
+  if (!timingSafeEqual(Buffer.from(token, 'hex'), Buffer.from(expected, 'hex'))) throw stalePreview()
 }
 
 function normalizeTarget(baseBranch) {
@@ -171,8 +362,11 @@ function normalizeTarget(baseBranch) {
 }
 
 async function api(host, args, options) {
+  options.signal?.throwIfAborted()
   const glab = await glabBinary()
-  const output = await run(glab, ['api', '--hostname', host, ...args], { timeout: 30_000, ...options })
+  const output = await run(glab, ['api', '--hostname', host, ...args], {
+    timeout: 30_000, message: 'GitLab 请求失败；请检查 glab 登录和项目访问权限。', ...options,
+  })
   try {
     return JSON.parse(output)
   } catch {
@@ -185,69 +379,81 @@ function mergeRequestURL(project, mr) {
   if (typeof mr.web_url !== 'string' || !mr.web_url.startsWith(`https://${project.host}${prefix}`)) {
     throw new GitActionError('gitlab_response', 'GitLab 返回的 Merge Request 地址不属于当前仓库。')
   }
-  return { iid: mr.iid, url: mr.web_url, state: mr.state }
+  return { iid: mr.iid, url: mr.web_url.split(/[?#]/, 1)[0], state: mr.state }
 }
 
-/** Query, and when asked create, the open Merge Request of one workspace branch. */
-async function ensureMergeRequest(root, baseBranch, { allowCreate, title }, signal) {
-  const options = { signal }
-  const remote = (await repositoryStatus(root, signal)).upstream?.split('/')[0] ?? 'origin'
-  const project = await projectOf(root, remote, signal)
-  const source = (await repositoryStatus(root, signal)).branch
-  if (source === null) throw new GitActionError('detached', '当前仓库不在任何分支上。')
+async function mergeRequestDetails(root, baseBranch, sourceBranch, signal, progress) {
+  if (sourceBranch === null) throw new GitActionError('detached', '当前仓库不在任何分支上。')
+  progress('remote')
+  const configured = await upstreamOf(root, sourceBranch, signal)
+  const upstream = singleRemoteUpstream(configured)
+  if (configured && configured.remote !== '.' && (!upstream || !upstream.ref.startsWith('refs/heads/'))) {
+    throw new GitActionError('upstream_ambiguous', '当前分支没有唯一的远端上游分支，无法确认 MR 源分支。')
+  }
+  const remote = upstream?.remote ?? 'origin'
+  const remoteSourceBranch = upstream ? upstream.ref.slice('refs/heads/'.length) : sourceBranch
+  const url = await pushURL(root, remote, signal)
+  progress('mrProject')
+  const project = projectFromURL(url)
   let target = normalizeTarget(baseBranch)
   const projectAPI = `projects/${encodeURIComponent(project.path.slice(1))}`
   if (target === '') {
-    const metadata = await api(project.host, [projectAPI], options)
+    const metadata = await api(project.host, [projectAPI], { signal })
     target = typeof metadata.default_branch === 'string' ? metadata.default_branch : ''
     if (target === '') throw new GitActionError('gitlab_response', 'GitLab 项目没有默认分支。')
   }
-  if (target === source) throw new GitActionError('branch_same', `源分支与目标分支都是 ${source}。`)
+  if (target === remoteSourceBranch) throw new GitActionError('branch_same', `远端源分支与目标分支都是 ${target}。`)
+  return { remote, url, project, projectAPI, remoteSourceBranch, targetBranch: target }
+}
 
+async function findMergeRequest({ project, projectAPI, remoteSourceBranch: source, targetBranch: target }, signal, progress) {
   const query = new URLSearchParams({ state: 'opened', source_branch: source, target_branch: target, per_page: '100' })
-  const list = await api(project.host, [`${projectAPI}/merge_requests?${query}`], options)
+  progress('mrLookup', { source, target })
+  const list = await api(project.host, [`${projectAPI}/merge_requests?${query}`], { signal })
   if (!Array.isArray(list)) throw new GitActionError('gitlab_response', 'GitLab 没有返回 Merge Request 列表。')
   // Fork 的同名源分支属于其他项目，不能当成当前仓库的 MR。
   const matches = list.filter(mr => mr.source_project_id === mr.target_project_id && mr.source_project_id > 0)
   if (matches.length > 1) throw new GitActionError('gitlab_ambiguous', '存在多个匹配的 Merge Request，请到 GitLab 核对。')
-  if (matches.length === 1) return { ...mergeRequestURL(project, matches[0]), created: false, target };
-  if (!allowCreate) return null
+  return matches.length === 1 ? { ...mergeRequestURL(project, matches[0]), created: false, target } : null
+}
 
+async function createMergeRequest({ project, projectAPI, remoteSourceBranch: source, targetBranch: target }, title, signal, progress) {
+  progress('mrCreate', { source, target })
   const created = await api(project.host, ['--method', 'POST', `${projectAPI}/merge_requests`,
     '--raw-field', `source_branch=${source}`, '--raw-field', `target_branch=${target}`,
-    '--raw-field', `title=${title}`], options)
+    '--raw-field', `title=${title}`], { signal })
   return { ...mergeRequestURL(project, created), created: true, target }
 }
 
-/** Merge committed work into the remote target from a temporary worktree, then push without force. */
-async function mergeAndPush(root, { remote, targetBranch }, signal) {
-  if (!/^[A-Za-z0-9._-]+$/.test(remote) || remote.startsWith('-')) {
-    throw new GitActionError('remote_invalid', '请输入有效的远程仓库名称。')
-  }
-  const ref = `refs/heads/${targetBranch}`
-  let normalized
-  try {
-    normalized = (await git(root, ['check-ref-format', '--normalize', ref], { signal })).trim()
-  } catch {
-    normalized = ''
-  }
-  if (normalized !== ref || targetBranch.startsWith('-')) {
-    throw new GitActionError('target_invalid', `目标分支 ${targetBranch} 不合法。`)
-  }
-  const source = (await repositoryStatus(root, signal)).branch
-  if (source === null) throw new GitActionError('detached', '当前仓库不在任何分支上，无法合并。')
-  if (source === targetBranch) throw new GitActionError('branch_same', `来源分支与目标分支都是 ${source}。`)
-  try {
-    await git(root, ['remote', 'get-url', '--push', remote], { signal })
-  } catch {
-    throw new GitActionError('remote_missing', `远程仓库 ${remote} 不存在。`)
-  }
+function requireExpectedBranch(expected, actual) {
+  if (expected !== actual) throw new GitActionError('source_changed', '本地分支已变更，请刷新仓库状态后再查询或创建 MR。')
+}
 
-  const sourceCommit = (await git(root, ['rev-parse', '--verify', 'HEAD^{commit}'], { signal })).trim()
-  await git(root, ['fetch', '--no-tags', remote, `+${ref}:refs/remotes/${remote}/${targetBranch}`], { signal, timeout: 120_000 })
-  const targetRef = `refs/remotes/${remote}/${targetBranch}`
-  const targetCommit = (await git(root, ['rev-parse', '--verify', `${targetRef}^{commit}`], { signal })).trim()
+async function mergeDetails(root, remote, targetBranch, signal, progress) {
+  const targetRef = await targetRefOf(root, targetBranch, signal)
+  const status = await readRepositoryState(root, signal)
+  requireSource(status)
+  const { branch: sourceBranch, sourceCommit, dirty } = status
+  if (sourceBranch === targetBranch) throw new GitActionError('branch_same', `来源分支与目标分支都是 ${sourceBranch}。`)
+  progress('remote')
+  const url = await pushURL(root, remote, signal)
+  progress('mergeTarget', { remote, branch: targetBranch })
+  const targetCommit = await remoteCommitOf(root, url, targetRef, signal)
+  if (targetCommit === null) throw new GitActionError('target_missing', '推送远端没有这个目标分支。')
+  return { preview: { remote, sourceBranch, sourceCommit, targetBranch, dirty }, url, targetRef, targetCommit }
+}
 
+/** Merge the confirmed commit into the confirmed target, without touching the source worktree. */
+async function mergeAndPush(root, { preview, url, targetRef, targetCommit }, signal, progress) {
+  const { remote, sourceBranch, sourceCommit, targetBranch } = preview
+  progress('mergeFetch', { remote, branch: targetBranch })
+  await git(root, ['fetch', '--no-tags', '--no-recurse-submodules', '--refmap=', '--', url, targetRef], {
+    signal, timeout: 120_000, message: '无法抓取要合并的远端目标分支。',
+  })
+  const fetched = (await git(root, ['rev-parse', '--verify', 'FETCH_HEAD^{commit}'], { signal })).trim()
+  if (fetched !== targetCommit) throw stalePreview()
+
+  progress('mergeWorktree')
   const tempRoot = await fs.mkdtemp(join(tmpdir(), 'dsh-panel-git-'))
   const worktree = join(tempRoot, 'worktree')
   let added = false
@@ -259,22 +465,22 @@ async function mergeAndPush(root, { remote, targetBranch }, signal) {
     await git(root, ['worktree', 'add', '--detach', '--', worktree, targetCommit], { signal })
     added = true
     try {
-      await git(worktree, ['merge', '--no-edit', '--', sourceCommit], { signal, timeout: 120_000 })
+      progress('merge', { remote, branch: targetBranch, commit: sourceCommit.slice(0, 8) })
+      await git(worktree, ['merge', '--no-edit', '--', sourceCommit], { signal, timeout: 120_000, message: '合并已提交的修改失败。' })
     } catch (error) {
+      if (signal?.aborted) throw error
       const conflicts = await git(worktree, ['diff', '--name-only', '--diff-filter=U'], { signal: undefined, timeout: 15_000 }).catch(() => '')
       const files = conflicts.trim().split('\n').filter(Boolean)
-      throw new GitActionError('merge_conflict', files.length
-        ? `合并 ${source} 到 ${remote}/${targetBranch} 发生冲突：${files.join('、')}`
-        : error.message)
+      if (files.length === 0) throw error
+      throw new GitActionError('merge_conflict', `合并 ${sourceBranch} 到 ${remote}/${targetBranch} 发生冲突：${files.join('、')}`)
     }
     const mergedCommit = (await git(worktree, ['rev-parse', '--verify', 'HEAD^{commit}'], { signal })).trim()
     const alreadyUpToDate = mergedCommit === targetCommit
     if (!alreadyUpToDate) {
-      // refspec 不带 "+"，远端已有新提交时 Git 会拒绝，不会覆盖别人的工作。
-      await git(worktree, ['push', remote, `HEAD:refs/heads/${targetBranch}`], { signal, timeout: 120_000 })
+      await pushCommit(worktree, remote, url, mergedCommit, targetRef, signal, progress)
     }
     return {
-      sourceBranch: source, sourceCommit: sourceCommit.slice(0, 8),
+      sourceBranch, sourceCommit: sourceCommit.slice(0, 8),
       targetBranch, remote, targetCommit: mergedCommit.slice(0, 8), alreadyUpToDate,
     }
   } finally {
@@ -290,11 +496,51 @@ function isText(value) {
   return typeof value === 'string' && value.trim() !== ''
 }
 
+function requestedRemote(value) {
+  if (value === undefined) return undefined
+  if (!isText(value)) throw new GitActionError('remote_invalid', '请选择有效的远端名称。')
+  return value.trim()
+}
+
 function json(body, status = 200) {
   return Response.json(body, { status, headers: { 'Cache-Control': 'no-store' } })
 }
 
-const refused = (code, message, status = 400) => json({ state: 'error', code, message }, status)
+const errorBody = (code, message) => ({ state: 'error', code, message })
+const refused = (code, message, status = 400) => json(errorBody(code, message), status)
+
+const ndjsonType = 'application/x-ndjson'
+
+function acceptsNdjson(accept) {
+  return accept?.split(',').some(entry => {
+    const [type, ...params] = entry.toLowerCase().split(';').map(part => part.trim())
+    if (type !== ndjsonType) return false
+    const quality = params.find(param => /^q\s*=/.test(param))
+    if (quality === undefined) return true
+    const q = Number(quality.split('=')[1])
+    return q > 0 && q <= 1
+  })
+}
+
+function ndjson(requestSignal, execute) {
+  const cancelled = new AbortController()
+  const signal = requestSignal ? AbortSignal.any([requestSignal, cancelled.signal]) : cancelled.signal
+  const encoder = new TextEncoder()
+  const body = new ReadableStream({
+    async start(controller) {
+      const emit = event => controller.enqueue(encoder.encode(`${JSON.stringify(event)}\n`))
+      const data = await execute(signal, (step, params, tone) => {
+        if (!signal.aborted) emit({ type: 'progress', step, params, tone })
+      })
+      if (cancelled.signal.aborted) return
+      emit({ type: 'result', data })
+      controller.close()
+    },
+    cancel() { cancelled.abort() },
+  })
+  // 避免压缩中间件把短进度行缓冲到操作结束。
+  return new Response(body, { headers: { 'Content-Type': ndjsonType, 'Cache-Control': 'no-store, no-transform', Vary: 'Accept' } })
+}
 
 async function findRepository(ctx, workspaceMeta, workspaceId, repositoryId, signal) {
   const workspace = getRegisteredWorkspace(ctx, workspaceId)
@@ -314,7 +560,7 @@ async function findRepository(ctx, workspaceMeta, workspaceId, repositoryId, sig
 function describe(error) {
   if (error instanceof GitActionError) return error
   if (error?.name === 'AbortError') return new GitActionError('cancelled', '操作已取消。')
-  return new GitActionError('git_failed', String(error?.message ?? error))
+  return new GitActionError('git_failed', '无法完成仓库操作。')
 }
 
 // Git 状态在几秒内不会明显变化；缓存让切换总览不必每次重读几十个仓库。
@@ -323,6 +569,7 @@ const statusCacheTtl = 15_000
 /** Register the owner-only Git route used by workspace cards and the Git panel. */
 export function registerGit(ctx, { workspaceMeta } = {}) {
   let statusCache
+  const tokenKey = randomBytes(32)
 
   async function statusOfAll(signal, fresh) {
     const workspaces = registeredWorkspaces(ctx)
@@ -362,13 +609,104 @@ export function registerGit(ctx, { workspaceMeta } = {}) {
     return result
   }
 
+  async function perform(data, signal, progress = () => {}) {
+    try {
+      if (data.action === 'status') {
+        return { state: 'ready', repositories: await statusOfAll(signal, data.fresh === true) }
+      }
+
+      progress('repository')
+      const { workspace, repository } = await findRepository(ctx, workspaceMeta, data.workspaceId, data.repositoryId, signal)
+      const root = await trustedRepository(repository, signal)
+      const tokenFor = (action, ...details) => createHmac('sha256', tokenKey)
+        .update(JSON.stringify([action, workspace.id, repository.repositoryId, root, ...details])).digest('hex')
+
+      if (data.action === 'fetch') {
+        const requested = requestedRemote(data.remote)
+        progress('remote')
+        const upstream = requested === undefined ? singleRemoteUpstream(await upstreamOf(root, await currentBranch(root, signal), signal)) : null
+        const { remote, remotes } = await chooseRemote(root, requested, upstream, signal)
+        if (remotes) return { state: 'choose-remote', remotes }
+        progress('fetch', { remote })
+        await git(root, ['fetch', '--no-tags', '--no-recurse-submodules', '--', remote], {
+          signal, timeout: 120_000, message: '抓取远端失败；请检查网络和仓库访问权限。',
+        })
+        statusCache = undefined
+        return { state: 'ready', result: { remote } }
+      }
+      if (data.action === 'push-preview' || data.action === 'push') {
+        const requested = requestedRemote(data.remote)
+        if (data.action === 'push') {
+          requireToken(data.token)
+          if (requested === undefined) return errorBody('input', '缺少已确认的推送远端。')
+        }
+        progress('remote')
+        const details = await pushDetails(root, requested, signal)
+        if (details.remotes) return { state: 'choose-remote', remotes: details.remotes }
+        const { preview, url, trackingRef } = details
+        const token = tokenFor('push', preview, url, trackingRef)
+        if (data.action === 'push-preview') {
+          progress('pushPreview', { remote: preview.remote, branch: preview.targetBranch })
+          const counts = await compareTracking(root, preview.sourceCommit, trackingRef, signal)
+          return { state: 'ready', preview: { ...preview, ...counts, token } }
+        }
+        verifyToken(data.token, token)
+        const result = await pushBranch(root, details, signal, progress)
+        statusCache = undefined
+        return { state: 'ready', result }
+      }
+      if (data.action === 'merge-preview' || data.action === 'merge') {
+        if (data.action === 'merge') requireToken(data.token)
+        const targetBranch = isText(data.targetBranch) ? data.targetBranch.trim() : 'test'
+        const remote = requestedRemote(data.remote) ?? 'origin'
+        const details = await mergeDetails(root, remote, targetBranch, signal, progress)
+        const { preview, url, targetCommit } = details
+        // 脏工作树不是合并内容；确认的是该提交和指定远端目标。
+        const token = tokenFor('merge', remote, preview.sourceBranch, preview.sourceCommit, targetBranch, url, targetCommit)
+        if (data.action === 'merge-preview') return { state: 'ready', preview: { ...preview, token } }
+        verifyToken(data.token, token)
+        const result = await mergeAndPush(root, details, signal, progress)
+        statusCache = undefined
+        return { state: 'ready', result }
+      }
+      if (data.action === 'mr' || data.action === 'mr-open-or-create') {
+        const allowCreate = data.action === 'mr-open-or-create'
+        if (!allowCreate && data.create === true) return errorBody('input', '旧版 MR 创建请求不再支持。')
+        if (allowCreate && !isText(data.expectedBranch)) return errorBody('input', '缺少要查询或创建 MR 的本地分支。')
+        const { branch: sourceBranch, sourceCommit } = await readRepositoryState(root, signal)
+        if (allowCreate) requireExpectedBranch(data.expectedBranch, sourceBranch)
+        const details = await mergeRequestDetails(root, repository.baseBranch, sourceBranch, signal, progress)
+        let mr = await findMergeRequest(details, signal, progress)
+        if (mr === null && allowCreate) {
+          requireSource({ branch: sourceBranch, sourceCommit })
+          const { remote, remoteSourceBranch, url } = details
+          progress('mrSource', { remote, branch: remoteSourceBranch })
+          const remoteCommit = await remoteCommitOf(root, url, `refs/heads/${remoteSourceBranch}`, signal)
+          if (remoteCommit === null) {
+            throw new GitActionError('source_unpublished', '源分支尚未发布到这个远端，无法创建 MR。')
+          }
+          // 网络查询期间可能已切换分支，发出创建请求前再核对一次。
+          requireExpectedBranch(data.expectedBranch, await currentBranch(root, signal))
+          if (remoteCommit !== sourceCommit) {
+            progress('mrRemoteDiffers', { localCommit: sourceCommit.slice(0, 8), remoteCommit: remoteCommit.slice(0, 8) }, 'warn')
+          }
+          const title = isText(data.title) ? data.title.trim().slice(0, 120) : (workspace.title || repository.name)
+          mr = await createMergeRequest(details, title, signal, progress)
+        }
+        return { state: 'ready', sourceBranch, mr }
+      }
+      return errorBody('input', '不支持的操作。')
+    } catch (error) {
+      const failure = signal?.aborted ? describe({ name: 'AbortError' }) : describe(error)
+      return errorBody(failure.code, failure.message)
+    }
+  }
+
   ctx.connection.fetch.register({
     path: gitRoute,
     methods: ['POST'],
     requestBody: 'buffered',
     async fetch(request) {
-      // Connection 的 request.signal 不保证是原生 AbortSignal；Node 子进程只接受后者。
-      const signal = abortSignalOf(request.signal)
       const site = request.headers.get('sec-fetch-site')
       if (!request.headers.get('origin') || (site !== null && site !== 'same-origin')) {
         return refused('origin', '只接受本页面的请求。', 403)
@@ -379,34 +717,16 @@ export function registerGit(ctx, { workspaceMeta } = {}) {
       let data
       try { data = await request.json() } catch { return refused('input', '请求格式无效。') }
       if (!isRecord(data) || !isText(data.action)) return refused('input', '请求格式无效。')
-
-      try {
-        if (data.action === 'status') {
-          return json({ state: 'ready', repositories: await statusOfAll(signal, data.fresh === true) })
-        }
-
-        if (!isText(data.workspaceId) || !isText(data.repositoryId)) return refused('input', '缺少工作区或仓库。')
-        const { workspace, repository } = await findRepository(ctx, workspaceMeta, data.workspaceId, data.repositoryId, signal)
-        const root = await trustedRepository(repository, signal)
-
-        if (data.action === 'merge') {
-          const targetBranch = isText(data.targetBranch) ? data.targetBranch.trim() : 'test'
-          const remote = isText(data.remote) ? data.remote.trim() : 'origin'
-          const result = await mergeAndPush(root, { remote, targetBranch }, signal)
-          statusCache = undefined
-          return json({ state: 'ready', result })
-        }
-        if (data.action === 'mr') {
-          const allowCreate = data.create === true
-          const title = isText(data.title) ? data.title.trim().slice(0, 120) : (workspace.title || repository.name)
-          const mr = await ensureMergeRequest(root, repository.baseBranch, { allowCreate, title }, signal)
-          return json({ state: 'ready', mr })
-        }
-        return refused('input', '不支持的操作。')
-      } catch (error) {
-        const failure = describe(error)
-        return refused(failure.code, failure.message, failure.code === 'cancelled' ? 499 : 400)
+      if (data.action !== 'status' && (!isText(data.workspaceId) || !isText(data.repositoryId))) {
+        return refused('input', '缺少工作区或仓库。')
       }
+
+      const signal = abortSignalOf(request.signal)
+      if (data.action !== 'status' && acceptsNdjson(request.headers.get('accept'))) {
+        return ndjson(signal, (streamSignal, progress) => perform(data, streamSignal, progress))
+      }
+      const result = await perform(data, signal)
+      return json(result, result.state === 'error' ? (result.code === 'cancelled' ? 499 : 400) : 200)
     },
   })
 }

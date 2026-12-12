@@ -9,7 +9,7 @@ import { createCardPins, createEditorPreference } from './storage.js'
 
 export default {
   inject: ['slots', 'layout', 'uiWorkspace', 'locale', 'contextMenus', 'connection', 'sessions', 'workspaces',
-    'uiSession.sessionStatus', 'remote', 'remote.sessionStatus'],
+    'uiSession.sessionStatus'],
   apply(ctx) {
     ctx.effect(() => ctx.locale.register(panel, dictionaries))
     const t = ctx.locale.bind(panel)
@@ -53,13 +53,9 @@ export default {
 
     ctx.effect(() => followWorkspaceInEditor(ctx, t, editorNavigation, editorPreference))
 
-    const followCompletions = carrierFailed => ctx.remote.$stream({
-      name: 'DSH 工作台最近工作区会话状态', open: signal => ctx.remote.sessionStatus.follow(signal), carrierFailed,
-      ended: () => Object.assign(new Error('会话状态流已结束'), { code: 'gateway/carrier-lost' }),
-    })
     ctx.slots.inject('sidebar.footer.action', () => ctx.slots.register({
       name: 'sidebar.footer.action', id: `${panel}-reveal`, locale: panel,
-    }, makeWorkspaceSidebar(ctx, reveal, openWorkspace, message => ctx.contextMenus.notify(message), followCompletions)))
+    }, makeWorkspaceSidebar(ctx, reveal, openWorkspace, message => ctx.contextMenus.notify(message))))
 
     ctx.slots.inject('conversation.session.header.utilities', () => ctx.slots.register({
       name: 'conversation.session.header.utilities', id: panel,

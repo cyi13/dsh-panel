@@ -62,6 +62,7 @@ export function makeOverview(ctx, memory, reveal, cardPins, editorPreference, co
     const [gitLoading, setGitLoading] = useState(false)
     const gitReads = useRef(0)
     const [gitCardId, setGitCardId] = useState(null)
+    const boardRef = useRef(null)
     const showCreator = screen === 'create'
     const showCatalog = screen === 'catalog'
     const [copyIntent, setCopyIntent] = useState(null)
@@ -183,12 +184,15 @@ export function makeOverview(ctx, memory, reveal, cardPins, editorPreference, co
     }
     const gitCard = gitCardId === null ? undefined : cards.find(item => item.workspace.workspaceId === gitCardId)
     const gitPanelNode = gitCard === undefined ? null : h(GitPanel, {
-      card: gitCard, statuses: gitByWorkspace.get(gitCardId), loading: gitLoading, statusError: gitState?.state === 'error', t,
-      onClose: () => setGitCardId(null),
+      key: gitCardId, card: gitCard, statuses: gitByWorkspace.get(gitCardId), loading: gitLoading, statusError: gitState?.state === 'error', t,
+      onClose: () => {
+        setGitCardId(null)
+        boardRef.current?.querySelector(`[data-ddw-card][data-workspace-id="${CSS.escape(gitCardId)}"]`)?.focus()
+      },
       onChanged: () => setRefresh(value => value + 1),
     })
 
-    return h('main', { className: 'ddw-panel', 'data-ddw-board': true },
+    return h('main', { ref: boardRef, className: 'ddw-panel', 'data-ddw-board': true },
       h('style', null, styles),
       h('div', { className: 'ddw-content' },
         h('header', { className: 'ddw-header' },

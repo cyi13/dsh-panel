@@ -171,6 +171,7 @@ function mountClient({
   const slotEntries = new Map()
   const slotListeners = new Map()
   const fetchLog = []
+  const openedURLs = []
 
   const workspaceObs = createObservable({
     phase: 'ready', state: 'ready', items: workspaces, archivedSessionIds: [], pinnedSessionIds: [],
@@ -192,6 +193,7 @@ function mountClient({
   const windowObj = {
     localStorage,
     location: { pathname: '/', search: '?session=init' },
+    open(url) { openedURLs.push(url) },
     addEventListener() {},
     removeEventListener() {},
     requestAnimationFrame(fn) { fn(); return 1 },
@@ -208,6 +210,7 @@ function mountClient({
     CSS: { escape: value => String(value).replace(/[^a-zA-Z0-9_-]/g, '\\$&') },
     URLSearchParams,
     AbortController,
+    TextDecoder,
     Intl,
     MutationObserver: class { observe() {} disconnect() {} },
     queueMicrotask,
@@ -215,7 +218,7 @@ function mountClient({
       const body = options.body ? JSON.parse(options.body) : undefined
       fetchLog.push({ url, body })
       if (onFetch) {
-        const custom = await onFetch(url, body)
+        const custom = await onFetch(url, body, options)
         if (custom) return custom
       }
       if (url === '/api/dsh-panel/editor' && body?.action === 'capabilities') {
@@ -274,10 +277,6 @@ function mountClient({
         layoutObs.set({ activePanelId: null })
       },
     },
-    remote: {
-      $stream() { return { async *[Symbol.asyncIterator]() {}, dispose() {} } },
-      sessionStatus: { follow() {} },
-    },
     slots: {
       inject(_name, fn) {
         const stop = fn()
@@ -331,7 +330,6 @@ function mountClient({
     useSessions: sel => sel(sessionObs.getSnapshot()),
     useWorkspaces: sel => sel(workspaceObs.getSnapshot()),
     useSessionStatus: sel => sel(statusObs.getSnapshot()),
-    useRemoteAccess: () => false,
     t: ctx.locale.bind('dsh-panel'),
   }, 'sidebar')
 
@@ -341,9 +339,11 @@ function mountClient({
     menus,
     viewStore,
     fetchLog,
+    openedURLs,
     layoutObs,
     workspaceObs,
     sessionObs,
+    statusObs,
     renderOverview,
     renderSidebar,
     dispose() {
@@ -430,6 +430,132 @@ test('默认编辑器可在总览页顶部切换，右键菜单与自动联动�
   env.dispose()
 })
 
+test('Git 交付实时显示日志、单步打开或创建 MR，并保留推送与合并预检', async () => {
+  const workspaceId = 'delivery'
+  const repositoryId = 'api'
+  const sourceBranch = 'feature/api'
+  const sourceCommit = 'a'.repeat(40)
+  const reply = (data, ok = true) => ({ ok, json: async () => data })
+  const ready = data => ({ state: 'ready', ...data })
+  const mrURL = 'https://gitlab.example.invalid/fixture/repo/-/merge_requests/42'
+  let finishMR
+  const waitForMR = new Promise(resolve => { finishMR = resolve })
+  const stream = (data, steps, wait) => new Response(new ReadableStream({
+    async start(controller) {
+      const encoder = new TextEncoder()
+      for (const step of steps) {
+        const bytes = encoder.encode(`${JSON.stringify({ type: 'progress', ...step })}\n`)
+        controller.enqueue(bytes.subarray(0, 11))
+        controller.enqueue(bytes.subarray(11))
+      }
+      if (wait) await wait
+      controller.enqueue(encoder.encode(`${JSON.stringify({ type: 'result', data })}\n`))
+      controller.close()
+    },
+  }), { headers: { 'Content-Type': 'application/x-ndjson; charset=utf-8' } })
+  const progress = (step, params, tone) => ({ step, params, tone })
+  let statusFailed = false
+  const env = mountClient({
+    workspaces: [{ workspaceId, title: '需求交付', path: '/tmp/delivery', sessionIds: [] }],
+    onFetch: async (url, body, options) => {
+      if (url !== '/api/dsh-panel/git') return
+      if (body.action === 'status') {
+        return statusFailed ? reply({ state: 'error' }, false) : reply(ready({ repositories: [
+          { workspaceId, repositoryId, name: 'api', branch: sourceBranch, dirty: true, ahead: 0, behind: 0, mrTarget: 'main' },
+        ] }))
+      }
+      assert.equal(body.workspaceId, workspaceId)
+      assert.equal(body.repositoryId, repositoryId)
+      assert.equal(options.headers.Accept, 'application/x-ndjson')
+      const source = { remote: 'origin', sourceBranch, sourceCommit }
+      switch (body.action) {
+        case 'fetch':
+          return body.remote === undefined
+            ? stream({ state: 'choose-remote', remotes: ['origin', 'upstream'] }, [progress('remote')])
+            : stream(ready({ result: { remote: body.remote } }), [progress('fetch', { remote: body.remote })])
+        case 'mr-open-or-create': return stream(ready({ sourceBranch, mr: { iid: 42, url: mrURL, target: 'main', created: true } }), [
+          progress('mrLookup', { source: 'review/api', target: 'main' }),
+          progress('mrRemoteDiffers', { localCommit: 'a'.repeat(8), remoteCommit: 'b'.repeat(8) }, 'warn'),
+          progress('mrCreate', { source: 'review/api', target: 'main' }),
+        ], waitForMR)
+        case 'merge-preview': return stream(ready({ preview: { ...source, targetBranch: body.targetBranch, dirty: true, token: 'merge-preview-token' } }),
+          [progress('mergeTarget', { remote: 'origin', branch: body.targetBranch })])
+        case 'merge': return stream(ready({ result: { ...source, targetBranch: body.targetBranch, targetCommit: 'c'.repeat(8) } }),
+          [progress('merge', { remote: 'origin', branch: body.targetBranch, commit: 'a'.repeat(8) })])
+        case 'push-preview': return stream(ready({ preview: {
+          ...source, targetBranch: sourceBranch, upstreamNew: true, ahead: null, behind: null, token: 'push-preview-token',
+        } }), [progress('pushPreview', { remote: 'origin', branch: sourceBranch })])
+        case 'push':
+          statusFailed = true
+          return stream(ready({ result: { remote: 'origin', targetBranch: sourceBranch, upstreamError: '未能绑定上游' } }),
+            [progress('push', { remote: 'origin', branch: sourceBranch, commit: 'a'.repeat(8) })])
+        default: assert.fail(`意外写入：${body.action}`)
+      }
+    },
+  })
+  try {
+    env.renderOverview()
+    await flushMicrotasks()
+    env.renderOverview()
+    env.menus.get('dsh-panel').resolve({ key: `dsh:${workspaceId}`, workspaceId }).find(item => item.id === 'git-panel').run()
+    const nodes = predicate => findNodes(env.renderOverview(), predicate)
+    const button = label => nodes(node => node.type === 'button' && node.children.includes(label))[0]
+    const click = async label => {
+      const target = button(label)
+      assert.ok(target && !target.props.disabled, `应能点击 ${label}`)
+      target.props.onClick({ currentTarget: null })
+      await flushMicrotasks()
+    }
+    const requests = action => env.fetchLog.filter(entry => entry.body?.action === action).map(entry => entry.body)
+    const hasStep = step => nodes(node => node.children?.includes(`gitProgress.${step}`)).length > 0
+
+    await click('gitFetch')
+    const chooseRemote = nodes(node => node.type === 'form' && node.props.className.startsWith('ddw-git-detail'))[0]
+    findNodes(chooseRemote, node => node.type === 'select')[0].props.onChange({ target: { value: 'upstream' } })
+    nodes(node => node.type === 'form' && node.props.className.startsWith('ddw-git-detail'))[0].props.onSubmit({ preventDefault() {} })
+    await flushMicrotasks()
+    assert.deepEqual(requests('fetch').map(body => body.remote), [undefined, 'upstream'])
+    assert.ok(hasStep('remote') && hasStep('fetch'), '远端选择后的日志延续同一次操作')
+
+    await click('mrOpenOrCreate')
+    assert.ok(hasStep('mrLookup') && hasStep('mrRemoteDiffers') && hasStep('mrCreate'), '远端结果未返回时已显示进度和预检提醒')
+    assert.equal(button('mrOpen'), undefined)
+    assert.deepEqual(env.openedURLs, [])
+    finishMR()
+    await flushMicrotasks()
+    assert.ok(button('mrOpen'), '结果返回后保留手动打开入口')
+    assert.deepEqual(env.openedURLs, [mrURL])
+    assert.deepEqual(requests('mr-open-or-create'), [{ action: 'mr-open-or-create', workspaceId, repositoryId, expectedBranch: sourceBranch, title: '需求交付' }])
+
+    await click('mergeAction')
+    assert.ok(nodes(node => node.children?.includes('mergeDirtyHint')).length)
+    assert.ok(nodes(node => node.type === 'code' && node.props.title === sourceCommit).length)
+    const targetInput = nodes(node => node.type === 'input' && node.props.value === 'test')[0]
+    targetInput.props.onChange({ target: { value: 'staging' } })
+    assert.equal(button('mergeConfirm'), undefined, '变更目标后旧预检不可用')
+    assert.equal(requests('merge').length, 0)
+    await click('mergeAction')
+    await click('mergeConfirm')
+    assert.deepEqual(requests('merge'), [{ action: 'merge', workspaceId, repositoryId, remote: 'origin', targetBranch: 'staging', token: 'merge-preview-token' }])
+    assert.ok(hasStep('mergeTarget') && hasStep('merge'), '合并保留预检和实际执行的日志')
+
+    await click('gitPush')
+    assert.equal(requests('push').length, 0)
+    assert.ok(nodes(node => node.children?.includes('gitSetUpstream')).length)
+    await click('gitPushConfirm')
+    assert.deepEqual(requests('push'), [{ action: 'push', workspaceId, repositoryId, remote: 'origin', token: 'push-preview-token' }])
+    env.renderOverview()
+    await flushMicrotasks()
+    assert.equal(requests('status').at(-1).fresh, true)
+    assert.ok(nodes(node => node.type === 'p' && node.children.includes('gitUnavailable')).length)
+    assert.ok(nodes(node => node.type === 'p' && node.children.some(text => typeof text === 'string' && text.includes('未能绑定上游'))).length)
+    assert.ok(hasStep('pushPreview') && hasStep('push'), '状态刷新失败不丢失进度日志')
+  } finally {
+    finishMR()
+    env.dispose()
+  }
+})
+
 test('聚焦工作区自动折叠其他工作区并生成 O(1) 轻量样式，切回原版恢复展开状态', async () => {
   const manySessionIds = Array.from({ length: 135 }, (_, idx) => `s-a-${idx}`)
   const sessions = Object.fromEntries(manySessionIds.map((id, idx) => [
@@ -507,6 +633,87 @@ test('聚焦工作区自动折叠其他工作区并生成 O(1) 轻量样式，�
   })
 
   env.dispose()
+})
+
+test('最近工作区排除当前项后补足五组，组内最多两条会话并可直接打开', async () => {
+  const makeSession = (id, updatedAt, extra) => ({ id, displayTitle: id, updatedAt, retainedBy: { mainView: 0 }, ...extra })
+  const otherSessions = [4, 3, 2].map(at => makeSession(`extra-${at}`, at))
+  const env = mountClient({
+    storage: { 'dsh-panel.last-session:ws-history': 'recent-failure' },
+    workspaces: [
+      { workspaceId: 'ws-current', title: 'Current', path: '/tmp/current', sessionIds: ['current-task'] },
+      { workspaceId: 'ws-active', title: 'Active', path: '/tmp/active', sessionIds: ['older-run', 'newer-run', 'wait', 'recent-idle'] },
+      { workspaceId: 'ws-history', title: 'History', path: '/tmp/history', sessionIds: ['archived', 'draft', 'child', 'recent-failure', 'ended-task'] },
+      { workspaceId: 'ws-single', title: 'Single', path: '/tmp/single', sessionIds: ['single-task'] },
+      ...otherSessions.map(({ id }) => ({ workspaceId: `ws-${id}`, title: id, path: `/tmp/${id}`, sessionIds: [id] })),
+    ],
+    sessions: Object.fromEntries([
+      makeSession('current-task', 100, { retainedBy: { mainView: 1 } }),
+      makeSession('older-run', 20, { running: true }), makeSession('newer-run', 30, { running: true }),
+      makeSession('wait', 10), makeSession('recent-idle', 40),
+      makeSession('archived', 90), makeSession('draft', 80, { blank: true }),
+      makeSession('child', 70, { origin: 'subagent' }),
+      makeSession('recent-failure', 50), makeSession('ended-task', 40), makeSession('single-task', 5),
+      ...otherSessions,
+    ].map(row => [row.id, row])),
+  })
+  try {
+    env.workspaceObs.set(state => ({ ...state, archivedSessionIds: ['archived'] }))
+    env.statusObs.set(new Map([
+      ['wait', { pendingInteraction: true, running: true, completionUnread: true }],
+      ['newer-run', { completionUnread: true, completionFailed: true }],
+      ['single-task', { completionUnread: true }],
+      ['recent-failure', { completionUnread: true, completionFailed: true }],
+      ['ended-task', { completionUnread: false }],
+    ]))
+    env.renderSidebar()
+    await flushMicrotasks()
+    const buttons = () => findNodes(env.renderSidebar(), node => node.type === 'button')
+    const session = id => buttons().find(node => node.props['data-ddw-session-id'] === id)
+    const workspace = name => buttons().find(node => node.props.className === 'ddw-recent-workspace' && node.props.title.startsWith(name))
+    const stateOf = id => findNodes(session(id), node => node.props.className === 'ddw-recent-dot')[0].props['data-state']
+    assert.equal(workspace('Current'), undefined)
+    assert.equal(buttons().filter(node => node.props.className === 'ddw-recent-workspace').length, 5)
+    assert.equal(workspace('extra-2'), undefined)
+    assert.equal(findNodes(workspace('Active'), node => node.children?.includes('+1')).length, 1)
+    assert.deepEqual(buttons().flatMap(node => node.props['data-ddw-session-id'] ?? []),
+      ['recent-failure', 'ended-task', 'wait', 'newer-run', 'single-task', 'extra-4', 'extra-3'])
+    assert.equal(stateOf('wait'), 'waiting')
+    assert.equal(stateOf('newer-run'), 'running')
+    assert.equal(stateOf('recent-failure'), 'failed')
+    assert.equal(stateOf('ended-task'), 'idle')
+    assert.equal(stateOf('single-task'), 'unread')
+    assert.match(session('single-task').props.title, / · unread · /)
+    assert.doesNotMatch(session('ended-task').props.title, / · idle · /)
+    env.statusObs.set(current => new Map(current)
+      .set('recent-failure', { completionUnread: false, completionFailed: true })
+      .set('single-task', { completionUnread: false }))
+    assert.equal(stateOf('recent-failure'), 'idle', '读过的失败不继续显示红点')
+    assert.equal(stateOf('single-task'), 'idle', '读过的正常结果不继续显示绿点')
+    const time = findNodes(session('wait'), node => node.type === 'time')[0]
+    assert.equal(time.props.dateTime, new Date(10).toISOString())
+    assert.match(time.children[0], /^recentTime\./)
+
+    // 直开指定会话后立即移出新工作区，刚离开的工作区可以重新进入最近列表。
+    session('newer-run').props.onClick()
+    await flushMicrotasks()
+    assert.equal(env.sessionObs.getSnapshot().byId['newer-run'].retainedBy.mainView, 1)
+    assert.equal(workspace('Active'), undefined)
+    assert.ok(workspace('Current'))
+    session('ended-task').props.onClick()
+    await flushMicrotasks()
+    assert.equal(env.sessionObs.getSnapshot().byId['ended-task'].retainedBy.mainView, 1)
+    assert.equal(workspace('History'), undefined)
+    assert.ok(workspace('Active'))
+
+    env.sessionObs.set(state => ({ ...state, byId: { ...state.byId,
+      'older-run': { ...state.byId['older-run'], running: false }, 'newer-run': { ...state.byId['newer-run'], running: false },
+    } }))
+    assert.ok(session('wait') && session('recent-idle'))
+    assert.equal(session('newer-run'), undefined)
+  } finally {
+    env.dispose()
+  }
 })
 
 test('workspace-tree 模式下聚焦子工作区会展开祖先、折叠无关父工作区且恢复无损', async () => {

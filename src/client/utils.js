@@ -6,8 +6,7 @@ export function sessionState(summary, statuses) {
   const status = statuses.get(summary.id)
   if (status?.pendingInteraction) return 'waiting'
   if (status?.running ?? summary.running) return 'running'
-  if (status?.completionFailed) return 'failed'
-  if (status?.completionUnread) return 'unread'
+  if (status?.completionUnread) return status.completionFailed ? 'failed' : 'unread'
   return 'idle'
 }
 
@@ -20,31 +19,30 @@ export function workspaceSessions(workspace, summaries, archived) {
     .filter(summary => ordinary(summary) && !archived.has(summary.id))
 }
 
-export function recentWorkspaces(workspaces, summaries, archivedIds) {
+export function recentWorkspaces(workspaces, summaries, archivedIds, currentWorkspaceId) {
   const archived = new Set(archivedIds)
-  return workspaces.map(workspace => {
+  return workspaces.filter(workspace => workspace.workspaceId !== currentWorkspaceId).map(workspace => {
     const rows = workspaceSessions(workspace, summaries, archived)
     const updatedAt = rows.reduce((latest, row) => Math.max(latest, row.updatedAt), -Infinity)
     return { workspace, rows, updatedAt }
   }).filter(item => item.rows.length > 0).sort((a, b) => b.updatedAt - a.updatedAt).slice(0, 5)
 }
 
-export function workspaceActivity(rows, statuses, completions) {
-  let waiting, running, ended
-  let activeCount = 0
+export function workspaceActivities(rows, statuses) {
+  const limit = 2
+  const waiting = []
+  const running = []
+  const recent = []
   for (const row of rows) {
     const state = sessionState(row, statuses)
-    if (state === 'waiting' || state === 'running') {
-      ++activeCount
-      if (state === 'waiting' && (!waiting || row.updatedAt > waiting.updatedAt)) waiting = row
-      if (state === 'running' && (!running || row.updatedAt > running.updatedAt)) running = row
-    } else if (completions?.has(row.id) && (!ended || row.updatedAt > ended.updatedAt)) {
-      ended = row
-    }
+    if (state === 'waiting') waiting.push({ row, state })
+    else if (state === 'running') running.push({ row, state })
+    else recent.push({ row, state })
   }
-  const active = waiting ?? running
-  if (active) return { row: active, state: waiting ? 'waiting' : 'running', more: activeCount - 1 }
-  if (ended) return { row: ended, state: completions.get(ended.id).failed ? 'failed' : 'ended', more: 0 }
+  const newestFirst = (a, b) => b.row.updatedAt - a.row.updatedAt
+  const items = [...waiting.sort(newestFirst), ...running.sort(newestFirst)].slice(0, limit)
+  if (items.length < limit) items.push(...recent.sort(newestFirst).slice(0, limit - items.length))
+  return { items, more: Math.max(0, waiting.length + running.length - limit) }
 }
 
 export function firstSession(rows, rememberedId, pinnedIds) {

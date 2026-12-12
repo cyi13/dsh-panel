@@ -1,18 +1,22 @@
 .ddw-recent { box-sizing: border-box; flex: 1 1 0; min-width: 0; padding: 6px 8px; border-top: 1px solid var(--dsw-alias-border-l1); }
 .ddw-recent h2 { margin: 0; padding: 3px 8px; font-size: 12px; font-weight: 500; color: var(--dsw-alias-label-secondary); }
-.ddw-recent ul { display: grid; gap: 2px; list-style: none; margin: 2px 0 0; padding: 2px; max-height: min(14rem, 30vh); overflow: auto; }
+.ddw-recent ul { list-style: none; margin: 0; padding: 0; }
+/* 高窗按内容放满五组；给上方导航、会话列表和账号区留出空间，短窗保持原来的比例。 */
+.ddw-recent .ddw-recent-list { display: grid; gap: 3px; margin-top: 2px; padding: 2px; max-height: max(30dvh, calc(100dvh - 22rem)); overflow: auto; }
+.ddw-recent .ddw-recent-sessions { padding-inline-start: 10px; }
 .ddw-recent li { min-width: 0; }
-.ddw-recent button { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 28px; padding: 4px 6px; border: 0; border-radius: 7px; background: transparent; color: var(--dsw-alias-label-primary); font: inherit; font-size: 13px; text-align: start; cursor: pointer; }
-.ddw-recent button:hover:not([aria-disabled]), .ddw-recent [aria-current="true"] { background: var(--dsw-alias-bg-layer-2); }
-.ddw-recent [aria-current="true"] svg { color: var(--dsw-alias-brand-primary); }
+.ddw-recent button { display: grid; grid-template-columns: 16px minmax(0, 1fr) auto; align-items: center; gap: 8px; width: 100%; padding: 0 6px; border: 0; border-radius: var(--dsw-radius-md); background: transparent; color: var(--dsw-alias-label-primary); font: inherit; text-align: start; cursor: pointer; }
+.ddw-recent .ddw-recent-workspace { min-height: 26px; font-size: 12px; color: var(--dsw-alias-label-secondary); }
+.ddw-recent .ddw-recent-session { min-height: 32px; font-size: 14px; line-height: 20px; }
+.ddw-recent button:hover:not([aria-disabled]) { background: var(--dsw-alias-interactive-bg-hover); }
 .ddw-recent button[aria-disabled] { cursor: default; }
 .ddw-recent button:focus-visible { outline: 2px solid var(--dsw-alias-brand-primary); outline-offset: -2px; }
-.ddw-recent svg { flex: none; color: var(--dsw-alias-label-secondary); }
-.ddw-recent-text { display: grid; flex: 1; min-width: 0; gap: 1px; }
 .ddw-recent-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.ddw-recent-activity { display: flex; gap: 5px; min-width: 0; font-size: 11px; color: var(--dsw-alias-label-secondary); }
-.ddw-recent-state,.ddw-recent-more { flex: none; white-space: nowrap; }
-.ddw-recent-state[data-tone="waiting"] { color: var(--dsw-alias-state-warn-primary); }
-.ddw-recent-state[data-tone="running"] { color: var(--dsw-alias-brand-primary); }
-.ddw-recent-state[data-tone="failed"] { color: var(--dsw-alias-state-error-primary); }
-.ddw-recent-unavailable { margin: 3px 8px 0; font-size: 11px; color: var(--dsw-alias-label-secondary); }
+.ddw-recent-meta { color: var(--dsw-alias-label-tertiary); font-size: 10px; line-height: 16px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.ddw-recent-dot { justify-self: center; width: 6px; height: 6px; border-radius: 50%; background: var(--dsw-alias-state-idle-primary); }
+.ddw-recent-dot[data-state="waiting"] { background: var(--dsw-alias-state-warn-primary); }
+.ddw-recent-dot[data-state="unread"] { background: var(--dsw-alias-state-success-primary); }
+.ddw-recent-dot[data-state="failed"] { background: var(--dsw-alias-state-error-primary); }
+.ddw-recent-dot[data-state="running"] { box-sizing: border-box; width: 12px; height: 12px; background: transparent; border: 1px solid var(--dsw-alias-border-l2); border-top-color: var(--dsw-alias-label-tertiary); animation: ddw-recent-spin 1.5s linear infinite; }
+@keyframes ddw-recent-spin { to { transform: rotate(1turn); } }
+@media (prefers-reduced-motion: reduce) { .ddw-recent-dot[data-state="running"] { animation: none; } }
