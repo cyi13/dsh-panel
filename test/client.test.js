@@ -470,7 +470,7 @@ test('默认编辑器可在总览页顶部切换，卡片菜单与自动联动�
 
   // 手动关闭 ws-a 自动联动后写入统一键为 '0' 并清理旧键，再次切回 ws-a 不再触发联动。
   const wsAMenu = editorMenu.resolve({ workspaceId: 'ws-a' })
-  wsAMenu.find(item => item.id === 'vscode-follow').run()
+  wsAMenu.find(item => item.id === 'vscode-follow').children.find(item => item.id === 'off').run()
   assert.equal(env.localStorage.getItem('dsh-panel.editor-follow:ws-a'), '0')
   assert.equal(env.localStorage.getItem('dsh-panel.winc-follow:ws-a'), null)
 
@@ -483,6 +483,90 @@ test('默认编辑器可在总览页顶部切换，卡片菜单与自动联动�
   assert.deepEqual(env.fetchLog.filter(entry => entry.body?.action === 'follow'), [])
 
   env.dispose()
+})
+
+test('全局联动只影响继承项，单独开启或关闭优先，恢复全局后卡片进入时按新默认执行', async () => {
+  const ids = ['a', 'b', 'c']
+  const env = mountClient({
+    workspaces: ids.map(id => ({ workspaceId: id, title: id, path: `/tmp/${id}`, sessionIds: [`s-${id}`] })),
+    sessions: Object.fromEntries(ids.map(id => [`s-${id}`, { id: `s-${id}`, displayTitle: id, updatedAt: 1, retainedBy: {} }])),
+    storage: { 'dsh-panel.preferred-editor': 'winc', 'dsh.devdesk-workspace-cards.winc-follow:c': '0' },
+  })
+  try {
+    env.ctx.layout.selectPanel('dsh-panel')
+    await flushMicrotasks()
+    const toggle = () => findNodes(env.renderOverview(), node => node.props.role === 'switch')[0].props
+    const menu = id => env.cardActions(id).find(item => item.id === 'winc-follow')
+    const select = (id, mode) => {
+      const choice = menu(id).children.find(item => item.id === mode)
+      assert.equal(choice.disabled, false)
+      choice.run()
+      assert.equal(menu(id).children.find(item => item.icon?.key === 'dsh-panel.check').id, mode)
+    }
+    const enter = async (id, expected) => {
+      env.ctx.layout.selectPanel('dsh-panel')
+      await flushMicrotasks()
+      env.fetchLog.length = 0
+      findNodes(env.renderOverview(), node => node.props['data-workspace-id'] === id && node.props['data-ddw-card'])[0].props.onClick()
+      await flushMicrotasks()
+      assert.equal(env.sessionObs.getSnapshot().byId[`s-${id}`].retainedBy.mainView, 1)
+      assert.deepEqual(env.fetchLog.map(item => item.body).filter(body => ['open', 'follow'].includes(body.action)),
+        expected ? [{ action: 'follow', workspaceId: id, editors: ['winc'] }] : [])
+    }
+    assert.equal(toggle()['aria-checked'], false)
+    assert.equal(menu('a').children[0].label, 'inheritFollowOff')
+    select('a', 'on')
+    select('b', 'off')
+    assert.equal(env.fetchLog.some(item => item.body.action === 'follow'), false)
+    await enter('a', true)
+    await enter('b', false)
+    toggle().onClick()
+    assert.equal(toggle()['aria-checked'], true)
+    assert.equal(env.localStorage.getItem('dsh-panel.editor-follow'), '1')
+    await enter('a', true)
+    await enter('b', false)
+    await enter('c', false)
+    select('c', 'inherit')
+    assert.equal(env.localStorage.getItem('dsh.devdesk-workspace-cards.winc-follow:c'), null)
+    await enter('c', true)
+    select('b', 'inherit')
+    assert.equal(menu('b').children[0].label, 'inheritFollowOn')
+    await enter('b', true)
+    toggle().onClick()
+    await enter('b', false)
+    await enter('a', true)
+    select('a', 'inherit')
+    await enter('a', false)
+  } finally { env.dispose() }
+})
+
+test('全局联动已保存的值能恢复；写入失败不改变状态，不可联动的编辑器仍可手动打开', async () => {
+  const env = mountClient({
+    capabilities: [{ id: 'winc', name: 'Winc', canFollow: true }, { id: 'manual', name: 'Manual', canFollow: false }],
+    storage: { 'dsh-panel.editor-follow': '1' },
+    workspaces: [{ workspaceId: 'a', title: 'A', path: '/tmp/a', sessionIds: [] }],
+  })
+  try {
+    await flushMicrotasks()
+    const toggle = () => findNodes(env.renderOverview(), node => node.props.role === 'switch')[0]
+    const notices = []
+    env.ctx.contextMenus.notify = text => notices.push(text)
+    assert.equal(toggle().props['aria-checked'], true)
+    const write = env.localStorage.setItem
+    env.localStorage.setItem = () => { throw new Error('denied') }
+    toggle().props.onClick()
+    assert.equal(toggle().props['aria-checked'], true)
+    assert.deepEqual(notices, ['globalFollowFailed'])
+    const off = env.cardActions('a').find(item => item.id === 'winc-follow').children.find(item => item.id === 'off')
+    assert.throws(off.run, /denied/)
+    assert.equal(env.localStorage.getItem('dsh-panel.editor-follow:a'), null)
+    env.localStorage.setItem = write
+    findNodes(env.renderOverview(), node => node.props['aria-label'] === 'defaultEditorLabel')[0].props.onChange({ target: { value: 'manual' } })
+    assert.equal(toggle(), undefined)
+    assert.equal(env.cardActions('a').some(item => item.id.endsWith('-follow')), false)
+    await env.cardActions('a').find(item => item.id === 'open-in-manual').run()
+    assert.deepEqual(env.fetchLog.at(-1).body, { action: 'open', editor: 'manual', workspaceId: 'a' })
+  } finally { env.dispose() }
 })
 
 test('Git 交付实时显示日志、单步打开或创建 MR，并保留推送与合并预检', async () => {

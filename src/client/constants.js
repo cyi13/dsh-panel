@@ -12,6 +12,7 @@ export const legacyMemoryKey = workspaceId => `dsh.devdesk-workspace-cards.last-
 export const cardPinsKey = 'dsh-panel.pinned'
 export const legacyCardPinsKey = 'dsh.devdesk-workspace-cards.pinned'
 export const preferredEditorKey = 'dsh-panel.preferred-editor'
+export const globalFollowKey = 'dsh-panel.editor-follow'
 export const workspaceFollowKey = workspaceId => `dsh-panel.editor-follow:${workspaceId}`
 export const followKey = (editor, workspaceId) => `dsh-panel.${editor}-follow:${workspaceId}`
 export const legacyFollowKey = (editor, workspaceId) => `dsh.devdesk-workspace-cards.${editor}-follow:${workspaceId}`

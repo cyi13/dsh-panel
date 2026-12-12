@@ -2,7 +2,7 @@ import { createElement as h, useEffect, useMemo, useRef, useState, useSyncExtern
 import { activeStates, panel } from './constants.js'
 import { Cleanup } from './cleanup.js'
 import { CreateWorkspaceForm, CreationError, createWorkspaceOperation, RepositoryCatalogPanel } from './create-workspace.js'
-import { EditorButton } from './editor-follow.js'
+import { EditorButton, FollowSwitch } from './editor-follow.js'
 import { GitPanel } from './git-panel.js'
 import { useBoardGit } from './git-status.js'
 import { Icon } from './icons.js'
@@ -284,6 +284,7 @@ export function makeOverview(ctx, memory, reveal, cardPins, editorPreference, ed
               }, ...editorState.available.map(({ id, name }) => h('option', { key: id, value: id }, name))),
               editorState.available.length > 1 && h('span', { className: 'ddw-editor-caret', 'aria-hidden': true },
                 h(Icon, { name: 'chevronDown', size: 12 })))),
+            screen === 'board' && editor?.canFollow && h(FollowSwitch, { ctx, t }),
             !showCatalog && h('button', {
               type: 'button', className: 'ddw-control', disabled: showCreator,
               onClick: () => { reveal.focused = false; reveal.restoreExpansion?.(); ctx.layout.selectPanel(null) },

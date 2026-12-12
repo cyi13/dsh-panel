@@ -36,7 +36,7 @@ export default {
     const openWorkspace = makeOpenWorkspace(ctx, memory, reveal, editorNavigation)
     const switcher = registerSwitcher(ctx, openWorkspace, t)
 
-    for (const name of ['details', 'pin', 'unpin', 'copy', 'branch', 'editor', 'link', 'unlink']) {
+    for (const name of ['details', 'pin', 'unpin', 'copy', 'branch', 'editor', 'link', 'unlink', 'check']) {
       ctx.slots.inject('contextMenu.icon', () => ctx.slots.register({ name: 'contextMenu.icon', key: `${panel}.${name}` },
         () => h(Icon, { name })))
     }

@@ -1,6 +1,37 @@
-import { createElement as h, useState } from 'react'
-import { editorRoute, followKey, legacyFollowKey, panel, workspaceFollowKey } from './constants.js'
+import { createElement as h, useEffect, useState } from 'react'
+import { editorRoute, followKey, globalFollowKey, legacyFollowKey, panel, workspaceFollowKey } from './constants.js'
 import { Icon } from './icons.js'
+
+function globalFollow() {
+  try {
+    const saved = window.localStorage.getItem(globalFollowKey)
+    if (saved === null || saved === '0') return false
+    if (saved === '1') return true
+  } catch { /* 无法读取时不启用自动跳转。 */ }
+  return null
+}
+
+export function FollowSwitch({ ctx, t }) {
+  const [enabled, setEnabled] = useState(globalFollow)
+  useEffect(() => {
+    const sync = event => {
+      if (event.key === globalFollowKey || event.key === null) setEnabled(globalFollow())
+    }
+    window.addEventListener('storage', sync)
+    return () => window.removeEventListener('storage', sync)
+  }, [])
+  function toggle() {
+    try { window.localStorage.setItem(globalFollowKey, enabled ? '0' : '1') }
+    catch { ctx.contextMenus.notify(t('globalFollowFailed')); return }
+    setEnabled(!enabled)
+  }
+  const hint = t(enabled === null ? 'followUnavailable' : 'globalFollowHint')
+  return h('button', {
+    type: 'button', className: 'ddw-control ddw-follow', role: 'switch', 'aria-checked': enabled === true,
+    'aria-label': t('globalFollow'), 'aria-description': hint, title: hint, disabled: enabled === null, onClick: toggle,
+  }, t('globalFollow'), h('span', { className: 'ddw-editor-label' }, t(enabled === null ? 'followUnavailable' : 'extendedOnly')),
+  h('span', { className: 'ddw-switch-track', 'aria-hidden': true }))
+}
 
 export function EditorButton({ ctx, editorNavigation, editor, workspaceId, compact, t }) {
   const [opening, setOpening] = useState(false)
@@ -51,29 +82,37 @@ export function followWorkspaceInEditor(ctx, t, editorNavigation, editorPreferen
         ? data.apps.filter(id => id === 'zed').map(id => ({ id, name: 'Zed', canFollow: false, openViaNative: true }))
         : [], () => [])
 
-  function following(workspaceId) {
-    // 联动按工作区统一保存，切换默认编辑器后无需重新逐个工作区开启；
-    // 旧版按编辑器分键保存的开启状态自动兼容迁移。
+  function followMode(workspaceId) {
     try {
       const unified = window.localStorage.getItem(workspaceFollowKey(workspaceId))
-      if (unified === '1') return true
-      if (unified === '0') return false
+      if (unified === '1') return 'on'
+      if (unified === '0') return 'off'
+      if (unified !== null) return null
+      // 保留旧版的显式开关；从未设置过的工作区才继承全局默认值。
       const { available } = editorPreference.getSnapshot()
+      let mode = 'inherit'
       for (const { id } of available) {
-        if ((window.localStorage.getItem(followKey(id, workspaceId))
-          ?? window.localStorage.getItem(legacyFollowKey(id, workspaceId))) === '1') return true
+        const saved = window.localStorage.getItem(followKey(id, workspaceId))
+          ?? window.localStorage.getItem(legacyFollowKey(id, workspaceId))
+        if (saved === '1') return 'on'
+        if (saved === '0') mode = 'off'
       }
-      return false
-    } catch { return false }
+      return mode
+    } catch { return null }
   }
 
-  function setFollowing(workspaceId, enabled) {
-    window.localStorage.setItem(workspaceFollowKey(workspaceId), enabled ? '1' : '0')
+  function following(mode, defaultOn = globalFollow()) {
+    return mode === 'on' || (mode === 'inherit' && defaultOn === true)
+  }
+
+  function setFollowing(workspaceId, mode) {
+    if (mode !== 'inherit') window.localStorage.setItem(workspaceFollowKey(workspaceId), mode === 'on' ? '1' : '0')
     const { available } = editorPreference.getSnapshot()
     for (const { id } of available) {
       window.localStorage.removeItem(followKey(id, workspaceId))
       window.localStorage.removeItem(legacyFollowKey(id, workspaceId))
     }
+    if (mode === 'inherit') window.localStorage.removeItem(workspaceFollowKey(workspaceId))
   }
 
   function selectedEditor() {
@@ -106,18 +145,33 @@ export function followWorkspaceInEditor(ctx, t, editorNavigation, editorPreferen
         const chosen = selectedEditor()
         if (!chosen) return []
         const { id: editor, name, canFollow } = chosen
-        const enabled = following(workspaceId)
         const variables = { editor: name }
         const items = [{
           id: `open-in-${editor}`, label: t('openInEditor', variables), separatorBefore: true, icon: { key: `${panel}.editor` },
           failureLabel: t('openInEditorFailed', variables), run: () => open(chosen, workspaceId, lifetime.signal),
         }]
         // 没有命令行或复用窗口能力的编辑器只提供手动打开。
-        if (canFollow) items.push({
-          id: `${editor}-follow`, label: t(enabled ? 'disableEditorFollow' : 'enableEditorFollow', variables),
-          icon: { key: `${panel}.${enabled ? 'unlink' : 'link'}` },
-          failureLabel: t('editorPreferenceFailed', variables), run: () => setFollowing(workspaceId, !enabled),
-        })
+        if (canFollow) {
+          const mode = followMode(workspaceId)
+          const global = globalFollow()
+          const labels = {
+            inherit: t(global === null ? 'followUnavailable' : global ? 'inheritFollowOn' : 'inheritFollowOff'),
+            on: t('enableEditorFollow'), off: t('disableEditorFollow'),
+          }
+          items.push({
+            id: `${editor}-follow`, label: t('followMenu', { mode: mode ? labels[mode] : t('followUnavailable') }),
+            icon: { key: `${panel}.${following(mode, global) ? 'link' : 'unlink'}` }, disabled: mode === null,
+            children: Object.entries(labels).map(([id, label]) => ({
+              id, label, disabled: id === mode || (id === 'inherit' && global === null),
+              icon: id === mode ? { key: `${panel}.check` } : undefined,
+              failureLabel: t('editorPreferenceFailed', variables),
+              run: () => {
+                setFollowing(workspaceId, id)
+                ctx.contextMenus.notify(t('followSaved', { mode: label }), true)
+              },
+            })),
+          })
+        }
         return items
       },
     })
@@ -157,7 +211,7 @@ export function followWorkspaceInEditor(ctx, t, editorNavigation, editorPreferen
     // 可用编辑器列表可能还没解析完；此时继续，由 installed 之后再次判断是否真的联动。
     const pref = editorPreference.getSnapshot()
     const current = pref.available.find(item => item.id === pref.selected)
-    if (!shouldOpen || (pref.ready && (!current?.canFollow || !following(nextWorkspaceId)))) return
+    if (!shouldOpen || (pref.ready && (!current?.canFollow || !following(followMode(nextWorkspaceId))))) return
 
     pending?.abort()
     const request = new AbortController()
@@ -165,7 +219,7 @@ export function followWorkspaceInEditor(ctx, t, editorNavigation, editorPreferen
     void installed.then(async () => {
       if (request.signal.aborted) return
       const chosen = selectedEditor()
-      if (chosen?.canFollow && following(nextWorkspaceId)) {
+      if (chosen?.canFollow && following(followMode(nextWorkspaceId))) {
         await editorRequest({ action: 'follow', workspaceId: nextWorkspaceId, editors: [chosen.id] }, request.signal)
       }
     }).catch(() => {

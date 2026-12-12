@@ -63,6 +63,7 @@ var __dshPanelPlugin = (() => {
   var cardPinsKey = "dsh-panel.pinned";
   var legacyCardPinsKey = "dsh.devdesk-workspace-cards.pinned";
   var preferredEditorKey = "dsh-panel.preferred-editor";
+  var globalFollowKey = "dsh-panel.editor-follow";
   var workspaceFollowKey = (workspaceId) => `dsh-panel.editor-follow:${workspaceId}`;
   var followKey = (editor, workspaceId) => `dsh-panel.${editor}-follow:${workspaceId}`;
   var legacyFollowKey = (editor, workspaceId) => `dsh.devdesk-workspace-cards.${editor}-follow:${workspaceId}`;
@@ -92,6 +93,7 @@ var __dshPanelPlugin = (() => {
     plus: "M12 5v14M5 12h14",
     copy: "M8 8h12v12H8zM16 8V4H4v12h4",
     chevronDown: "m6 9 6 6 6-6",
+    check: "m4 12 5 5L20 6",
     close: "M18 6 6 18M6 6l12 12",
     branch: "M6 3v12M18 9a3 3 0 1 0 0-6 3 3 0 0 0 0 6ZM6 21a3 3 0 1 0 0-6 3 3 0 0 0 0 6ZM18 9a9 9 0 0 1-9 9"
   };
@@ -110,6 +112,52 @@ var __dshPanelPlugin = (() => {
   }
 
   // src/client/editor-follow.js
+  function globalFollow() {
+    try {
+      const saved = window.localStorage.getItem(globalFollowKey);
+      if (saved === null || saved === "0") return false;
+      if (saved === "1") return true;
+    } catch {
+    }
+    return null;
+  }
+  function FollowSwitch({ ctx, t }) {
+    const [enabled, setEnabled] = (0, import_react2.useState)(globalFollow);
+    (0, import_react2.useEffect)(() => {
+      const sync = (event) => {
+        if (event.key === globalFollowKey || event.key === null) setEnabled(globalFollow());
+      };
+      window.addEventListener("storage", sync);
+      return () => window.removeEventListener("storage", sync);
+    }, []);
+    function toggle() {
+      try {
+        window.localStorage.setItem(globalFollowKey, enabled ? "0" : "1");
+      } catch {
+        ctx.contextMenus.notify(t("globalFollowFailed"));
+        return;
+      }
+      setEnabled(!enabled);
+    }
+    const hint = t(enabled === null ? "followUnavailable" : "globalFollowHint");
+    return (0, import_react2.createElement)(
+      "button",
+      {
+        type: "button",
+        className: "ddw-control ddw-follow",
+        role: "switch",
+        "aria-checked": enabled === true,
+        "aria-label": t("globalFollow"),
+        "aria-description": hint,
+        title: hint,
+        disabled: enabled === null,
+        onClick: toggle
+      },
+      t("globalFollow"),
+      (0, import_react2.createElement)("span", { className: "ddw-editor-label" }, t(enabled === null ? "followUnavailable" : "extendedOnly")),
+      (0, import_react2.createElement)("span", { className: "ddw-switch-track", "aria-hidden": true })
+    );
+  }
   function EditorButton({ ctx, editorNavigation, editor, workspaceId, compact, t }) {
     const [opening, setOpening] = (0, import_react2.useState)(false);
     const label = opening ? t("opening") : t("openInEditor", { editor: editor.name });
@@ -152,27 +200,35 @@ var __dshPanelPlugin = (() => {
       return response.json();
     }
     const installed = isMac ? editorRequest({ action: "capabilities" }, lifetime.signal).then((data) => (Array.isArray(data?.editors) ? data.editors : []).map((item) => ({ id: item.id, name: item.name || item.id, canFollow: item.canFollow === true }))).catch(() => []) : fetch("open-in-app/apps", { signal: lifetime.signal }).then((response) => response.ok ? response.json() : null).then((data) => Array.isArray(data?.apps) ? data.apps.filter((id) => id === "zed").map((id) => ({ id, name: "Zed", canFollow: false, openViaNative: true })) : [], () => []);
-    function following(workspaceId2) {
+    function followMode(workspaceId2) {
       try {
         const unified = window.localStorage.getItem(workspaceFollowKey(workspaceId2));
-        if (unified === "1") return true;
-        if (unified === "0") return false;
+        if (unified === "1") return "on";
+        if (unified === "0") return "off";
+        if (unified !== null) return null;
         const { available } = editorPreference.getSnapshot();
+        let mode = "inherit";
         for (const { id } of available) {
-          if ((window.localStorage.getItem(followKey(id, workspaceId2)) ?? window.localStorage.getItem(legacyFollowKey(id, workspaceId2))) === "1") return true;
+          const saved = window.localStorage.getItem(followKey(id, workspaceId2)) ?? window.localStorage.getItem(legacyFollowKey(id, workspaceId2));
+          if (saved === "1") return "on";
+          if (saved === "0") mode = "off";
         }
-        return false;
+        return mode;
       } catch {
-        return false;
+        return null;
       }
     }
-    function setFollowing(workspaceId2, enabled) {
-      window.localStorage.setItem(workspaceFollowKey(workspaceId2), enabled ? "1" : "0");
+    function following(mode, defaultOn = globalFollow()) {
+      return mode === "on" || mode === "inherit" && defaultOn === true;
+    }
+    function setFollowing(workspaceId2, mode) {
+      if (mode !== "inherit") window.localStorage.setItem(workspaceFollowKey(workspaceId2), mode === "on" ? "1" : "0");
       const { available } = editorPreference.getSnapshot();
       for (const { id } of available) {
         window.localStorage.removeItem(followKey(id, workspaceId2));
         window.localStorage.removeItem(legacyFollowKey(id, workspaceId2));
       }
+      if (mode === "inherit") window.localStorage.removeItem(workspaceFollowKey(workspaceId2));
     }
     function selectedEditor() {
       const { available, selected } = editorPreference.getSnapshot();
@@ -206,7 +262,6 @@ var __dshPanelPlugin = (() => {
           const chosen = selectedEditor();
           if (!chosen) return [];
           const { id: editor, name, canFollow } = chosen;
-          const enabled = following(workspaceId2);
           const variables = { editor: name };
           const items = [{
             id: `open-in-${editor}`,
@@ -216,13 +271,32 @@ var __dshPanelPlugin = (() => {
             failureLabel: t("openInEditorFailed", variables),
             run: () => open(chosen, workspaceId2, lifetime.signal)
           }];
-          if (canFollow) items.push({
-            id: `${editor}-follow`,
-            label: t(enabled ? "disableEditorFollow" : "enableEditorFollow", variables),
-            icon: { key: `${panel}.${enabled ? "unlink" : "link"}` },
-            failureLabel: t("editorPreferenceFailed", variables),
-            run: () => setFollowing(workspaceId2, !enabled)
-          });
+          if (canFollow) {
+            const mode = followMode(workspaceId2);
+            const global = globalFollow();
+            const labels = {
+              inherit: t(global === null ? "followUnavailable" : global ? "inheritFollowOn" : "inheritFollowOff"),
+              on: t("enableEditorFollow"),
+              off: t("disableEditorFollow")
+            };
+            items.push({
+              id: `${editor}-follow`,
+              label: t("followMenu", { mode: mode ? labels[mode] : t("followUnavailable") }),
+              icon: { key: `${panel}.${following(mode, global) ? "link" : "unlink"}` },
+              disabled: mode === null,
+              children: Object.entries(labels).map(([id, label]) => ({
+                id,
+                label,
+                disabled: id === mode || id === "inherit" && global === null,
+                icon: id === mode ? { key: `${panel}.check` } : void 0,
+                failureLabel: t("editorPreferenceFailed", variables),
+                run: () => {
+                  setFollowing(workspaceId2, id);
+                  ctx.contextMenus.notify(t("followSaved", { mode: label }), true);
+                }
+              }))
+            });
+          }
           return items;
         }
       });
@@ -257,14 +331,14 @@ var __dshPanelPlugin = (() => {
       userSwitch = false;
       const pref = editorPreference.getSnapshot();
       const current = pref.available.find((item) => item.id === pref.selected);
-      if (!shouldOpen || pref.ready && (!current?.canFollow || !following(nextWorkspaceId))) return;
+      if (!shouldOpen || pref.ready && (!current?.canFollow || !following(followMode(nextWorkspaceId)))) return;
       pending?.abort();
       const request = new AbortController();
       pending = request;
       void installed.then(async () => {
         if (request.signal.aborted) return;
         const chosen = selectedEditor();
-        if (chosen?.canFollow && following(nextWorkspaceId)) {
+        if (chosen?.canFollow && following(followMode(nextWorkspaceId))) {
           await editorRequest({ action: "follow", workspaceId: nextWorkspaceId, editors: [chosen.id] }, request.signal);
         }
       }).catch(() => {
@@ -1251,6 +1325,12 @@ var __dshPanelPlugin = (() => {
 .ddw-editor-select select:disabled { padding-inline-end: 2px; opacity: 1; cursor: default; }
 .ddw-editor-caret { position: absolute; inset-inline-end: 0; display: inline-flex; color: var(--dsw-alias-label-secondary); pointer-events: none; }
 .ddw-editor-select:has(select:focus-visible) { outline: 2px solid var(--dsw-alias-brand-primary); outline-offset: 2px; }
+.ddw-follow:disabled { cursor: not-allowed; }
+.ddw-follow .ddw-editor-label { font-size: 11px; }
+.ddw-switch-track { display: flex; align-items: center; width: 28px; height: 16px; padding: 2px; box-sizing: border-box; border-radius: 10px; background: var(--dsw-alias-label-secondary); }
+.ddw-switch-track::before { content: ''; width: 12px; height: 12px; border-radius: 50%; background: var(--dsw-alias-bg-base); }
+.ddw-follow[aria-checked=true] .ddw-switch-track { justify-content: flex-end; background: var(--dsw-alias-button-primary-fill); }
+.ddw-follow[aria-checked=true] .ddw-switch-track::before { background: var(--dsw-alias-label-primary-foreground); }
 .ddw-search { box-sizing: border-box; display: flex; align-items: center; gap: 8px; width: min(100%, 340px); min-height: 36px; padding: 0 10px; border: 1px solid var(--dsw-alias-border-l1); border-radius: 8px; color: var(--dsw-alias-label-secondary); background: var(--dsw-alias-bg-layer-1); }
 .ddw-search:focus-within { border-color: var(--dsw-alias-brand-primary); }
 .ddw-search input { width: 100%; min-width: 0; padding: 8px 0; border: 0; outline: 0; background: transparent; color: var(--dsw-alias-label-primary); font: inherit; font-size: 13px; }
@@ -1875,8 +1955,17 @@ var __dshPanelPlugin = (() => {
       defaultEditor: "\u7F16\u8F91\u5668",
       defaultEditorLabel: "\u9ED8\u8BA4\u7F16\u8F91\u5668",
       editorSelectError: "\u672A\u80FD\u4FDD\u5B58\u9ED8\u8BA4\u7F16\u8F91\u5668\u8BBE\u7F6E\u3002",
-      enableEditorFollow: "\u5F00\u542F {editor} \u81EA\u52A8\u8054\u52A8",
-      disableEditorFollow: "\u5173\u95ED {editor} \u81EA\u52A8\u8054\u52A8",
+      globalFollow: "\u5168\u5C40\u8054\u52A8",
+      extendedOnly: "\u4EC5\u591A\u5C4F",
+      globalFollowHint: "\u591A\u5C4F\u65F6\u81EA\u52A8\u5207\u6362\u7F16\u8F91\u5668\u3002\u5DE5\u4F5C\u533A\u7684\u5355\u72EC\u8BBE\u7F6E\u4F18\u5148\uFF0C\u5355\u5C4F\u65F6\u59CB\u7EC8\u6682\u505C\u3002",
+      globalFollowFailed: "\u65E0\u6CD5\u4FDD\u5B58\u5168\u5C40\u8054\u52A8\u8BBE\u7F6E\uFF0C\u5DF2\u4FDD\u7559\u539F\u503C\u3002",
+      followUnavailable: "\u8054\u52A8\u8BBE\u7F6E\u65E0\u6CD5\u8BFB\u53D6",
+      followMenu: "\u81EA\u52A8\u8054\u52A8 \xB7 {mode}",
+      followSaved: "\u6B64\u5DE5\u4F5C\u533A\u81EA\u52A8\u8054\u52A8\uFF1A{mode}\u3002\u5355\u5C4F\u65F6\u6682\u505C\u3002",
+      inheritFollowOn: "\u8DDF\u968F\u5168\u5C40\uFF08\u5F00\uFF09",
+      inheritFollowOff: "\u8DDF\u968F\u5168\u5C40\uFF08\u5173\uFF09",
+      enableEditorFollow: "\u5355\u72EC\u5F00\u542F",
+      disableEditorFollow: "\u5355\u72EC\u5173\u95ED",
       editorPreferenceFailed: "\u672A\u80FD\u4FDD\u5B58\u6B64\u5DE5\u4F5C\u533A\u7684 {editor} \u8054\u52A8\u8BBE\u7F6E\u3002",
       editorFollowFailed: "\u672A\u80FD\u81EA\u52A8\u8054\u52A8\u7F16\u8F91\u5668\uFF0C\u53EF\u70B9\u51FB\u5361\u7247\u4E0A\u7684\u7F16\u8F91\u5668\u6309\u94AE\u624B\u52A8\u6253\u5F00\u3002",
       memoryUnavailable: "\u6B64\u6D4F\u89C8\u5668\u65E0\u6CD5\u4FDD\u5B58\u4E0A\u6B21\u6253\u5F00\u7684\u4F1A\u8BDD\uFF0C\u5C06\u6309\u9ED8\u8BA4\u6392\u5E8F\u6253\u5F00\u3002",
@@ -2126,8 +2215,17 @@ var __dshPanelPlugin = (() => {
       defaultEditor: "Editor",
       defaultEditorLabel: "Default editor",
       editorSelectError: "Could not save the default editor.",
-      enableEditorFollow: "Enable {editor} auto-switching",
-      disableEditorFollow: "Disable {editor} auto-switching",
+      globalFollow: "Global auto-switch",
+      extendedOnly: "Multi-display only",
+      globalFollowHint: "Switch editors on multiple displays. Workspace settings take priority. Always paused on one display.",
+      globalFollowFailed: "Could not save the global setting. Previous value retained.",
+      followUnavailable: "Settings unavailable",
+      followMenu: "Auto-switch \xB7 {mode}",
+      followSaved: "Workspace auto-switch: {mode}. Paused on a single display.",
+      inheritFollowOn: "Use global (on)",
+      inheritFollowOff: "Use global (off)",
+      enableEditorFollow: "On for this workspace",
+      disableEditorFollow: "Off for this workspace",
       editorPreferenceFailed: "Could not save {editor} auto-switching for this workspace.",
       editorFollowFailed: "Could not switch the editor automatically. Use the workspace card menu to open it manually.",
       memoryUnavailable: "This browser cannot save the last opened session. The default order will be used.",
@@ -4037,6 +4135,7 @@ var __dshPanelPlugin = (() => {
                   )
                 )
               ),
+              screen === "board" && editor?.canFollow && (0, import_react14.createElement)(FollowSwitch, { ctx, t }),
               !showCatalog && (0, import_react14.createElement)("button", {
                 type: "button",
                 className: "ddw-control",
@@ -4485,7 +4584,7 @@ var __dshPanelPlugin = (() => {
       const editorNavigation = { enter: null };
       const openWorkspace = makeOpenWorkspace(ctx, memory, reveal, editorNavigation);
       const switcher = registerSwitcher(ctx, openWorkspace, t);
-      for (const name of ["details", "pin", "unpin", "copy", "branch", "editor", "link", "unlink"]) {
+      for (const name of ["details", "pin", "unpin", "copy", "branch", "editor", "link", "unlink", "check"]) {
         ctx.slots.inject("contextMenu.icon", () => ctx.slots.register(
           { name: "contextMenu.icon", key: `${panel}.${name}` },
           () => (0, import_react16.createElement)(Icon, { name })
