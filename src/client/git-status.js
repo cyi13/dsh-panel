@@ -1,10 +1,41 @@
 import { useEffect, useRef, useState } from 'react'
-import { gitRoute } from './constants.js'
+import { gitRoute, gitTargetKey } from './constants.js'
 
-export async function readStatuses(workspaceId, signal, fresh = true) {
+export function readStoredTarget(workspaceId) {
+  try { return window.localStorage.getItem(gitTargetKey(workspaceId))?.trim() || 'test' }
+  catch { return 'test' }
+}
+
+export function formatChangeSummary(changes, t) {
+  if (!changes) return ''
+  return [
+    changes.conflicted > 0 && t('gitConflictedCount', { n: changes.conflicted }),
+    changes.staged > 0 && t('gitStagedCount', { n: changes.staged }),
+    changes.unstaged > 0 && t('gitUnstagedCount', { n: changes.unstaged }),
+    changes.untracked > 0 && t('gitUntrackedCount', { n: changes.untracked }),
+  ].filter(Boolean).join(' · ')
+}
+
+export function formatCommitTime(iso, t, now = Date.now()) {
+  if (!iso) return ''
+  const at = Date.parse(iso)
+  if (!Number.isFinite(at)) return ''
+  const minutes = Math.max(0, Math.floor((now - at) / 60_000))
+  if (minutes < 1) return t('recentTime.now')
+  if (minutes < 60) return t('recentTime.minutes', { n: minutes })
+  if (minutes < 24 * 60) return t('recentTime.hours', { n: Math.floor(minutes / 60) })
+  const days = Math.floor(minutes / (24 * 60))
+  if (days < 30) return t('recentTime.days', { n: days })
+  if (days < 365) return t('recentTime.months', { n: Math.floor(days / 30) })
+  return t('recentTime.years', { n: Math.floor(days / 365) })
+}
+
+export async function readStatuses(workspaceId, signal, fresh = true, targetBranch) {
+  const payload = { action: 'status', workspaceId, fresh }
+  if (workspaceId && targetBranch) payload.targetBranch = targetBranch
   const response = await fetch(gitRoute, {
     method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ action: 'status', workspaceId, fresh }), signal,
+    body: JSON.stringify(payload), signal,
   })
   const data = response.ok && await response.json()
   if (data?.state !== 'ready' || !Array.isArray(data.repositories)) throw new Error('Git status unavailable')
@@ -17,7 +48,7 @@ export function useBoardGit(workspaces, ready) {
   const paths = useRef(null)
   const registryKey = JSON.stringify(workspaces.map(({ workspaceId, path }) => [workspaceId, path]))
 
-  async function refresh(workspaceId, fresh = true) {
+  async function refresh(workspaceId, fresh = true, targetBranch) {
     const ids = workspaceId ? [workspaceId] : workspaces.map(item => item.workspaceId)
     if (!ids.length) return
     const request = new AbortController()
@@ -31,7 +62,7 @@ export function useBoardGit(workspaces, ready) {
     })
     let rows
     try {
-      rows = await readStatuses(workspaceId, request.signal, fresh)
+      rows = await readStatuses(workspaceId, request.signal, fresh, targetBranch)
     } catch {
       if (request.signal.aborted) return
     }

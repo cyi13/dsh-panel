@@ -1,6 +1,6 @@
 import { createElement as h, useState } from 'react'
 
-const actions = new Map([['fetch', 'gitFetch'], ['push', 'gitPush'], ['merge', 'historyMerge'], ['mr-open-or-create', 'mrOpenOrCreate']])
+const actions = new Map([['fetch', 'gitFetch'], ['sync-base', 'historySyncBase'], ['push', 'gitPush'], ['merge', 'historyMerge'], ['mr-open-or-create', 'mrOpenOrCreate']])
 const outcomes = ['ok', 'partial', 'failed', 'unknown', 'created', 'found', 'unchanged']
 
 function readHistory(key) {
@@ -20,7 +20,9 @@ function summarize({ action }, data, name) {
   const outcome = data.state !== 'ready' ? (['network', 'response', 'cancelled'].includes(data.code) ? 'unknown' : 'failed')
     : mr ? (mr.created ? 'created' : 'found') : result.upstreamError ? 'partial' : result.alreadyUpToDate ? 'unchanged' : 'ok'
   // 仅持久化白名单字段；请求里有预检令牌，响应中可能含地址或诊断，不保存原始数据。
-  const detail = mr ? `!${mr.iid} → ${mr.target}` : result ? [result.remote, result.targetBranch].filter(Boolean).join('/') : ''
+  const detail = mr ? `!${mr.iid} → ${mr.target}`
+    : action === 'sync-base' && result ? `${[result.remote, result.baseBranch].filter(Boolean).join('/')} → ${result.sourceBranch}`
+      : result ? [result.remote, result.targetBranch].filter(Boolean).join('/') : ''
   return { time: Date.now(), action, name, outcome, detail }
 }
 

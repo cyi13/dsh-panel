@@ -7,6 +7,10 @@
 .ddw-env-head progress { width: 32px; height: 4px; accent-color: var(--dsw-alias-brand-primary); }
 .ddw-environment svg { flex: none; }
 .ddw-env-flags { flex-basis: 100%; font-size: 11px; }
+.ddw-env-commit { display: flex; align-items: baseline; gap: 5px; flex-basis: 100%; min-width: 0; font-size: 11px; color: var(--dsw-alias-label-secondary); }
+.ddw-env-commit code { flex: none; font-family: var(--dsw-alias-font-mono, ui-monospace, SFMono-Regular, Menlo, monospace); font-size: 10.5px; padding: 0 4px; border-radius: 4px; background: var(--dsw-alias-bg-layer-2); color: var(--dsw-alias-label-primary); }
+.ddw-env-commit-subject { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ddw-env-commit time { flex: none; font-variant-numeric: tabular-nums; opacity: .85; }
 .ddw-env-dirty { color: var(--dsw-alias-state-warn-primary); }
 .ddw-env-error { color: var(--dsw-alias-state-error-primary); }
 .ddw-environment button { border: 0; border-radius: 6px; background: transparent; padding: 5px; color: inherit; font: inherit; cursor: pointer; }

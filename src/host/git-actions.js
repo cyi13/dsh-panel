@@ -154,21 +154,28 @@ function projectFromURL(url) {
   return { host: project.host, path: project.path, url: `https://${project.host}${project.path}` }
 }
 
-/** One `git status` call reports branch, upstream, ahead/behind, and changes together. */
-export async function repositoryStatus(root, signal) {
-  const { sourceCommit, ...status } = await readRepositoryState(root, signal)
-  return status
-}
-
-async function readRepositoryState(root, signal) {
-  const output = await git(root, ['status', '--porcelain=v2', '--branch', '-z'], { signal })
+function parsePorcelainV2(output) {
   let branch = null
   let sourceCommit = null
   let upstream = null
   let ahead = 0
   let behind = 0
-  let dirty = false
-  for (const record of output.split('\0')) {
+  const changes = { staged: 0, unstaged: 0, untracked: 0, conflicted: 0 }
+  const files = []
+  const records = output.split('\0')
+
+  const fieldTail = (record, skipFields) => {
+    let index = 0
+    for (let count = 0; count < skipFields; count++) {
+      index = record.indexOf(' ', index)
+      if (index === -1) return ''
+      index++
+    }
+    return record.slice(index)
+  }
+
+  for (let i = 0; i < records.length; i++) {
+    const record = records[i]
     if (record === '') continue
     if (record.startsWith('# branch.head ')) {
       const name = record.slice('# branch.head '.length)
@@ -184,11 +191,279 @@ async function readRepositoryState(root, signal) {
         ahead = Number(counts[1])
         behind = Number(counts[2])
       }
-    } else if (!record.startsWith('# ')) {
-      dirty = true
+    } else if (record.startsWith('# ') || record.startsWith('! ')) {
+      continue
+    } else if (record.startsWith('1 ') || record.startsWith('2 ')) {
+      const renamed = record.startsWith('2 ')
+      const xy = record.slice(2, 4)
+      const indexStatus = xy[0] ?? '.'
+      const worktreeStatus = xy[1] ?? '.'
+      const staged = indexStatus !== '.'
+      const unstaged = worktreeStatus !== '.'
+      if (staged) changes.staged++
+      if (unstaged) changes.unstaged++
+      const path = fieldTail(record, renamed ? 9 : 8)
+      const origPath = renamed ? records[++i] : undefined
+      files.push({
+        path,
+        ...(origPath ? { origPath } : {}),
+        indexStatus,
+        worktreeStatus,
+        staged,
+        unstaged,
+        untracked: false,
+        conflicted: false,
+      })
+    } else if (record.startsWith('u ')) {
+      const xy = record.slice(2, 4)
+      changes.conflicted++
+      files.push({
+        path: fieldTail(record, 10),
+        indexStatus: xy[0] ?? 'U',
+        worktreeStatus: xy[1] ?? 'U',
+        staged: false,
+        unstaged: false,
+        untracked: false,
+        conflicted: true,
+      })
+    } else if (record.startsWith('? ')) {
+      changes.untracked++
+      files.push({
+        path: record.slice(2),
+        indexStatus: '?',
+        worktreeStatus: '?',
+        staged: false,
+        unstaged: false,
+        untracked: true,
+        conflicted: false,
+      })
     }
   }
-  return { branch, dirty, ahead, behind, upstream, sourceCommit }
+  return { branch, dirty: files.length > 0, ahead, behind, upstream, sourceCommit, changes, files }
+}
+
+const commitLogFormat = '%H%x1f%h%x1f%s%x1f%an%x1f%cI'
+const previewCommitLimit = 50
+const defaultCommitLimit = 20
+const maxCommitLimit = 100
+
+function parseCommitLog(output) {
+  if (!output) return []
+  const commits = []
+  for (const record of output.split('\0')) {
+    if (record === '') continue
+    const [hash, shortHash, subject, author, committedAt] = record.split('\x1f')
+    if (!hash || !shortHash) continue
+    commits.push({ hash, shortHash, subject: subject ?? '', author: author ?? '', committedAt: committedAt ?? '' })
+  }
+  return commits
+}
+
+async function readCommitLog(root, rangeArgs, { maxCount, signal, noMatch } = {}) {
+  const args = ['log', `--format=${commitLogFormat}`, '-z']
+  if (maxCount !== undefined) args.push('-n', String(maxCount))
+  args.push(...rangeArgs)
+  const output = await git(root, args, { signal, noMatch })
+  return output === null ? null : parseCommitLog(output)
+}
+
+async function readHeadCommit(root, commitRef, signal) {
+  if (!commitRef) return null
+  const list = await readCommitLog(root, [commitRef, '--'], { maxCount: 1, signal, noMatch: 128 })
+  return list?.[0] ?? null
+}
+
+function parseNameStatusZ(output) {
+  const records = output.split('\0')
+  const entries = []
+  for (let i = 0; i < records.length; i++) {
+    const status = records[i]
+    if (!status) continue
+    const code = status[0]
+    if (code === 'R' || code === 'C') {
+      const origPath = records[++i]
+      const path = records[++i]
+      if (path) entries.push({ status: code, path, origPath })
+    } else {
+      const path = records[++i]
+      if (path) entries.push({ status: code, path })
+    }
+  }
+  return entries
+}
+
+function parseNumstatZ(output) {
+  const records = output.split('\0')
+  const stats = new Map()
+  for (let i = 0; i < records.length; i++) {
+    const record = records[i]
+    if (!record) continue
+    const firstTab = record.indexOf('\t')
+    if (firstTab === -1) continue
+    const secondTab = record.indexOf('\t', firstTab + 1)
+    if (secondTab === -1) continue
+    const addRaw = record.slice(0, firstTab)
+    const delRaw = record.slice(firstTab + 1, secondTab)
+    let path = record.slice(secondTab + 1)
+    if (path === '') {
+      // Rename / copy under --numstat -z emits empty path followed by origPath and newPath records.
+      i++
+      path = records[++i] ?? ''
+    }
+    if (!path) continue
+    const binary = addRaw === '-' || delRaw === '-'
+    stats.set(path, {
+      binary,
+      additions: binary ? null : Number(addRaw),
+      deletions: binary ? null : Number(delRaw),
+    })
+  }
+  return stats
+}
+
+async function readCommitFiles(root, commitInput, signal) {
+  const commit = typeof commitInput === 'string' ? commitInput.trim() : ''
+  if (!/^[0-9a-f]{7,40}$/i.test(commit)) {
+    throw new GitActionError('input', '提交标识格式无效。')
+  }
+  const oid = (await git(root, ['rev-parse', '--verify', '--quiet', `${commit}^{commit}`], { signal, noMatch: 1 }))?.trim()
+  if (!oid) throw new GitActionError('commit_not_found', '未找到指定的提交。')
+  const baseArgs = ['diff-tree', '--no-commit-id', '-r', '-M', '--root', '-m', '--first-parent', '-z']
+  const [nameStatusOut, numstatOut] = await Promise.all([
+    git(root, [...baseArgs, '--name-status', oid], { signal }),
+    git(root, [...baseArgs, '--numstat', oid], { signal }),
+  ])
+  const entries = parseNameStatusZ(nameStatusOut)
+  const stats = parseNumstatZ(numstatOut)
+  const files = entries.map(entry => {
+    const stat = stats.get(entry.path)
+    return {
+      ...entry,
+      additions: stat?.additions ?? 0,
+      deletions: stat?.deletions ?? 0,
+      binary: stat?.binary ?? false,
+    }
+  })
+  return { commit: oid, files }
+}
+
+async function resolveBaseBehind(root, { branch, sourceCommit }, baseBranch, signal) {
+  if (!sourceCommit || !isText(baseBranch)) return { baseBehind: null, baseTrackingRef: null }
+  const normalized = normalizeTarget(baseBranch)
+  if (!normalized || normalized === branch) return { baseBehind: null, baseTrackingRef: null }
+  if (normalized.startsWith('-') || await git(root, ['check-ref-format', `refs/heads/${normalized}`], { signal, noMatch: 1 }) === null) {
+    return { baseBehind: null, baseTrackingRef: null }
+  }
+  const configured = branch ? await upstreamOf(root, branch, signal) : null
+  const upstream = singleRemoteUpstream(configured)
+  const remote = upstream?.remote ?? 'origin'
+  const fullRef = `refs/remotes/${remote}/${normalized}`
+  const baseOid = (await git(root, ['rev-parse', '--verify', '--quiet', `${fullRef}^{commit}`], { signal, noMatch: 1 }))?.trim()
+  if (!baseOid) return { baseBehind: null, baseTrackingRef: null }
+  const countRaw = await git(root, ['rev-list', '--count', `${sourceCommit}..${baseOid}`], { signal })
+  return { baseBehind: Number(countRaw.trim()), baseTrackingRef: `${remote}/${normalized}` }
+}
+
+async function resolveTargetMergeState(root, { branch, sourceCommit }, targetBranch, signal) {
+  if (!sourceCommit || !isText(targetBranch)) return { targetMerged: null, targetRef: null }
+  const target = targetBranch.trim()
+  if (target.startsWith('-') || await git(root, ['check-ref-format', `refs/heads/${target}`], { signal, noMatch: 1 }) === null) {
+    return { targetMerged: null, targetRef: null }
+  }
+  const configured = branch ? await upstreamOf(root, branch, signal) : null
+  const upstream = singleRemoteUpstream(configured)
+  const remote = upstream?.remote ?? 'origin'
+  const fullRef = `refs/remotes/${remote}/${target}`
+  const targetOid = (await git(root, ['rev-parse', '--verify', '--quiet', `${fullRef}^{commit}`], { signal, noMatch: 1 }))?.trim()
+  if (!targetOid) return { targetMerged: null, targetRef: null }
+  const merged = await git(root, ['merge-base', '--is-ancestor', sourceCommit, targetOid], { signal, noMatch: 1 }) !== null
+  return { targetMerged: merged, targetRef: `${remote}/${target}` }
+}
+
+async function resolveBaseRef(root, baseBranch, remote, signal) {
+  if (!isText(baseBranch)) return null
+  const raw = baseBranch.trim()
+  const normalized = normalizeTarget(raw)
+  const candidates = []
+  if (raw.startsWith('refs/')) {
+    candidates.push({ ref: raw, label: raw.replace(/^refs\/(?:heads|remotes)\//, '') })
+  } else {
+    if (normalized) {
+      candidates.push({ ref: `refs/heads/${normalized}`, label: normalized })
+      candidates.push({ ref: `refs/remotes/${remote}/${normalized}`, label: `${remote}/${normalized}` })
+    }
+    if (raw.includes('/')) {
+      candidates.push({ ref: `refs/remotes/${raw}`, label: raw })
+    }
+  }
+  const seen = new Set()
+  for (const candidate of candidates) {
+    if (seen.has(candidate.ref)) continue
+    seen.add(candidate.ref)
+    if (candidate.ref.startsWith('-')) continue
+    const oid = (await git(root, ['rev-parse', '--verify', '--quiet', `${candidate.ref}^{commit}`], { signal, noMatch: 1 }))?.trim()
+    if (oid) return { oid, label: candidate.label }
+  }
+  return null
+}
+
+async function readRepositoryCommits(root, { baseBranch, limit, signal }) {
+  const status = await readRepositoryState(root, signal)
+  const { branch, upstream, ahead, sourceCommit } = status
+  if (sourceCommit === null) {
+    return { branch, upstream, baseBranch: baseBranch || '', resolvedBaseRef: null, recent: [], branchCommits: null }
+  }
+  const configured = branch ? await upstreamOf(root, branch, signal) : null
+  const singleUpstream = singleRemoteUpstream(configured)
+  const remote = singleUpstream?.remote ?? 'origin'
+  const [upstreamOidRaw, recentRaw, resolvedBase] = await Promise.all([
+    upstream ? git(root, ['rev-parse', '--verify', '--quiet', '@{upstream}^{commit}'], { signal, noMatch: 1 }) : Promise.resolve(null),
+    readCommitLog(root, [sourceCommit, '--'], { maxCount: limit, signal }),
+    resolveBaseRef(root, baseBranch, remote, signal),
+  ])
+  const upstreamOid = upstreamOidRaw?.trim() || null
+  let unpushed = null
+  if (upstreamOid !== null) {
+    if (ahead === 0) {
+      unpushed = new Set()
+    } else {
+      const list = await git(root, ['rev-list', `${upstreamOid}..${sourceCommit}`], { signal })
+      unpushed = new Set(list.split('\n').filter(Boolean))
+    }
+  }
+  const attachPushState = commits => (commits ?? []).map(item => ({
+    ...item,
+    pushed: unpushed === null ? null : !unpushed.has(item.hash),
+  }))
+  const recent = attachPushState(recentRaw)
+  let branchCommits = null
+  if (resolvedBase) {
+    const countRaw = await git(root, ['rev-list', '--count', `${resolvedBase.oid}..${sourceCommit}`], { signal })
+    const total = Number(countRaw.trim())
+    const commits = total > 0
+      ? attachPushState(await readCommitLog(root, [`${resolvedBase.oid}..${sourceCommit}`, '--'], { maxCount: previewCommitLimit, signal }))
+      : []
+    branchCommits = { baseRef: resolvedBase.label, total, commits }
+  }
+  return {
+    branch,
+    upstream,
+    baseBranch: baseBranch || '',
+    resolvedBaseRef: resolvedBase?.label ?? null,
+    recent,
+    branchCommits,
+  }
+}
+
+/** One `git status` call reports branch, upstream, ahead/behind, and changes together. */
+export async function repositoryStatus(root, signal) {
+  const { sourceCommit, files, ...status } = await readRepositoryState(root, signal)
+  return status
+}
+
+async function readRepositoryState(root, signal) {
+  const output = await git(root, ['status', '--porcelain=v2', '--branch', '-z'], { signal })
+  return parsePorcelainV2(output)
 }
 
 function requireSource({ branch, sourceCommit }) {
@@ -224,6 +499,209 @@ async function chooseRemote(root, requested, upstream, signal) {
   }
   if (remote !== undefined || names.length === 1) return { remote: remote ?? names[0] }
   return { remotes: names }
+}
+
+async function fetchURL(root, remote, signal) {
+  const urls = await git(root, ['remote', 'get-url', '--all', '--', remote], { signal, noMatch: 2 })
+  const endpoints = urls?.split('\n').filter(Boolean) ?? []
+  if (endpoints.length === 0) throw new GitActionError('remote_missing', '没有找到所选的远程仓库。')
+  if (endpoints.length !== 1) throw new GitActionError('remote_ambiguous', '这个远端配置了多个地址，无法确认唯一的目标。')
+  return endpoints[0]
+}
+
+async function chooseSyncRemote(root, requested, upstream, signal) {
+  const names = (await git(root, ['remote'], { signal })).trim().split('\n').filter(Boolean)
+  const remote = requested ?? upstream?.remote
+  if ((remote !== undefined && !names.includes(remote)) || names.length === 0) {
+    throw new GitActionError('remote_missing', '没有找到所选的远程仓库。')
+  }
+  if (remote !== undefined) return { remote }
+  if (names.length === 1) return { remote: names[0] }
+  if (names.includes('origin')) return { remote: 'origin' }
+  return { remotes: names }
+}
+
+async function remoteDefaultBranch(root, remote, url, signal) {
+  const localHead = (await git(root, ['symbolic-ref', '--quiet', `refs/remotes/${remote}/HEAD`], { signal, noMatch: 1 }))?.trim()
+  const prefix = `refs/remotes/${remote}/`
+  if (localHead?.startsWith(prefix)) {
+    const name = localHead.slice(prefix.length)
+    if (name) return name
+  }
+  const output = await git(root, ['ls-remote', '--symref', '--', url, 'HEAD'], { signal, noMatch: 2 })
+  if (!output) return null
+  for (const line of output.split('\n')) {
+    const match = /^ref: refs\/heads\/(.+)\tHEAD$/.exec(line.trim())
+    if (match?.[1]) return match[1]
+  }
+  return null
+}
+
+async function simulateMergeTree(root, firstCommit, secondCommit, signal) {
+  const nativeSignal = abortSignalOf(signal)
+  nativeSignal?.throwIfAborted()
+  try {
+    await execFileAsync('git', ['merge-tree', '--write-tree', '--name-only', '--no-messages', '-z', firstCommit, secondCommit], {
+      cwd: root, env: environment(), signal: nativeSignal, timeout: 120_000, maxBuffer: 8 * 1024 * 1024,
+    })
+    return { ok: true, conflicts: [] }
+  } catch (error) {
+    if (error.name === 'AbortError' || nativeSignal?.aborted) throw error
+    if (error.code === 1) {
+      const records = (error.stdout ?? '').split('\0')
+      const conflicts = []
+      const seen = new Set()
+      for (let i = 1; i < records.length; i++) {
+        const name = records[i]
+        if (name === '') break
+        if (!seen.has(name)) {
+          seen.add(name)
+          conflicts.push(name)
+        }
+      }
+      return { ok: false, conflicts }
+    }
+    throw new GitActionError('command_failed', '无法模拟合并；请检查仓库和 Git 对 merge-tree --write-tree 的支持。')
+  }
+}
+
+function requireCleanTrackedWorktree(status) {
+  const { staged = 0, unstaged = 0, conflicted = 0 } = status.changes ?? {}
+  if (staged > 0 || unstaged > 0 || conflicted > 0) {
+    throw new GitActionError('sync_dirty', '当前仓库有未提交的修改，请先提交或清理后再同步主分支。')
+  }
+}
+
+async function syncBaseDetails(root, { storedBase, metadataError, requestedRemote: reqRemote, requestedBase }, signal, progress) {
+  const status = await readRepositoryState(root, signal)
+  requireSource(status)
+  requireCleanTrackedWorktree(status)
+  const { branch: sourceBranch, sourceCommit } = status
+  progress('remote')
+  const configured = await upstreamOf(root, sourceBranch, signal)
+  const upstream = singleRemoteUpstream(configured)
+  const chosen = await chooseSyncRemote(root, reqRemote, upstream, signal)
+  if (chosen.remotes) return chosen
+  const { remote } = chosen
+  const url = await fetchURL(root, remote, signal)
+
+  let baseBranch = ''
+  if (isText(requestedBase)) {
+    baseBranch = normalizeTarget(requestedBase)
+  } else {
+    if (metadataError) {
+      throw new GitActionError('metadata_unavailable', '无法读取仓库基准分支，请先检查工作区元数据。')
+    }
+    baseBranch = normalizeTarget(storedBase) || (await remoteDefaultBranch(root, remote, url, signal)) || ''
+  }
+  if (!baseBranch) {
+    throw new GitActionError('base_missing', '无法确认主分支，请检查工作区基准分支或远端默认分支。')
+  }
+  if (baseBranch === sourceBranch) {
+    throw new GitActionError('branch_same', `当前分支与主分支都是 ${sourceBranch}，无需同步。`)
+  }
+  const baseRef = await targetRefOf(root, baseBranch, signal)
+  progress('syncBase', { remote, branch: baseBranch })
+  const baseCommit = await remoteCommitOf(root, url, baseRef, signal)
+  if (baseCommit === null) {
+    throw new GitActionError('base_missing', `远端 ${remote} 没有分支 ${baseBranch}。`)
+  }
+  return {
+    preview: { remote, sourceBranch, sourceCommit, baseBranch, baseCommit },
+    url,
+    baseRef,
+  }
+}
+
+async function inspectSyncBase(root, details, signal, progress) {
+  const { preview: { remote, sourceBranch, sourceCommit, baseBranch, baseCommit }, url } = details
+  const localBase = await git(root, ['rev-parse', '--verify', '--quiet', `${baseCommit}^{commit}`], { signal, noMatch: 1 })
+  if (localBase === null) {
+    progress('syncFetch', { remote, branch: baseBranch })
+    await git(root, ['fetch', '--no-tags', '--no-recurse-submodules', '--refmap=', '--no-write-fetch-head', '--', url, baseCommit], {
+      signal, timeout: 120_000, message: '无法抓取远端基准分支提交。',
+    })
+  }
+  if (await git(root, ['merge-base', '--is-ancestor', baseCommit, sourceCommit], { signal, noMatch: 1 }) !== null) {
+    return { mode: 'up-to-date', alreadyUpToDate: true, commits: [], commitsTotal: 0 }
+  }
+  const [{ commits, commitsTotal }, canFastForward] = await Promise.all([
+    previewCommitRange(root, sourceCommit, baseCommit, signal),
+    git(root, ['merge-base', '--is-ancestor', sourceCommit, baseCommit], { signal, noMatch: 1 }).then(res => res !== null),
+  ])
+  if (canFastForward) {
+    return { mode: 'fast-forward', alreadyUpToDate: false, commits, commitsTotal }
+  }
+  progress('syncSimulate', { remote, branch: baseBranch, source: sourceBranch })
+  const simulation = await simulateMergeTree(root, sourceCommit, baseCommit, signal)
+  if (!simulation.ok) {
+    const suffix = simulation.conflicts.length > 0 ? `：${simulation.conflicts.join('、')}` : '。'
+    throw new GitActionError('sync_conflict', `合并 ${remote}/${baseBranch} 到 ${sourceBranch} 存在冲突${suffix}`)
+  }
+  return { mode: 'merge', alreadyUpToDate: false, commits, commitsTotal }
+}
+
+function syncMergeError(error) {
+  const detail = `${error.stderr ?? ''}\n${error.stdout ?? ''}`
+  if (/untracked working tree files would be overwritten by merge/i.test(detail)) {
+    return new GitActionError('sync_untracked_conflict', '工作区存在与主分支重名的未跟踪文件，已中止同步，请先清理或备份这些文件。')
+  }
+  if (/local changes to the following files would be overwritten by merge/i.test(detail)) {
+    return new GitActionError('sync_dirty', '当前仓库有未提交的修改，请先提交或清理后再同步主分支。')
+  }
+  return new GitActionError('sync_failed', '同步主分支失败，当前分支未完成合并。')
+}
+
+async function executeSyncBase(root, details, signal, progress) {
+  const { preview: { remote, sourceBranch, sourceCommit, baseBranch, baseCommit }, url, baseRef } = details
+  if (await fetchURL(root, remote, signal) !== url) throw stalePreview()
+  if (await remoteCommitOf(root, url, baseRef, signal) !== baseCommit) throw stalePreview()
+
+  progress('syncFetch', { remote, branch: baseBranch })
+  const trackingRef = `refs/remotes/${remote}/${baseBranch}`
+  await git(root, ['fetch', '--no-tags', '--no-recurse-submodules', '--', remote, `+${baseRef}:${trackingRef}`], {
+    signal, timeout: 120_000, message: '无法抓取远端基准分支。',
+  })
+  const fetched = (await git(root, ['rev-parse', '--verify', `${trackingRef}^{commit}`], { signal })).trim()
+  if (fetched !== baseCommit) throw stalePreview()
+
+  if (await git(root, ['merge-base', '--is-ancestor', baseCommit, sourceCommit], { signal, noMatch: 1 }) !== null) {
+    return {
+      remote, baseBranch, sourceBranch,
+      baseCommit: baseCommit.slice(0, 8), headCommit: sourceCommit.slice(0, 8),
+      mode: 'up-to-date', alreadyUpToDate: true,
+    }
+  }
+  const canFastForward = await git(root, ['merge-base', '--is-ancestor', sourceCommit, baseCommit], { signal, noMatch: 1 }) !== null
+  if (!canFastForward) {
+    progress('syncSimulate', { remote, branch: baseBranch, source: sourceBranch })
+    const simulation = await simulateMergeTree(root, sourceCommit, baseCommit, signal)
+    if (!simulation.ok) {
+      const suffix = simulation.conflicts.length > 0 ? `：${simulation.conflicts.join('、')}` : '。'
+      throw new GitActionError('sync_conflict', `合并 ${remote}/${baseBranch} 到 ${sourceBranch} 存在冲突${suffix}`)
+    }
+  }
+
+  progress('syncMerge', { remote, branch: baseBranch, source: sourceBranch })
+  const mergeArgs = canFastForward
+    ? ['merge', '--ff-only', '--', trackingRef]
+    : ['merge', '--no-edit', '--no-ff', '--', trackingRef]
+  try {
+    await git(root, mergeArgs, { signal, timeout: 120_000, onFailure: syncMergeError })
+  } catch (error) {
+    const mergeHead = await git(root, ['rev-parse', '--verify', '--quiet', 'MERGE_HEAD'], { signal: undefined, noMatch: 1 }).catch(() => null)
+    if (mergeHead !== null) {
+      await git(root, ['merge', '--abort'], { signal: undefined, timeout: 30_000 }).catch(() => {})
+    }
+    throw error
+  }
+  const newHead = (await git(root, ['rev-parse', '--verify', 'HEAD^{commit}'], { signal })).trim()
+  return {
+    remote, baseBranch, sourceBranch,
+    baseCommit: baseCommit.slice(0, 8), headCommit: newHead.slice(0, 8),
+    mode: canFastForward ? 'fast-forward' : 'merge',
+    alreadyUpToDate: false,
+  }
 }
 
 async function pushURL(root, remote, signal) {
@@ -279,11 +757,19 @@ async function pushDetails(root, requested, signal) {
 
 async function compareTracking(root, sourceCommit, trackingRef, signal) {
   const oid = trackingRef === null ? null
-    : await git(root, ['rev-parse', '--verify', '--quiet', `${trackingRef}^{commit}`], { signal, noMatch: 1 })
-  if (oid === null) return { ahead: null, behind: null }
-  const counts = await git(root, ['rev-list', '--left-right', '--count', `${sourceCommit}...${oid.trim()}`], { signal })
+    : (await git(root, ['rev-parse', '--verify', '--quiet', `${trackingRef}^{commit}`], { signal, noMatch: 1 }))?.trim() ?? null
+  if (oid === null) return { ahead: null, behind: null, trackingOid: null }
+  const counts = await git(root, ['rev-list', '--left-right', '--count', `${sourceCommit}...${oid}`], { signal })
   const [ahead, behind] = counts.trim().split(/\s+/).map(Number)
-  return { ahead, behind }
+  return { ahead, behind, trackingOid: oid }
+}
+
+async function previewCommitRange(root, baseCommit, headCommit, signal) {
+  const [countRaw, commits] = await Promise.all([
+    git(root, ['rev-list', '--count', `${baseCommit}..${headCommit}`], { signal }),
+    readCommitLog(root, [`${baseCommit}..${headCommit}`, '--'], { maxCount: previewCommitLimit, signal }),
+  ])
+  return { commits: commits ?? [], commitsTotal: Number(countRaw.trim()) }
 }
 
 function pushError(error) {
@@ -669,7 +1155,7 @@ export function registerGit(ctx, { workspaceMeta } = {}) {
     }
   }
 
-  async function readStatuses({ workspaceId, fresh }, signal) {
+  async function readStatuses({ workspaceId, fresh, targetBranch }, signal, metadataLookup) {
     const scoped = workspaceId !== undefined
     const workspaces = scoped ? [getRegisteredWorkspace(ctx, workspaceId)] : registeredWorkspaces(ctx)
     const cacheKey = workspaces.map(({ id, path }) => `${id}\0${path}`).join('\n')
@@ -687,12 +1173,15 @@ export function registerGit(ctx, { workspaceMeta } = {}) {
         return [{ workspaceId: workspace.id, repository: { repositoryId: '.', name: '工作区' }, error }]
       }
     })
+    const scopedTarget = scoped && isText(targetBranch) ? targetBranch.trim() : null
     // 仓库之间并行但限制并发：一次打开总览可能有几十个仓库，串行会明显变慢。
     const result = await mapLimit(groups.flat(), 12, async ({ workspaceId, repository, error }) => {
       const row = { workspaceId, repositoryId: repository.repositoryId, name: repository.name }
       try {
         if (error) throw error
-        return { ...row, ...await statusOfRepository(repository, signal) }
+        const meta = scoped && metadataLookup ? metadataLookup(workspaceId, repository.repositoryId) : null
+        const baseBranch = meta && !meta.metadataError && isText(meta.baseBranch) ? meta.baseBranch : null
+        return { ...row, ...await statusOfRepository(repository, signal, { targetBranch: scopedTarget, baseBranch }) }
       } catch (error) {
         if (signal?.aborted) throw error
         // 单个仓库不可用时保留其余仓库，前端据此显示该仓库异常。
@@ -708,9 +1197,8 @@ export function registerGit(ctx, { workspaceMeta } = {}) {
   async function perform(data, signal, progress = () => {}) {
     try {
       if (data.action === 'status') {
-        const rows = await readStatuses(data, signal)
-        // 只缓存 Git 快照，避免登记发布与基准持久化之间的窗口污染 MR 目标。
         const metadata = await readMetadata(workspaceMeta, signal)
+        const rows = await readStatuses(data, signal, data.workspaceId !== undefined ? metadata : undefined)
         const repositories = rows.map(row => row.unavailable ? row : { ...row, ...metadata(row.workspaceId, row.repositoryId) })
         return { state: 'ready', repositories }
       }
@@ -721,6 +1209,28 @@ export function registerGit(ctx, { workspaceMeta } = {}) {
       const tokenFor = (action, ...details) => createHmac('sha256', tokenKey)
         .update(JSON.stringify([action, workspace.id, repository.repositoryId, root, ...details])).digest('hex')
 
+      if (data.action === 'changes') {
+        const { changes, files } = await readRepositoryState(root, signal)
+        return { state: 'ready', summary: changes, files }
+      }
+      if (data.action === 'commits') {
+        const limit = data.limit === undefined ? defaultCommitLimit : data.limit
+        if (!Number.isSafeInteger(limit) || limit < 1 || limit > maxCommitLimit) {
+          return errorBody('input', '提交数量参数无效。')
+        }
+        const metadata = await readMetadata(workspaceMeta, signal)
+        const { baseBranch, metadataError } = metadata(workspace.id, repository.repositoryId)
+        const result = await readRepositoryCommits(root, {
+          baseBranch: metadataError ? '' : baseBranch,
+          limit,
+          signal,
+        })
+        return { state: 'ready', ...result }
+      }
+      if (data.action === 'commit-files') {
+        const result = await readCommitFiles(root, data.commit, signal)
+        return { state: 'ready', ...result }
+      }
       if (data.action === 'fetch') {
         const requested = requestedRemote(data.remote)
         progress('remote')
@@ -746,11 +1256,46 @@ export function registerGit(ctx, { workspaceMeta } = {}) {
         const token = tokenFor('push', preview, url, trackingRef)
         if (data.action === 'push-preview') {
           progress('pushPreview', { remote: preview.remote, branch: preview.targetBranch })
-          const counts = await compareTracking(root, preview.sourceCommit, trackingRef, signal)
-          return { state: 'ready', preview: { ...preview, ...counts, token } }
+          const [{ ahead, behind, trackingOid }, headCommit] = await Promise.all([
+            compareTracking(root, preview.sourceCommit, trackingRef, signal),
+            readHeadCommit(root, preview.sourceCommit, signal),
+          ])
+          let commits = null
+          let commitsTotal = null
+          if (trackingOid !== null) {
+            if (ahead > 0) {
+              commits = await readCommitLog(root, [`${trackingOid}..${preview.sourceCommit}`, '--'], { maxCount: previewCommitLimit, signal })
+              commitsTotal = ahead
+            } else {
+              commits = []
+              commitsTotal = 0
+            }
+          }
+          return { state: 'ready', preview: { ...preview, ahead, behind, headCommit, commits, commitsTotal, token } }
         }
         verifyToken(data.token, token)
         const result = await writeGit(() => pushBranch(root, details, signal, progress))
+        return { state: 'ready', result }
+      }
+      if (data.action === 'sync-base-preview' || data.action === 'sync-base') {
+        if (data.action === 'sync-base') requireToken(data.token)
+        const requested = requestedRemote(data.remote)
+        const requestedBase = data.baseBranch === undefined ? undefined
+          : (isText(data.baseBranch) ? data.baseBranch.trim() : (() => { throw new GitActionError('target_invalid', '基准分支名称无效。') })())
+        const metadata = await readMetadata(workspaceMeta, signal)
+        const { baseBranch: storedBase, metadataError } = metadata(workspace.id, repository.repositoryId)
+        const details = await syncBaseDetails(root, {
+          storedBase, metadataError, requestedRemote: requested, requestedBase,
+        }, signal, progress)
+        if (details.remotes) return { state: 'choose-remote', remotes: details.remotes }
+        const { preview, url } = details
+        const token = tokenFor('sync-base', preview.remote, preview.sourceBranch, preview.sourceCommit, preview.baseBranch, preview.baseCommit, url)
+        if (data.action === 'sync-base-preview') {
+          const inspection = await inspectSyncBase(root, details, signal, progress)
+          return { state: 'ready', preview: { ...preview, ...inspection, token } }
+        }
+        verifyToken(data.token, token)
+        const result = await writeGit(() => executeSyncBase(root, details, signal, progress))
         return { state: 'ready', result }
       }
       if (data.action === 'merge-preview' || data.action === 'merge') {
@@ -763,7 +1308,16 @@ export function registerGit(ctx, { workspaceMeta } = {}) {
         const token = tokenFor('merge', remote, preview.sourceBranch, preview.sourceCommit, targetBranch, url, targetCommit)
         if (data.action === 'merge-preview') {
           if (data.simulate === true) preview.alreadyUpToDate = await simulateMerge(root, details, signal, progress)
-          return { state: 'ready', preview: { ...preview, token } }
+          const [headCommit, targetLocal] = await Promise.all([
+            readHeadCommit(root, preview.sourceCommit, signal),
+            git(root, ['rev-parse', '--verify', '--quiet', `${targetCommit}^{commit}`], { signal, noMatch: 1 }),
+          ])
+          let commits = null
+          let commitsTotal = null
+          if (targetLocal !== null) {
+            ({ commits, commitsTotal } = await previewCommitRange(root, targetCommit, preview.sourceCommit, signal))
+          }
+          return { state: 'ready', preview: { ...preview, headCommit, commits, commitsTotal, token } }
         }
         verifyToken(data.token, token)
         const result = await writeGit(() => mergeAndPush(root, details, signal, progress))
@@ -837,6 +1391,9 @@ export function registerGit(ctx, { workspaceMeta } = {}) {
       if (data.action === 'status' && data.workspaceId !== undefined && !isText(data.workspaceId)) {
         return refused('input', '工作区无效。')
       }
+      if (data.action === 'status' && data.targetBranch !== undefined && typeof data.targetBranch !== 'string') {
+        return refused('input', '目标分支无效。')
+      }
       if (data.action !== 'status' && (!isText(data.workspaceId) || !isText(data.repositoryId))) {
         return refused('input', '缺少工作区或仓库。')
       }
@@ -851,8 +1408,8 @@ export function registerGit(ctx, { workspaceMeta } = {}) {
   })
 }
 
-/** Read one repository's status while proving the configured path is its Git root, in two parallel calls. */
-async function statusOfRepository(repository, signal) {
+/** Read one repository's status while proving the configured path is its Git root, in parallel calls. */
+async function statusOfRepository(repository, signal, { targetBranch = null, baseBranch = null } = {}) {
   if (repository.path === null) {
     throw new GitActionError('repository_unavailable', `仓库 ${repository.name} 没有可用的本地路径。`)
   }
@@ -864,11 +1421,13 @@ async function statusOfRepository(repository, signal) {
     throw new GitActionError('repository_unavailable', `仓库 ${repository.name} 的目录不可用。`)
   }
   let top
-  let status
+  let state
+  let headCommit
   try {
-    [top, status] = await Promise.all([
+    [top, state, headCommit] = await Promise.all([
       git(root, ['rev-parse', '--show-toplevel'], { signal }),
-      repositoryStatus(root, signal),
+      readRepositoryState(root, signal),
+      readHeadCommit(root, 'HEAD', signal),
     ])
   } catch (error) {
     if (error instanceof GitActionError) {
@@ -879,7 +1438,17 @@ async function statusOfRepository(repository, signal) {
   if (await fs.realpath(top.trim()) !== root) {
     throw new GitActionError('repository_unavailable', `仓库 ${repository.name} 不是 Git 根目录。`)
   }
-  return status
+  const [targetState, baseState] = await Promise.all([
+    targetBranch ? resolveTargetMergeState(root, state, targetBranch, signal) : Promise.resolve(null),
+    baseBranch ? resolveBaseBehind(root, state, baseBranch, signal) : Promise.resolve(null),
+  ])
+  const { sourceCommit, files, ...status } = state
+  return {
+    ...status,
+    headCommit: sourceCommit ? headCommit : null,
+    ...(targetState ? targetState : {}),
+    ...(baseState ? baseState : {}),
+  }
 }
 
 async function mapLimit(items, limit, worker) {

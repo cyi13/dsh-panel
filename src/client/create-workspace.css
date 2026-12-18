@@ -37,6 +37,11 @@
 .ddw-source-section button[aria-expanded=true] { background: var(--dsw-alias-bg-layer-2); }
 .ddw-source-section button[aria-expanded=true] svg:last-child,.ddw-create-fields details[open] > summary svg:last-child { transform: rotate(180deg); }
 .ddw-selected-repos { margin-top: 12px; border: var(--divider); border-radius: 12px; }
+.ddw-sync-remote-base { display: flex; align-items: flex-start; gap: 8px; margin-top: 10px; padding: 9px 12px; border: var(--divider); border-radius: 10px; background: var(--dsw-alias-bg-base); cursor: pointer; }
+.ddw-sync-remote-base input { margin-top: 3px; flex: none; accent-color: var(--dsw-alias-brand-primary); }
+.ddw-sync-remote-base > span { display: grid; gap: 2px; min-width: 0; }
+.ddw-sync-remote-base strong { font-size: 12.5px; font-weight: 550; }
+.ddw-sync-remote-base .ddw-meta { font-size: 11.5px; }
 .ddw-repository { grid-template-columns: minmax(0, 1.3fr) minmax(0, .9fr) minmax(0, 1fr) auto; align-items: center; padding: 13px 12px 13px 14px; }
 .ddw-repository + .ddw-repository { border-top: var(--divider); }
 .ddw-repository .ddw-icon-btn:hover { color: var(--dsw-alias-state-error-primary); }

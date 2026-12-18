@@ -399,8 +399,14 @@ test('首次 Push 预检绑定实际仓库、提交和远端，只发布所选�
 
   assert.deepEqual(await send('push-preview'), { state: 'choose-remote', remotes: ['gitlab', 'origin'] })
   const { token, preview } = confirmedPreview(await send('push-preview', { remote }))
-  assert.deepEqual(preview, { remote, sourceBranch: branch, sourceCommit: gitAt(work, 'rev-parse', 'HEAD'),
-    targetBranch: branch, upstreamNew: true, ahead: null, behind: null })
+  const head = gitAt(work, 'rev-parse', 'HEAD')
+  assert.deepEqual({ ...preview, headCommit: undefined }, {
+    remote, sourceBranch: branch, sourceCommit: head,
+    targetBranch: branch, upstreamNew: true, ahead: null, behind: null,
+    commits: null, commitsTotal: null, headCommit: undefined,
+  })
+  assert.equal(preview.headCommit.hash, head)
+  assert.equal(preview.headCommit.subject, 'feature')
   assert.equal((await send('push', { remote })).code, 'preview_stale')
   assert.equal((await send('push', { remote, token, workspaceId: alias.id })).code, 'preview_stale')
   await fs.mkdir(join(root, 'separate.git'))
@@ -536,7 +542,14 @@ test('合到 test 需要当前预检，仅将已提交的内容合入真实推�
   const localIndex = gitAt(work, 'ls-files', '--stage')
   const sourceCommit = gitAt(work, 'rev-parse', 'HEAD')
   const { token, preview } = confirmedPreview(await send('merge-preview'))
-  assert.deepEqual(preview, { remote: 'origin', sourceBranch: 'feature/fixture', sourceCommit, targetBranch: 'test', dirty: true })
+  assert.deepEqual({
+    remote: preview.remote, sourceBranch: preview.sourceBranch, sourceCommit: preview.sourceCommit,
+    targetBranch: preview.targetBranch, dirty: preview.dirty,
+  }, { remote: 'origin', sourceBranch: 'feature/fixture', sourceCommit, targetBranch: 'test', dirty: true })
+  assert.equal(preview.headCommit.hash, sourceCommit)
+  assert.equal(preview.headCommit.subject, 'newer')
+  assert.equal(preview.commitsTotal, 2)
+  assert.deepEqual(preview.commits.map(item => item.subject), ['newer', 'feature'])
 
   const events = await (await send('merge', { token, targetBranch: 'test', remote: 'origin' }, { stream: true })).complete()
   const body = events.at(-1).data
@@ -600,10 +613,18 @@ test('模拟合并抓取远端实际目标并检出冲突，不写任何分支�
   const before = snapshot()
   const initial = confirmedPreview(await send('merge-preview'))
   assert.ok(!('alreadyUpToDate' in initial.preview))
+  assert.equal(initial.preview.commits, null, '远端新目标提交尚未抓取到本地时，不伪造差异提交列表')
+  assert.equal(initial.preview.headCommit.subject, 'feature')
   const events = await (await send('merge-preview', { simulate: true }, { stream: true })).complete()
   assert.deepEqual(events.slice(0, -1).map(event => event.step), ['repository', 'remote', 'mergeTarget', 'mergeFetch', 'mergeSimulate'])
   const simulated = confirmedPreview(events.at(-1).data)
-  assert.deepEqual(simulated.preview, { ...initial.preview, alreadyUpToDate: false })
+  assert.equal(simulated.preview.alreadyUpToDate, false)
+  assert.equal(simulated.preview.commitsTotal, 1)
+  assert.deepEqual(simulated.preview.commits.map(item => item.subject), ['feature'])
+  assert.deepEqual(
+    { ...simulated.preview, alreadyUpToDate: undefined, commits: undefined, commitsTotal: undefined },
+    { ...initial.preview, alreadyUpToDate: undefined, commits: undefined, commitsTotal: undefined },
+  )
   assert.ok(simulated.token === initial.token, '模拟结果不改变确认绑定的提交')
   assert.equal(gitAt(bare, 'rev-parse', 'test'), target)
   assert.deepEqual(snapshot(), before)
@@ -1054,4 +1075,223 @@ console.log(JSON.stringify(data[endpoint]))
     assert.ok(!JSON.stringify(result).includes('identity') && !JSON.stringify(result).includes(root))
   }
   assert.ok((await lookup()).every(args => args.length === 4 && args[3].startsWith(base)), '只能用 GET 查询当前项目 MR')
+})
+
+test('status 返回最新提交、未提交改动分类与测试分支已合状态，changes 返回文件明细', async t => {
+  const { work, workspace } = await fixtureRepository(t)
+  const send = operationOf(workspace)
+  const host = fakeHost([workspace])
+  const readStatus = async (args = {}) => (await (await host.git.fetch(request({
+    action: 'status', workspaceId: workspace.id, fresh: true, ...args,
+  }))).json()).repositories[0]
+
+  // 初始未合入 origin/test
+  let row = await readStatus({ targetBranch: 'test' })
+  assert.equal(row.headCommit.subject, 'feature')
+  assert.equal(row.headCommit.author, 'Fixture')
+  assert.equal(row.headCommit.hash, gitAt(work, 'rev-parse', 'HEAD'))
+  assert.deepEqual(row.changes, { staged: 0, unstaged: 0, untracked: 0, conflicted: 0 })
+  assert.equal(row.targetMerged, false)
+  assert.equal(row.targetRef, 'origin/test')
+
+  // 构造暂存重命名、同时暂存+未暂存修改、以及未跟踪文件
+  await fs.writeFile(join(work, 'keep.txt'), 'v1\n')
+  gitAt(work, 'add', 'keep.txt')
+  gitAt(work, 'commit', '--quiet', '--message=add keep')
+  gitAt(work, 'mv', 'keep.txt', 'moved.txt')
+  await fs.writeFile(join(work, 'fixture.txt'), 'staged content\n')
+  gitAt(work, 'add', 'fixture.txt')
+  await fs.writeFile(join(work, 'fixture.txt'), 'unstaged content\n')
+  await fs.writeFile(join(work, 'new-file.txt'), 'untracked\n')
+
+  row = await readStatus({ targetBranch: 'nonexistent-branch' })
+  assert.equal(row.dirty, true)
+  assert.deepEqual(row.changes, { staged: 2, unstaged: 1, untracked: 1, conflicted: 0 })
+  assert.equal(row.targetMerged, null)
+  assert.equal(row.targetRef, null)
+
+  const changesBody = await send('changes')
+  assert.equal(changesBody.state, 'ready')
+  assert.deepEqual(changesBody.summary, { staged: 2, unstaged: 1, untracked: 1, conflicted: 0 })
+  const byPath = new Map(changesBody.files.map(file => [file.path, file]))
+  assert.equal(byPath.get('moved.txt')?.origPath, 'keep.txt')
+  assert.equal(byPath.get('moved.txt')?.staged, true)
+  assert.equal(byPath.get('fixture.txt')?.staged, true)
+  assert.equal(byPath.get('fixture.txt')?.unstaged, true)
+  assert.equal(byPath.get('new-file.txt')?.untracked, true)
+
+  // 将当前提交合并到 test 并 fetch 后，targetMerged 变为 true
+  const { token } = confirmedPreview(await send('merge-preview', { targetBranch: 'test', remote: 'origin' }))
+  assert.equal((await send('merge', { token, targetBranch: 'test', remote: 'origin' })).state, 'ready')
+  assert.equal((await send('fetch', { remote: 'origin' })).state, 'ready')
+  row = await readStatus({ targetBranch: 'test' })
+  assert.equal(row.targetMerged, true)
+  assert.equal(row.targetRef, 'origin/test')
+})
+
+test('commits 与 commit-files 返回最近提交、未推送标记、相对基准提交和文件增删统计，push-preview 列出待推送提交', async t => {
+  const { root, work, workspace } = await fixtureRepository(t)
+  const meta = createWorkspaceMeta({ file: join(root, 'DSH', 'panel-meta.json') })
+  await meta.recordWorkspaceRepositories(workspace.id, [{ key: '.', baseBranch: 'main' }])
+  const send = operationOf(workspace)
+
+  // 发布一次 feature/fixture 并再追加两个本地未推送提交
+  gitAt(work, 'push', '--quiet', '--set-upstream', 'origin', 'feature/fixture')
+  await fs.writeFile(join(work, 'extra.txt'), 'line1\nline2\n')
+  gitAt(work, 'add', 'extra.txt')
+  gitAt(work, 'commit', '--quiet', '--message=add extra')
+  const addedHash = gitAt(work, 'rev-parse', 'HEAD')
+  gitAt(work, 'mv', 'extra.txt', 'renamed.txt')
+  await fs.writeFile(join(work, 'renamed.txt'), 'line1\nline2\nline3\n')
+  gitAt(work, 'add', '--all')
+  gitAt(work, 'commit', '--quiet', '--message=rename extra')
+  const renamedHash = gitAt(work, 'rev-parse', 'HEAD')
+
+  // push-preview 列出待推送的两个提交
+  const { preview } = confirmedPreview(await send('push-preview', { remote: 'origin' }))
+  assert.equal(preview.ahead, 2)
+  assert.equal(preview.commitsTotal, 2)
+  assert.deepEqual(preview.commits.map(item => item.subject), ['rename extra', 'add extra'])
+
+  // commits 区分已推送与未推送，并计算相对基准 main 的分支提交
+  const commitsBody = await send('commits', { limit: 10 })
+  assert.equal(commitsBody.state, 'ready')
+  assert.equal(commitsBody.resolvedBaseRef, 'main')
+  assert.deepEqual(commitsBody.recent.map(item => [item.subject, item.pushed]), [
+    ['rename extra', false],
+    ['add extra', false],
+    ['feature', true],
+    ['base', true],
+  ])
+  assert.equal(commitsBody.branchCommits.baseRef, 'main')
+  assert.equal(commitsBody.branchCommits.total, 3)
+  assert.deepEqual(commitsBody.branchCommits.commits.map(item => item.subject), ['rename extra', 'add extra', 'feature'])
+
+  // commit-files 返回普通提交和重命名提交的文件变更与行统计，拒绝非法 hash
+  const addedFiles = await send('commit-files', { commit: addedHash.slice(0, 8) })
+  assert.equal(addedFiles.state, 'ready')
+  assert.deepEqual(addedFiles.files, [{ status: 'A', path: 'extra.txt', additions: 2, deletions: 0, binary: false }])
+
+  const renamedFiles = await send('commit-files', { commit: renamedHash })
+  assert.equal(renamedFiles.state, 'ready')
+  assert.deepEqual(renamedFiles.files, [{ status: 'R', origPath: 'extra.txt', path: 'renamed.txt', additions: 1, deletions: 0, binary: false }])
+
+  assert.equal((await send('commit-files', { commit: '--all' })).code, 'input')
+  assert.equal((await send('commit-files', { commit: '0000000000' })).code, 'commit_not_found')
+  assert.equal((await send('commits', { limit: 0 })).code, 'input')
+})
+
+test('同步主分支：分叉时预检冲突并生成合并提交，脏工作区、冲突与过期预检均拦截且不污染工作区', async t => {
+  const { root, bare, work, workspace } = await fixtureRepository(t)
+  const meta = createWorkspaceMeta({ file: join(root, 'DSH', 'panel-meta.json') })
+  await meta.recordWorkspaceRepositories(workspace.id, [{ key: '.', baseBranch: 'main' }])
+  const host = fakeHost([workspace])
+  const send = async (action, args = {}, { stream } = {}) => {
+    const response = await host.git.fetch(request({
+      action, workspaceId: workspace.id, repositoryId: '.', ...args,
+    }, stream ? ndjsonHeaders : undefined))
+    return stream ? ndjsonReader(response) : response.json()
+  }
+
+  // 在另一克隆中推进远端 main 两个无冲突提交
+  const sibling = join(root, 'sibling-main')
+  gitAt(root, 'clone', '--quiet', '--branch=main', bare, sibling)
+  await fs.writeFile(join(sibling, 'main-1.txt'), 'm1\n')
+  gitAt(sibling, 'add', 'main-1.txt')
+  gitAt(sibling, 'commit', '--quiet', '--message=main commit 1')
+  await fs.writeFile(join(sibling, 'main-2.txt'), 'm2\n')
+  gitAt(sibling, 'add', 'main-2.txt')
+  gitAt(sibling, 'commit', '--quiet', '--message=main commit 2')
+  gitAt(sibling, 'push', '--quiet', 'origin', 'main')
+  const remoteMainHead = gitAt(bare, 'rev-parse', 'main')
+
+  // fetch 后 scoped status 提示落后 origin/main 2 个提交
+  assert.equal((await send('fetch', { remote: 'origin' })).state, 'ready')
+  let row = (await (await host.git.fetch(request({
+    action: 'status', workspaceId: workspace.id, fresh: true,
+  }))).json()).repositories[0]
+  assert.equal(row.baseBehind, 2)
+  assert.equal(row.baseTrackingRef, 'origin/main')
+
+  // 有未提交改动时禁止同步主分支
+  await fs.writeFile(join(work, 'fixture.txt'), 'dirty edit\n')
+  assert.equal((await send('sync-base-preview')).code, 'sync_dirty')
+  gitAt(work, 'checkout', '--', 'fixture.txt')
+
+  // 无冲突分叉预检：返回 merge 模式与待合入提交清单，不修改 HEAD
+  const headBefore = gitAt(work, 'rev-parse', 'HEAD')
+  const previewEvents = await (await send('sync-base-preview', {}, { stream: true })).complete()
+  assert.deepEqual(previewEvents.slice(0, -1).map(event => event.step), ['repository', 'remote', 'syncBase', 'syncSimulate'])
+  const { token, preview } = confirmedPreview(previewEvents.at(-1).data)
+  assert.equal(preview.mode, 'merge')
+  assert.equal(preview.alreadyUpToDate, false)
+  assert.equal(preview.remote, 'origin')
+  assert.equal(preview.baseBranch, 'main')
+  assert.equal(preview.baseCommit, remoteMainHead)
+  assert.equal(preview.commitsTotal, 2)
+  assert.deepEqual(preview.commits.map(item => item.subject), ['main commit 2', 'main commit 1'])
+  assert.equal(gitAt(work, 'rev-parse', 'HEAD'), headBefore)
+
+  // 执行同步：生成两父合并提交，文件内容正确，baseBehind 归零
+  const syncEvents = await (await send('sync-base', { remote: 'origin', baseBranch: 'main', token }, { stream: true })).complete()
+  const syncBody = syncEvents.at(-1).data
+  assert.equal(syncBody.state, 'ready')
+  assert.equal(syncBody.result.mode, 'merge')
+  assert.equal(syncBody.result.alreadyUpToDate, false)
+  assert.equal(await fs.readFile(join(work, 'main-2.txt'), 'utf8'), 'm2\n')
+  assert.equal(await fs.readFile(join(work, 'fixture.txt'), 'utf8'), 'feature\n')
+  const parents = gitAt(work, 'rev-list', '--parents', '-n', '1', 'HEAD').split(' ')
+  assert.equal(parents.length, 3, '分叉同步应生成两个父提交的标准合并提交')
+  row = (await (await host.git.fetch(request({
+    action: 'status', workspaceId: workspace.id, fresh: true,
+  }))).json()).repositories[0]
+  assert.equal(row.baseBehind, 0)
+
+  // 已是最新时预检返回 up-to-date
+  const upToDate = confirmedPreview(await send('sync-base-preview'))
+  assert.equal(upToDate.preview.mode, 'up-to-date')
+  assert.equal(upToDate.preview.alreadyUpToDate, true)
+
+  // 远端 main 再次修改冲突文件：预检直接拦截并列出冲突文件，不污染工作区
+  await fs.writeFile(join(sibling, 'fixture.txt'), 'conflict from main\n')
+  gitAt(sibling, 'add', 'fixture.txt')
+  gitAt(sibling, 'commit', '--quiet', '--message=conflicting main')
+  gitAt(sibling, 'push', '--quiet', 'origin', 'main')
+  const headStable = gitAt(work, 'rev-parse', 'HEAD')
+  const conflict = await send('sync-base-preview')
+  assert.equal(conflict.code, 'sync_conflict')
+  assert.match(conflict.message, /fixture\.txt/)
+  assert.equal(gitAt(work, 'rev-parse', 'HEAD'), headStable)
+  assert.equal(gitAt(work, 'status', '--porcelain'), '')
+
+  // 远端推进后旧 token 失效
+  assert.equal((await send('sync-base', { remote: 'origin', baseBranch: 'main', token: upToDate.token })).code, 'preview_stale')
+})
+
+test('同步主分支：未分叉分支执行 fast-forward 且无基准记录时自动读取远端默认分支', async t => {
+  const { root, bare, work, workspace } = await fixtureRepository(t)
+  const send = operationOf(workspace)
+  gitAt(work, 'checkout', '--quiet', '-b', 'feature/ff', 'main')
+
+  const sibling = join(root, 'sibling-ff')
+  gitAt(root, 'clone', '--quiet', '--branch=main', bare, sibling)
+  await fs.writeFile(join(sibling, 'ff.txt'), 'fast-forward\n')
+  gitAt(sibling, 'add', 'ff.txt')
+  gitAt(sibling, 'commit', '--quiet', '--message=ff commit')
+  gitAt(sibling, 'push', '--quiet', 'origin', 'main')
+  const targetHead = gitAt(bare, 'rev-parse', 'main')
+
+  const { token, preview } = confirmedPreview(await send('sync-base-preview'))
+  assert.equal(preview.baseBranch, 'main')
+  assert.equal(preview.mode, 'fast-forward')
+  assert.equal(preview.alreadyUpToDate, false)
+  assert.equal(preview.commitsTotal, 1)
+  assert.deepEqual(preview.commits.map(item => item.subject), ['ff commit'])
+
+  const done = await send('sync-base', { remote: 'origin', baseBranch: 'main', token })
+  assert.equal(done.state, 'ready')
+  assert.equal(done.result.mode, 'fast-forward')
+  assert.equal(done.result.alreadyUpToDate, false)
+  assert.equal(gitAt(work, 'rev-parse', 'HEAD'), targetHead)
+  assert.equal(gitAt(work, 'rev-list', '--parents', '-n', '1', 'HEAD').split(' ').length, 2, '快进不应产生合并提交')
 })

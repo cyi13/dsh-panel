@@ -352,6 +352,7 @@ export function CreateWorkspaceForm({ renderFactorySlot, operation, sources, cop
   const [name, setName] = useState('')
   const [sharedBranch, setSharedBranch] = useState('')
   const [targetBranch, setTargetBranch] = useState('')
+  const [syncRemoteBase, setSyncRemoteBase] = useState(true)
   const [repositories, setRepositories] = useState([])
   const [picking, setPicking] = useState(false)
   const [inspecting, setInspecting] = useState(copySourceId ? 'copy-inspect' : null)
@@ -492,10 +493,11 @@ export function CreateWorkspaceForm({ renderFactorySlot, operation, sources, cop
     onCreate({
       action: 'create', name: name.trim(), targetBranch: target,
       repositories: repositories.map(repo => ({ path: repo.path, base: repo.base, branch: branchFor(repo) })),
+      ...(syncRemoteBase ? { syncRemoteBase: true } : {}),
       ...(runtimeTemplateId ? { runtime: { templateId: runtimeTemplateId, port: Number(runtimePort) } } : {}),
     })
   }
-  const busyLabel = busy === 'create' ? 'creatingWorkspace' : busy === 'copy-inspect' ? 'copyLoading' : 'inspectingRepository'
+  const busyLabel = busy === 'create' ? (syncRemoteBase ? 'creatingWorkspaceSync' : 'creatingWorkspace') : busy === 'copy-inspect' ? 'copyLoading' : 'inspectingRepository'
   const hint = !name.trim() ? 'needName' : !repositories.length ? 'needRepo' : invalidTarget ? 'templateInvalidTarget'
     : invalidRuntimePort ? 'runtimePortInvalid' : !canSave ? 'templateChooseBase' : !ready ? 'needBranch' : 'creationReady'
   function close(event) {
@@ -553,6 +555,14 @@ export function CreateWorkspaceForm({ renderFactorySlot, operation, sources, cop
               setRepositories(current => current.filter(item => item.path !== repo.path))
             },
           }))),
+          repositories.length > 0 && h('label', { className: 'ddw-sync-remote-base' },
+            h('input', {
+              type: 'checkbox', checked: syncRemoteBase, 'data-ddw-sync-remote-base': true,
+              onChange: event => setSyncRemoteBase(event.target.checked),
+            }),
+            h('span', null,
+              h('strong', null, t('syncRemoteBaseLabel')),
+              h('span', { className: 'ddw-meta' }, t('syncRemoteBaseHint')))),
           !libraryOpen && !repositories.length && !busy && h('p', { className: 'ddw-meta' }, t('chooseRepositories')),
           h('div', { id: 'ddw-library-choices', hidden: !libraryOpen,
             onKeyDown: event => { if (event.key === 'Enter' && event.target.type === 'search') event.preventDefault() } },

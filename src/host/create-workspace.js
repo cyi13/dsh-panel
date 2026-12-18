@@ -13,6 +13,8 @@ const messages = {
   no_local_branches: '所选仓库没有可用的本地分支。',
   invalid_branch: '请填写有效的本地分支短名。',
   base_not_found: '所选基准不是可用的本地分支。',
+  remote_missing: '所选仓库没有可用的远程仓库，无法获取远端最新基准；可取消勾选「从远端获取最新基准」后使用本地基准。',
+  remote_base_fetch_failed: '无法从远端获取所选基准分支的最新提交，请检查网络、远端分支名与访问权限，或取消勾选后使用本地基准。',
   branch_conflict: '新分支已存在或与本地分支的路径冲突。',
   duplicate_repository: '同一个 Git 仓库不能重复选择。',
   directory_conflict: '工作区或其仓库子目录发生冲突。',
@@ -167,6 +169,86 @@ async function validateBranch(path, branch, field) {
     if (error instanceof WorkspaceCreateError) throw error
   }
   throw repositoryError('invalid_branch', path, field)
+}
+
+const fetchSafeConfig = [
+  `core.hooksPath=${devNull}`, 'maintenance.auto=false', 'gc.auto=0', 'submodule.recurse=false',
+].flatMap(value => ['-c', value])
+
+const scopedFetchEnv = ['HOME', 'PATH', 'USER', 'LOGNAME', 'SHELL', 'TMPDIR', 'LANG', 'LC_ALL', 'SSH_AUTH_SOCK']
+
+function gitRemoteFetch(path, args, timeoutMs = 120_000) {
+  const env = Object.fromEntries(scopedFetchEnv
+    .filter(name => process.env[name] !== undefined).map(name => [name, process.env[name]]))
+  env.PATH ??= '/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin'
+  env.GIT_TERMINAL_PROMPT = '0'
+  return new Promise((resolveOutput, reject) => {
+    const child = spawn('git', ['--no-pager', ...fetchSafeConfig, '-C', path, ...args], {
+      env, stdio: ['ignore', 'pipe', 'ignore'],
+    })
+    const output = []
+    let timedOut = false
+    const timer = setTimeout(() => {
+      timedOut = true
+      child.kill('SIGTERM')
+    }, timeoutMs)
+    child.stdout.setEncoding('utf8').on('data', chunk => output.push(chunk))
+    child.once('error', () => {
+      clearTimeout(timer)
+      reject(new WorkspaceCreateError('git_unavailable'))
+    })
+    child.once('close', code => {
+      clearTimeout(timer)
+      if (!timedOut && code === 0) resolveOutput(output.join(''))
+      else reject(new Error('Git 远端抓取失败。'))
+    })
+  })
+}
+
+async function resolveRemoteForBase(path, base) {
+  let remotes = []
+  try {
+    remotes = (await git(path, ['remote'])).split('\n').filter(Boolean)
+  } catch (error) {
+    if (error instanceof WorkspaceCreateError) throw error
+  }
+  if (!remotes.length) throw repositoryError('remote_missing', path, 'base')
+  let configuredRemote = ''
+  try {
+    configuredRemote = line(await git(path, ['config', '--get', `branch.${base}.remote`]))
+  } catch { /* 未配置上游远端 */ }
+  let remote = ''
+  let remoteBranch = base
+  if (configuredRemote && configuredRemote !== '.' && remotes.includes(configuredRemote)) {
+    remote = configuredRemote
+    try {
+      const mergeRefs = (await git(path, ['config', '--null', '--get-all', `branch.${base}.merge`])).split('\0').slice(0, -1)
+      if (mergeRefs.length === 1 && mergeRefs[0].startsWith('refs/heads/')) {
+        const candidate = mergeRefs[0].slice('refs/heads/'.length)
+        if (shortBranch(candidate)) remoteBranch = candidate
+      }
+    } catch { /* 未配置上游 merge ref 时回退同名分支 */ }
+  } else if (remotes.includes('origin')) {
+    remote = 'origin'
+  } else if (remotes.length === 1) {
+    remote = remotes[0]
+  } else {
+    throw repositoryError('remote_missing', path, 'base')
+  }
+  return { remote, remoteBranch }
+}
+
+async function fetchRemoteBaseCommit(project, base) {
+  const { remote, remoteBranch } = await resolveRemoteForBase(project.path, base)
+  const trackingRef = `refs/remotes/${remote}/${remoteBranch}`
+  try {
+    await gitRemoteFetch(project.path, ['fetch', '--no-tags', '--no-recurse-submodules', '--', remote, `+refs/heads/${remoteBranch}:${trackingRef}`])
+    const oid = line(await git(project.path, ['rev-parse', '--verify', '--quiet', `${trackingRef}^{commit}`]))
+    if (oid && line(await git(project.path, ['cat-file', '-t', oid])) === 'commit') return oid
+  } catch (error) {
+    if (error instanceof WorkspaceCreateError) throw error
+  }
+  throw repositoryError('remote_base_fetch_failed', project.path, 'base')
 }
 
 async function baseOid(path, refs, base) {
@@ -671,11 +753,12 @@ async function rollback(projects, workspace, marker) {
 }
 
 export async function createWorkspace(request) {
-  const { root, name: inputName, repositories, publish } = request ?? {}
+  const { root, name: inputName, repositories, publish, syncRemoteBase = false } = request ?? {}
   const name = typeof inputName === 'string' ? inputName.trim() : ''
   if (!name || /[\u0000-\u001f\u007f]/.test(name) || !Array.isArray(repositories) || !repositories.length || typeof publish !== 'function') {
     throw new WorkspaceCreateError('invalid_request')
   }
+  const fetchRemote = syncRemoteBase === true
   const rootPlan = await planRoot(root)
   const uuid = randomUUID()
   const workspace = { path: join(rootPlan.path, `workspace-${uuid}`) }
@@ -699,8 +782,11 @@ export async function createWorkspace(request) {
       if (![...refs].some(([name, ref]) => shortBranch(name) && !ref.symref)) {
         throw repositoryError('no_local_branches', project.path)
       }
-      const baseCommit = await baseOid(project.path, refs, base)
-      if (branchConflicts(refs, branch)) throw repositoryError('branch_conflict', project.path, 'branch')
+      if (fetchRemote && branchConflicts(refs, branch)) throw repositoryError('branch_conflict', project.path, 'branch')
+      const baseCommit = fetchRemote
+        ? await fetchRemoteBaseCommit(project, base)
+        : await baseOid(project.path, refs, base)
+      if (!fetchRemote && branchConflicts(refs, branch)) throw repositoryError('branch_conflict', project.path, 'branch')
       projects.push({ ...project, base, branch, ref: headRef(branch), baseCommit, checkout: join(workspace.path, project.name) })
     }
     if (await present(workspace.path)) throw new WorkspaceCreateError('directory_conflict')

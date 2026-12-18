@@ -2,24 +2,34 @@ import { createElement as h, useEffect, useRef, useState, useSyncExternalStore }
 import environmentStyles from './environment.css'
 import { EditorButton } from './editor-follow.js'
 import { GitPanel } from './git-panel.js'
-import { readStatuses } from './git-status.js'
+import { formatChangeSummary, formatCommitTime, readStatuses, readStoredTarget } from './git-status.js'
 import { Icon } from './icons.js'
 import { RuntimeSection } from './runtime-panel.js'
 import styles from './styles.css'
 
 function RepositoryList({ statuses, t }) {
   return h('ul', { 'aria-label': t('repos', { n: statuses.length }) }, statuses.map(repo => {
-    const { repositoryId, name, branch, unavailable, dirty, ahead, behind } = repo
+    const { repositoryId, name, branch, unavailable, dirty, ahead, behind, changes, headCommit } = repo
     const duplicate = statuses.some(item => item.name === name && item.repositoryId !== repositoryId)
+    const changeDetail = dirty ? formatChangeSummary(changes, t) : ''
+    const commitTime = headCommit ? formatCommitTime(headCommit.committedAt, t) : ''
+    const commitTitle = headCommit
+      ? [headCommit.shortHash, headCommit.subject, headCommit.author, headCommit.committedAt].filter(Boolean).join(' · ')
+      : ''
     return h('li', { key: repositoryId, 'data-ddw-repository-id': repositoryId },
       h('strong', null, duplicate ? `${name} (${repositoryId})` : name),
       unavailable
         ? h('span', { className: 'ddw-env-error', title: repo.reason }, t('gitUnavailable'))
         : h('span', { className: 'ddw-env-branch' }, h(Icon, { name: 'branch', size: 12 }), branch ?? t('gitDetached')),
       !unavailable && h('span', { className: 'ddw-env-flags' },
-        h('span', { className: dirty ? 'ddw-env-dirty' : undefined }, t(dirty ? 'gitDirty' : 'gitClean')),
+        h('span', { className: dirty ? 'ddw-env-dirty' : undefined }, changeDetail || t(dirty ? 'gitDirty' : 'gitClean')),
         ahead > 0 && h('span', null, t('gitAhead', { n: ahead })),
-        behind > 0 && h('span', null, t('gitBehind', { n: behind }))))
+        behind > 0 && h('span', null, t('gitBehind', { n: behind })),
+        repo.baseBehind > 0 && repo.baseTrackingRef && h('span', { className: 'ddw-env-dirty' }, t('gitBaseBehind', { ref: repo.baseTrackingRef, n: repo.baseBehind }))),
+      !unavailable && headCommit && h('span', { className: 'ddw-env-commit', title: commitTitle },
+        h('code', null, headCommit.shortHash),
+        h('span', { className: 'ddw-env-commit-subject' }, headCommit.subject || t('gitNoSubject')),
+        commitTime && h('time', { dateTime: headCommit.committedAt }, commitTime)))
   }))
 }
 
@@ -31,20 +41,23 @@ export function makeEnvironment(ctx, editorNavigation, editorPreference) {
     const [visible, setVisible] = useState(false)
     const [revision, setRevision] = useState(0)
     const [git, setGit] = useState({ loading: true })
+    const [targetBranch, setTargetBranch] = useState(() => readStoredTarget(workspaceId))
     const trigger = useRef(null)
 
     useEffect(() => {
       const request = new AbortController()
-      void readStatuses(workspaceId, request.signal).then(statuses => {
+      void readStatuses(workspaceId, request.signal, true, targetBranch).then(statuses => {
         if (!request.signal.aborted) setGit({ statuses })
       }, () => {
         if (!request.signal.aborted) setGit({ statusError: true })
       })
       return () => request.abort()
-    }, [workspaceId, revision])
+    }, [workspaceId, revision, targetBranch])
 
-    function refresh() {
+    function refresh(nextTarget) {
+      const resolved = typeof nextTarget === 'string' && nextTarget.trim() ? nextTarget.trim() : readStoredTarget(workspaceId)
       setGit({ loading: true })
+      setTargetBranch(resolved)
       setRevision(value => value + 1)
     }
 

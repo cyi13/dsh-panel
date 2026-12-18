@@ -4,7 +4,7 @@ import { Cleanup } from './cleanup.js'
 import { CreateWorkspaceForm, CreationError, createWorkspaceOperation, RepositoryCatalogPanel } from './create-workspace.js'
 import { EditorButton, FollowSwitch } from './editor-follow.js'
 import { GitPanel } from './git-panel.js'
-import { useBoardGit } from './git-status.js'
+import { readStoredTarget, useBoardGit } from './git-status.js'
 import { Icon } from './icons.js'
 import { RuntimeTemplatesPanel } from './runtime-templates-page.js'
 import { queueSidebarReveal } from './sidebar.js'
@@ -21,10 +21,11 @@ function Card({ card, ready, opening, pinned, onOpen, onFilter, onGit, detail, g
   const branches = [...new Set(actual.map(item => item.branch).filter(Boolean))]
   const dirty = actual.filter(item => item.dirty).length
   const failed = (gitStatus?.length ?? 0) - actual.length
-  const ahead = actual.reduce((sum, item) => sum + item.ahead, 0)
+  const ahead = actual.reduce((sum, item) => sum + (item.ahead || 0), 0)
+  const behind = actual.reduce((sum, item) => sum + (item.behind || 0), 0)
   const repoLabel = [actual.length > 0 && t('repos', { n: actual.length }),
     branches.length > 1 ? t('branches', { n: branches.length }) : branches[0]].filter(Boolean).join(' · ')
-  const changes = [dirty > 0 && t('dirtyCount', { n: dirty }), ahead > 0 && `↑${ahead}`].filter(Boolean).join(' · ')
+  const changes = [dirty > 0 && t('dirtyCount', { n: dirty }), ahead > 0 && `↑${ahead}`, behind > 0 && `↓${behind}`].filter(Boolean).join(' · ')
   const failure = gitError ? t('gitUnavailable') : failed > 0 && t('gitFailedCount', { n: failed })
   const subtitle = [repoLabel, changes, failure].filter(Boolean).join(' · ')
   const canOpen = ready && opening === null
@@ -138,7 +139,7 @@ export function makeOverview(ctx, memory, reveal, cardPins, editorPreference, ed
     }, [screen])
     function showGit(id) {
       setGitCardId(id)
-      void git.refresh(id)
+      void git.refresh(id, true, readStoredTarget(id))
     }
     useEffect(() => {
       if (screen !== 'board') return
@@ -196,11 +197,13 @@ export function makeOverview(ctx, memory, reveal, cardPins, editorPreference, ed
     const activeFilter = activeStates.includes(filter.state)
     const scoped = filter.key && cards.find(card => card.key === filter.key)
     const dirtyCards = cards.filter(card => git.states.get(card.workspace.workspaceId)?.rows?.some(repo => !repo.unavailable && repo.dirty))
-    const unchecked = filter.state === 'dirty' ? cards.filter(card => {
+    const aheadCards = cards.filter(card => git.states.get(card.workspace.workspaceId)?.rows?.some(repo => !repo.unavailable && repo.ahead > 0))
+    const gitFilterActive = filter.state === 'dirty' || filter.state === 'ahead'
+    const unchecked = gitFilterActive ? cards.filter(card => {
       const status = git.states.get(card.workspace.workspaceId)
       return status?.error || status?.rows?.some(repo => repo.unavailable)
     }).length : 0
-    const candidates = filter.state === 'dirty' ? dirtyCards : scoped ? [scoped] : cards
+    const candidates = filter.state === 'dirty' ? dirtyCards : filter.state === 'ahead' ? aheadCards : scoped ? [scoped] : cards
     const filtered = candidates.filter(card => {
       const repos = git.states.get(card.workspace.workspaceId)?.rows ?? []
       return [card.title, card.workspace.path, preferences.details?.[card.workspace.workspaceId]?.note, ...repos.flatMap(repo => [repo.name, repo.branch])]
@@ -252,7 +255,7 @@ export function makeOverview(ctx, memory, reveal, cardPins, editorPreference, ed
         setGitCardId(null)
         boardRef.current?.querySelector(`[data-ddw-card][data-workspace-id="${CSS.escape(gitCardId)}"]`)?.focus()
       },
-      onChanged: () => git.refresh(gitCardId),
+      onChanged: targetBranch => git.refresh(gitCardId, true, targetBranch || readStoredTarget(gitCardId)),
     })
 
     return h('main', { ref: boardRef, className: 'ddw-panel', 'data-ddw-board': true },
@@ -343,20 +346,22 @@ export function makeOverview(ctx, memory, reveal, cardPins, editorPreference, ed
                     onClick: () => preferences.changeLayout(preferences.layout === 'list' ? 'grid' : 'list'),
                   }, h(Icon, { name: preferences.layout === 'list' ? 'board' : 'list' }))),
                 h('div', { className: 'ddw-actions ddw-filters', role: 'group', 'aria-label': t('filterActivity') },
-                  ['all', ...activeStates, 'dirty'].map(state => h('button', {
+                  ['all', ...activeStates, 'dirty', 'ahead'].map(state => h('button', {
                     key: state, type: 'button', className: 'ddw-control ddw-control-sm ddw-filter',
                     'data-ddw-filter': state, 'aria-pressed': state === filter.state,
                     'data-empty': overviewCounts[state] === 0 || undefined,
-                    disabled: state === 'dirty' ? !git.states.size || git.loading : state !== 'all' && !sessionsReady,
+                    disabled: (state === 'dirty' || state === 'ahead') ? !git.states.size || git.loading : state !== 'all' && !sessionsReady,
                     onClick: () => chooseFilter(state),
-                  }, state === 'all' ? t('workspaces', { n: cards.length }) : state === 'dirty'
-                    ? t('dirtyFilter', { n: dirtyCards.length }) : h(Badge, { state }, t(`count.${state}`, { n: overviewCounts[state] }))))),
+                  }, state === 'all' ? t('workspaces', { n: cards.length })
+                    : state === 'dirty' ? t('dirtyFilter', { n: dirtyCards.length })
+                      : state === 'ahead' ? t('aheadFilter', { n: aheadCards.length })
+                        : h(Badge, { state }, t(`count.${state}`, { n: overviewCounts[state] }))))),
                 scoped && h('button', { type: 'button', className: 'ddw-control ddw-control-sm', onClick: () => chooseFilter(filter.state) },
                   scoped.title, h(Icon, { name: 'close', size: 12 }))),
               results.length > 0 && h(SessionResults, { results, t, formatDate, onOpen: openCard, opening }),
               unchecked > 0 && h('p', { className: 'ddw-notice ddw-warn', role: 'status' }, t('gitUnchecked', { n: unchecked })),
-              filter.state === 'dirty' && git.loading && h('p', { className: 'ddw-notice', role: 'status' }, t('gitLoading')),
-              !results.length && (activeFilter || !filtered.length) && !(filter.state === 'dirty' && (git.loading || unchecked))
+              gitFilterActive && git.loading && h('p', { className: 'ddw-notice', role: 'status' }, t('gitLoading')),
+              !results.length && (activeFilter || !filtered.length) && !(gitFilterActive && (git.loading || unchecked))
                 && h('p', { className: 'ddw-empty' }, t(board.length === 0 ? 'noWorkspaces' : 'noMatches')),
               !activeFilter && sections.filter(section => section.cards.length > 0).map(section => h('section', {
                   key: section.kind, className: 'ddw-group', 'data-ddw-section': section.kind,

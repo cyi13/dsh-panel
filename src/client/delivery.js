@@ -16,6 +16,13 @@ function report(data, action, t) {
   }
   if (data.preview) {
     const p = data.preview
+    if (action === 'sync-base-preview') {
+      const modeLabel = p.alreadyUpToDate ? t('syncAlreadyLatest')
+        : t(p.mode === 'fast-forward' ? 'syncModeFastForward' : 'syncModeMerge')
+      const countLabel = !p.alreadyUpToDate && p.commitsTotal > 0 ? t('syncCommitCount', { n: p.commitsTotal }) : ''
+      const text = [`${p.remote}/${p.baseBranch} · ${p.baseCommit.slice(0, 8)} → ${p.sourceBranch}`, modeLabel, countLabel].filter(Boolean).join(' · ')
+      return { text, preview: p.alreadyUpToDate ? undefined : p, tone: p.alreadyUpToDate ? 'skipped' : 'ok' }
+    }
     const merge = action === 'merge-preview'
     if (merge && typeof p.alreadyUpToDate !== 'boolean') return { tone: 'error', text: t('simulationMissing') }
     const details = merge ? [t(p.alreadyUpToDate ? 'noMerge' : 'simulated'), p.dirty && t('localOnly')]
@@ -26,6 +33,16 @@ function report(data, action, t) {
   }
   const r = data.result
   if (action === 'fetch') return { tone: 'ok', text: t('gitFetched', { remote: r.remote }) }
+  if (action === 'sync-base') {
+    return {
+      tone: r.alreadyUpToDate ? 'skipped' : 'ok',
+      text: r.alreadyUpToDate
+        ? t('syncUpToDate', { remote: r.remote, branch: r.baseBranch })
+        : t(r.mode === 'fast-forward' ? 'syncDoneFastForward' : 'syncDoneMerge', {
+          remote: r.remote, base: r.baseBranch, source: r.sourceBranch, commit: r.headCommit,
+        }),
+    }
+  }
   if (action === 'push') return { tone: r.upstreamError ? 'warn' : 'ok',
     text: [t('gitPushed', { remote: r.remote, branch: r.targetBranch }), r.upstreamError].filter(Boolean).join(' · ') }
   return { tone: 'ok', text: t(r.alreadyUpToDate ? 'mergeUpToDate' : 'mergeDone', {
@@ -53,7 +70,7 @@ export function Delivery({ card, repositories, repositoryLabel, target, request,
   const running = busy?.action === 'batch'
   const locked = Boolean(busy) || loading
   const rows = round?.rows ?? []
-  const isPreview = round?.action === 'push-preview' || round?.action === 'merge-preview'
+  const isPreview = round?.action === 'push-preview' || round?.action === 'merge-preview' || round?.action === 'sync-base-preview'
   const stale = (isPreview || round?.action === 'delivery-status') &&
     (round.source !== repositories || (round.action === 'merge-preview' && target !== round.target))
   const currentCopy = copy && copy.source === repositories && copy.target === target && copy.excluded === excluded
@@ -67,7 +84,7 @@ export function Delivery({ card, repositories, repositoryLabel, target, request,
 
   async function run(action) {
     if (locked) return
-    const writing = action === 'push' || action === 'merge'
+    const writing = action === 'push' || action === 'merge' || action === 'sync-base'
     const queue = writing ? confirmed : selected.map(repo => ({ id: repo.repositoryId, label: repositoryLabel(repo), repo }))
     if (!queue.length) return
     const current = { action, target, source: repositories, total: queue.length, done: 0,
@@ -90,6 +107,7 @@ export function Delivery({ card, repositories, repositoryLabel, target, request,
         current.name = label
         const args = { action, workspaceId, repositoryId: id }
         if (writing) Object.assign(args, { remote: preview.remote, token: preview.token })
+        if (action === 'sync-base') args.baseBranch = preview.baseBranch
         if (action === 'merge' || action === 'merge-preview') args.targetBranch = target
         if (action === 'merge-preview') args.simulate = true
         if (action === 'delivery-status') args.expectedBranch = repo.branch
@@ -139,8 +157,8 @@ export function Delivery({ card, repositories, repositoryLabel, target, request,
           else next.add(repo.repositoryId)
           select(next)
         } }), repositoryLabel(repo)))),
-    h('div', { className: 'ddw-actions' }, button('fetch', t('batchFetch')), button('push-preview', t('batchPush')),
-      button('merge-preview', t('batchMerge', { branch: target })), button('delivery-status', t('checkDelivery')),
+    h('div', { className: 'ddw-actions' }, button('fetch', t('batchFetch')), button('sync-base-preview', t('batchSyncBase')),
+      button('push-preview', t('batchPush')), button('merge-preview', t('batchMerge', { branch: target })), button('delivery-status', t('checkDelivery')),
       h('button', { type: 'button', className: 'ddw-control ddw-control-sm', disabled: locked || !selected.length,
         onClick: copyReport }, t('copyDelivery'))),
     currentCopy && h('div', { role: 'status' }, t(copy.ok ? 'copyDone' : 'copyFailed'),
@@ -153,6 +171,9 @@ export function Delivery({ card, repositories, repositoryLabel, target, request,
     confirmed.length > 0 && !running && h('div', { className: 'ddw-actions' }, h('span', { className: 'ddw-meta' }, t('batchHint')),
       h('button', { type: 'button', className: 'ddw-control ddw-control-sm', disabled: locked, onClick: () => setRound(null) }, t('gitCancel')),
       h('button', { type: 'button', className: 'ddw-control ddw-control-sm ddw-primary', disabled: locked, 'data-ddw-confirm-batch': true,
-        onClick: () => { void run(round.action === 'push-preview' ? 'push' : 'merge') } },
-      t(round.action === 'push-preview' ? 'batchConfirmPush' : 'batchConfirmMerge', { n: confirmed.length }))))
+        onClick: () => {
+          const next = round.action === 'push-preview' ? 'push' : round.action === 'sync-base-preview' ? 'sync-base' : 'merge'
+          void run(next)
+        } },
+      t(round.action === 'push-preview' ? 'batchConfirmPush' : round.action === 'sync-base-preview' ? 'batchConfirmSyncBase' : 'batchConfirmMerge', { n: confirmed.length }))))
 }

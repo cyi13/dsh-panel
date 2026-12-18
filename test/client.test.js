@@ -978,6 +978,7 @@ test('需求模板带入时保留输入，基准失效需重新选择，测试�
     env.renderOverview()
     assert.deepEqual(env.fetchLog.find(item => item.body.action === 'create').body, {
       action: 'create', name: 'New task', repositories: [{ path: '/tmp/web', base: 'main', branch: 'feature/next' }],
+      syncRemoteBase: true,
     })
     assert.equal(env.localStorage.getItem('dsh-panel.git-target:new'), 'staging')
     assert.ok(nodes(node => node.props.role === 'alert' && node.children.includes('creationMetadataWarning')).length)
@@ -1724,5 +1725,331 @@ test('总览运行模板页支持查看列表、编辑自动提取缺失变量�
     await form.props.onSubmit({ preventDefault() {} })
     await flushMicrotasks()
     assert.ok(env.fetchLog.some(item => item.url === '/api/dsh-panel/runtime' && item.body.action === 'template-save'))
+  } finally { env.dispose() }
+})
+
+test('总览展示落后数与待推送筛选，环境区与 Git 面板展示最近提交、改动明细与预检提交列表，双语键一致', async () => {
+  const { dictionaries } = await import('../src/client/i18n.js')
+  const addedKeys = [
+    'aheadFilter', 'gitStagedCount', 'gitUnstagedCount', 'gitUntrackedCount', 'gitConflictedCount',
+    'gitNoSubject', 'gitCopyBranch', 'gitCopyHash', 'gitCopied', 'gitTargetMerged', 'gitTargetUnmerged',
+    'gitCommits', 'gitViewChanges', 'gitLoadingCommits', 'gitCommitsFailed', 'gitRecentCommits',
+    'gitBranchCommits', 'gitNoBranchCommits', 'gitUnpushed', 'gitLoadingFiles', 'gitCommitFilesFailed',
+    'gitCommitNoFiles', 'gitBinaryFile', 'gitLoadingChanges', 'gitChangesFailed', 'gitChangedFiles',
+    'gitFileStaged', 'gitFileUnstaged', 'gitFileUntracked', 'gitFileConflicted', 'gitPreviewPushCommits',
+    'gitPreviewMergeCommits', 'gitPreviewCommitsCapped', 'gitPreviewNoNewCommits', 'mergePreviewUpToDate',
+    'mergePreviewTargetNotLocal',
+  ]
+  for (const key of addedKeys) {
+    assert.ok(dictionaries.zh[key] && dictionaries.en[key], `缺失双语键: ${key}`)
+  }
+
+  const commitA = { hash: 'aaaaaaa111111111111111111111111111111111', shortHash: 'aaaaaaa', subject: '实现提交记录展示', author: 'Alice', committedAt: new Date().toISOString() }
+  const commitB = { hash: 'bbbbbbb222222222222222222222222222222222', shortHash: 'bbbbbbb', subject: '初始化分支', author: 'Alice', committedAt: new Date(Date.now() - 3600_000).toISOString() }
+  const env = mountClient({
+    workspaces: [
+      { workspaceId: 'ws-a', title: '需求A', path: '/tmp/ws-a', sessionIds: ['s-a'] },
+      { workspaceId: 'ws-b', title: '需求B', path: '/tmp/ws-b', sessionIds: ['s-b'] },
+    ],
+    sessions: {
+      's-a': { id: 's-a', displayTitle: 'S-A', updatedAt: 2, retainedBy: {} },
+      's-b': { id: 's-b', displayTitle: 'S-B', updatedAt: 1, retainedBy: {} },
+    },
+    onFetch: async (url, body) => {
+      if (url !== '/api/dsh-panel/git') return
+      const rows = [
+        {
+          workspaceId: 'ws-a', repositoryId: 'api', name: 'api', branch: 'feat/log', dirty: true,
+          ahead: 1, behind: 2, upstream: 'origin/feat/log', mrTarget: 'main',
+          changes: { staged: 1, unstaged: 1, untracked: 1, conflicted: 0 },
+          headCommit: commitA, targetMerged: false, targetRef: 'origin/test',
+        },
+        {
+          workspaceId: 'ws-b', repositoryId: 'web', name: 'web', branch: 'main', dirty: false,
+          ahead: 0, behind: 0, upstream: 'origin/main', mrTarget: 'main',
+          changes: { staged: 0, unstaged: 0, untracked: 0, conflicted: 0 },
+          headCommit: commitB, targetMerged: true, targetRef: 'origin/test',
+        },
+      ]
+      if (body.action === 'status') {
+        const repositories = body.workspaceId ? rows.filter(r => r.workspaceId === body.workspaceId) : rows
+        return { ok: true, status: 200, json: async () => ({ state: 'ready', repositories }) }
+      }
+      if (body.action === 'commits') {
+        return {
+          ok: true, status: 200, json: async () => ({
+            state: 'ready', branch: 'feat/log', upstream: 'origin/feat/log', baseBranch: 'main', resolvedBaseRef: 'main',
+            recent: [{ ...commitA, pushed: false }, { ...commitB, pushed: true }],
+            branchCommits: { baseRef: 'main', total: 1, commits: [{ ...commitA, pushed: false }] },
+          }),
+        }
+      }
+      if (body.action === 'commit-files') {
+        return {
+          ok: true, status: 200, json: async () => ({
+            state: 'ready', commit: commitA.hash,
+            files: [{ status: 'M', path: 'src/app.js', additions: 12, deletions: 3, binary: false }],
+          }),
+        }
+      }
+      if (body.action === 'changes') {
+        return {
+          ok: true, status: 200, json: async () => ({
+            state: 'ready', summary: { staged: 1, unstaged: 1, untracked: 1, conflicted: 0 },
+            files: [
+              { path: 'src/staged.js', indexStatus: 'M', worktreeStatus: '.', staged: true, unstaged: false, untracked: false, conflicted: false },
+              { path: 'src/dirty.js', indexStatus: '.', worktreeStatus: 'M', staged: false, unstaged: true, untracked: false, conflicted: false },
+              { path: 'notes.txt', indexStatus: '?', worktreeStatus: '?', staged: false, unstaged: false, untracked: true, conflicted: false },
+            ],
+          }),
+        }
+      }
+      if (body.action === 'push-preview') {
+        return {
+          ok: true, status: 200, headers: new Headers({ 'content-type': 'application/x-ndjson' }),
+          body: new ReadableStream({
+            start(controller) {
+              const payload = {
+                type: 'result',
+                data: {
+                  state: 'ready',
+                  preview: {
+                    remote: 'origin', sourceBranch: 'feat/log', sourceCommit: commitA.hash, targetBranch: 'feat/log',
+                    upstreamNew: false, ahead: 1, behind: 2, headCommit: commitA,
+                    commits: [commitA], commitsTotal: 1, token: 'a'.repeat(64),
+                  },
+                },
+              }
+              controller.enqueue(new TextEncoder().encode(`${JSON.stringify(payload)}\n`))
+              controller.close()
+            },
+          }),
+        }
+      }
+    },
+  })
+
+  try {
+    env.renderOverview()
+    await flushMicrotasks()
+    let tree = env.renderOverview()
+    // 卡片副标题包含 ↑1 与 ↓2
+    const gitBtnA = findNodes(tree, node => node.props?.title?.includes('↑1') && node.props?.title?.includes('↓2'))
+    assert.equal(gitBtnA.length, 1)
+
+    // 「待推送」筛选仅保留有 ahead > 0 的 ws-a
+    findNodes(tree, node => node.props?.['data-ddw-filter'] === 'ahead')[0].props.onClick()
+    tree = env.renderOverview()
+    const visibleCards = findNodes(tree, node => node.props?.['data-ddw-card'] === true)
+    assert.deepEqual(visibleCards.map(node => node.props['data-workspace-id']), ['ws-a'])
+
+    // 会话环境区展示最新提交摘要
+    env.renderEnvironment('s-a')
+    await flushMicrotasks()
+    const envTree = env.renderEnvironment('s-a')
+    assert.equal(findNodes(envTree, node => node.children?.includes('实现提交记录展示')).length, 1)
+
+    // 打开 Git 面板：展示测试分支合并状态、最新提交，并支持展开提交记录、单条提交文件和改动文件列表
+    env.menus.get('dsh-panel').resolve({ key: 'dsh:ws-a', workspaceId: 'ws-a' }).find(item => item.id === 'git-panel').run()
+    await flushMicrotasks()
+    tree = env.renderOverview()
+    assert.equal(findNodes(tree, node => node.children?.includes('gitTargetUnmerged')).length, 1)
+
+    // 展开最近提交并展开第一条提交的文件列表
+    findNodes(tree, node => node.props?.['data-ddw-inspect-commits'] === 'api')[0].props.onClick()
+    env.renderOverview()
+    await flushMicrotasks()
+    tree = env.renderOverview()
+    assert.equal(findNodes(tree, node => node.props?.['data-ddw-commits'] === 'api').length, 1)
+    assert.equal(findNodes(tree, node => node.children?.includes('gitUnpushed')).length, 1)
+
+    findNodes(tree, node => node.props?.['data-ddw-commit-toggle'] === 'aaaaaaa')[0].props.onClick()
+    env.renderOverview()
+    await flushMicrotasks()
+    tree = env.renderOverview()
+    assert.equal(findNodes(tree, node => node.children?.includes('src/app.js')).length, 1)
+    assert.equal(findNodes(tree, node => node.children?.includes('+12')).length, 1)
+
+    // 切换展开改动文件列表
+    findNodes(tree, node => node.props?.['data-ddw-inspect-changes'] === 'api')[0].props.onClick()
+    env.renderOverview()
+    await flushMicrotasks()
+    tree = env.renderOverview()
+    assert.equal(findNodes(tree, node => node.props?.['data-ddw-changes'] === 'api').length, 1)
+    assert.equal(findNodes(tree, node => node.children?.includes('src/staged.js')).length, 1)
+    assert.equal(findNodes(tree, node => node.children?.includes('notes.txt')).length, 1)
+
+    // 点击推送预检，展示即将推送的提交列表
+    await findNodes(tree, node => node.type === 'button' && node.children?.includes('gitPush'))[0].props.onClick({ currentTarget: null })
+    await flushMicrotasks()
+    tree = env.renderOverview()
+    assert.equal(findNodes(tree, node => node.children?.includes('gitPreviewPushCommits')).length, 1)
+  } finally { env.dispose() }
+})
+
+test('支持单仓与多仓批量同步主分支、展示落后基准提示，双语键完整', async () => {
+  const { deliveryZh, deliveryEn } = await import('../src/client/delivery-i18n.js')
+  const { dictionaries } = await import('../src/client/i18n.js')
+  assert.deepEqual(Object.keys(deliveryZh).sort(), Object.keys(deliveryEn).sort())
+  for (const key of [
+    'gitBaseBehind', 'gitSyncing', 'syncBaseAction', 'syncBaseDefaultAction', 'syncBaseHint',
+    'syncPreflight', 'syncConfirm', 'syncPreviewCommits', 'syncUpToDateHint', 'syncFastForwardHint',
+    'syncMergeHint', 'syncUpToDate', 'syncDoneFastForward', 'syncDoneMerge',
+    'gitProgress.syncBase', 'gitProgress.syncFetch', 'gitProgress.syncSimulate', 'gitProgress.syncMerge',
+  ]) {
+    assert.ok(dictionaries.zh[key] && dictionaries.en[key], `缺失双语键: ${key}`)
+  }
+
+  const ndjsonOf = data => ({
+    ok: true, status: 200, headers: new Headers({ 'content-type': 'application/x-ndjson' }),
+    body: new ReadableStream({
+      start(controller) {
+        controller.enqueue(new TextEncoder().encode(`${JSON.stringify({ type: 'result', data })}\n`))
+        controller.close()
+      },
+    }),
+  })
+
+  const synced = []
+  const env = mountClient({
+    workspaces: [{ workspaceId: 'ws-sync', title: '同步测试', path: '/tmp/ws-sync', sessionIds: ['s-sync'] }],
+    sessions: { 's-sync': { id: 's-sync', displayTitle: 'S', updatedAt: 1, retainedBy: {} } },
+    onFetch: async (url, body) => {
+      if (url !== '/api/dsh-panel/git') return
+      if (body.action === 'status') {
+        return {
+          ok: true, status: 200, json: async () => ({
+            state: 'ready',
+            repositories: [
+              {
+                workspaceId: 'ws-sync', repositoryId: 'api', name: 'api', branch: 'feat/x', dirty: false,
+                ahead: 1, behind: 0, upstream: 'origin/feat/x', mrTarget: 'main',
+                baseBehind: 2, baseTrackingRef: 'origin/main',
+              },
+              {
+                workspaceId: 'ws-sync', repositoryId: 'web', name: 'web', branch: 'feat/x', dirty: false,
+                ahead: 0, behind: 0, upstream: 'origin/feat/x', mrTarget: 'main',
+                baseBehind: 0, baseTrackingRef: 'origin/main',
+              },
+            ],
+          }),
+        }
+      }
+      if (body.action === 'sync-base-preview') {
+        if (body.repositoryId === 'web') {
+          return ndjsonOf({
+            state: 'ready',
+            preview: {
+              remote: 'origin', sourceBranch: 'feat/x', sourceCommit: '1'.repeat(40),
+              baseBranch: 'main', baseCommit: '1'.repeat(40), mode: 'up-to-date',
+              alreadyUpToDate: true, commits: [], commitsTotal: 0, token: 'b'.repeat(64),
+            },
+          })
+        }
+        return ndjsonOf({
+          state: 'ready',
+          preview: {
+            remote: 'origin', sourceBranch: 'feat/x', sourceCommit: '2'.repeat(40),
+            baseBranch: 'main', baseCommit: '3'.repeat(40), mode: 'merge',
+            alreadyUpToDate: false,
+            commits: [{ hash: '3'.repeat(40), shortHash: '3333333', subject: '主分支修复', author: 'Bob', committedAt: new Date().toISOString() }],
+            commitsTotal: 1, token: 'c'.repeat(64),
+          },
+        })
+      }
+      if (body.action === 'sync-base') {
+        synced.push(body)
+        return ndjsonOf({
+          state: 'ready',
+          result: {
+            remote: body.remote, baseBranch: body.baseBranch, sourceBranch: 'feat/x',
+            baseCommit: '33333333', headCommit: '44444444', mode: 'merge', alreadyUpToDate: false,
+          },
+        })
+      }
+    },
+  })
+
+  try {
+    // 会话环境区展示落后基准提示
+    env.renderEnvironment('s-sync')
+    await flushMicrotasks()
+    const envTree = env.renderEnvironment('s-sync')
+    assert.equal(findNodes(envTree, node => node.children?.includes('gitBaseBehind')).length, 1)
+
+    // 打开 Git 面板
+    env.renderOverview()
+    await flushMicrotasks()
+    env.menus.get('dsh-panel').resolve({ key: 'dsh:ws-sync', workspaceId: 'ws-sync' }).find(item => item.id === 'git-panel').run()
+    await flushMicrotasks()
+    let tree = env.renderOverview()
+    assert.equal(findNodes(tree, node => node.children?.includes('gitBaseBehind')).length, 1)
+
+    // 单仓点击同步 main -> 展示预检提交 -> 确认同步
+    await findNodes(tree, node => node.props?.['data-ddw-sync-base'] === 'api')[0].props.onClick({ currentTarget: null })
+    await flushMicrotasks()
+    tree = env.renderOverview()
+    assert.equal(findNodes(tree, node => node.children?.includes('syncPreviewCommits')).length, 1)
+    assert.equal(findNodes(tree, node => node.children?.includes('主分支修复')).length, 1)
+    await findNodes(tree, node => node.type === 'button' && node.children?.includes('syncConfirm'))[0].props.onClick()
+    await flushMicrotasks()
+    assert.equal(synced.length, 1)
+    assert.equal(synced[0].baseBranch, 'main')
+
+    // 批量预检同步主分支：仅 api 需要确认，web 自动跳过
+    tree = env.renderOverview()
+    await findNodes(tree, node => node.props?.['data-ddw-batch'] === 'sync-base-preview')[0].props.onClick()
+    await flushMicrotasks()
+    tree = env.renderOverview()
+    const confirmBatch = findNodes(tree, node => node.props?.['data-ddw-confirm-batch'] === true)[0]
+    assert.ok(confirmBatch)
+    assert.equal(confirmBatch.children.includes('batchConfirmSyncBase'), true)
+    await confirmBatch.props.onClick()
+    await flushMicrotasks()
+    assert.equal(synced.length, 2)
+    assert.equal(synced[1].repositoryId, 'api')
+  } finally { env.dispose() }
+})
+
+test('新建工作区默认勾选从远端获取最新基准，取消勾选时不发送 syncRemoteBase', async () => {
+  const { dictionaries } = await import('../src/client/i18n.js')
+  for (const key of ['syncRemoteBaseLabel', 'syncRemoteBaseHint', 'creatingWorkspaceSync']) {
+    assert.ok(dictionaries.zh[key] && dictionaries.en[key], `缺失双语键: ${key}`)
+  }
+  assert.ok(dictionaries.en['creation.remote_missing'] && dictionaries.en['creation.remote_base_fetch_failed'])
+
+  const repo = { name: 'app', path: '/tmp/app', branches: ['master', 'dev'], suggestedBase: 'master' }
+  const env = mountClient({
+    workspaces: [],
+    onFetch: async (url, body) => {
+      if (url === '/api/dsh-panel/creation') {
+        if (body.action === 'catalog-list') return { ok: true, json: async () => ({ state: 'ready', repositories: [repo] }) }
+        if (body.action === 'inspect') return { ok: true, json: async () => ({ state: 'ready', repository: repo }) }
+        if (body.action === 'create') return { ok: true, json: async () => ({ state: 'ready', workspace: { workspaceId: 'ws-local' } }) }
+      }
+      if (url === '/api/dsh-panel/runtime') return { ok: true, json: async () => ({ state: 'ready', status: 'none', candidates: [] }) }
+    },
+  })
+  try {
+    let tree = env.renderOverview()
+    findNodes(tree, node => node.type === 'button' && node.children?.includes('createWorkspace'))[0].props.onClick({ currentTarget: null })
+    env.renderOverview()
+    await flushMicrotasks()
+    tree = env.renderOverview()
+    findNodes(tree, node => node.type === 'button' && node.children?.includes('catalogSelect'))[0].props.onClick()
+    await flushMicrotasks()
+    tree = env.renderOverview()
+
+    const checkbox = findNodes(tree, node => node.props?.['data-ddw-sync-remote-base'] === true)[0]
+    assert.equal(checkbox.props.checked, true)
+    checkbox.props.onChange({ target: { checked: false } })
+    findNodes(tree, node => node.type === 'input' && node.props.name === 'workspaceName')[0].props.onChange({ target: { value: '离线需求' } })
+    findNodes(tree, node => node.type === 'input' && node.props.placeholder === 'sharedBranchExample')[0].props.onChange({ target: { value: 'feat/local' } })
+    tree = env.renderOverview()
+    findNodes(tree, node => node.type === 'form')[0].props.onSubmit({ preventDefault() {} })
+    await flushMicrotasks()
+
+    const createReq = env.fetchLog.find(item => item.url === '/api/dsh-panel/creation' && item.body.action === 'create')
+    assert.equal('syncRemoteBase' in createReq.body, false)
   } finally { env.dispose() }
 })

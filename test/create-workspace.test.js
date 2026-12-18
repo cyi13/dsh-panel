@@ -651,3 +651,64 @@ test('任一原始仓库不可定位或不再是同 Git 的非裸顶层时不返
   await fs.rename(broken, join(parent, 'moved-repository'))
   await assert.rejects(inspectWorkspaceCopy(root, path), expected('copy_repository_unavailable', [], { repository: checkout }))
 })
+
+test('开启 syncRemoteBase 时从远端最新基准切出分支且不修改原仓库本地分支，无远端或拉取失败明确拒绝', async t => {
+  const parent = await fixture(t)
+  const root = join(parent, 'workspaces')
+  const bare = join(parent, 'origin.git')
+  const gitLocal = (cwd, ...args) => {
+    const env = Object.fromEntries(Object.entries(process.env).filter(([name]) => !/^GIT_/i.test(name)))
+    Object.assign(env, { GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: devNull })
+    return execFileSync('git', ['-C', cwd, '-c', 'user.name=Fixture', '-c', 'user.email=fixture@localhost', ...args], {
+      env, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'],
+    }).trimEnd()
+  }
+  await fs.mkdir(bare)
+  gitLocal(bare, 'init', '--quiet', '--bare', '--initial-branch=main')
+
+  const source = await repo(parent, 'app')
+  gitLocal(source, 'remote', 'add', 'origin', bare)
+  gitLocal(source, 'push', '--quiet', 'origin', 'main')
+  const localMainBefore = git(source, 'rev-parse', 'refs/heads/main')
+
+  // 另一个克隆推进远端 main，原仓库本地 main 保持旧提交
+  const peer = join(parent, 'peer')
+  gitLocal(parent, 'clone', '--quiet', '--branch=main', bare, peer)
+  await fs.writeFile(join(peer, 'remote-latest.txt'), 'from remote main\n')
+  gitLocal(peer, 'add', 'remote-latest.txt')
+  gitLocal(peer, 'commit', '--quiet', '-m', 'remote advance')
+  gitLocal(peer, 'push', '--quiet', 'origin', 'main')
+  const remoteMainHead = git(bare, 'rev-parse', 'main')
+  assert.notEqual(remoteMainHead, localMainBefore)
+
+  // 开启 syncRemoteBase：新分支直接从 remoteMainHead 切出，原仓库本地 main 不变
+  const created = await createWorkspace({
+    root, name: '远端最新基准', syncRemoteBase: true,
+    repositories: [{ path: source, base: 'main', branch: 'feature/from-remote' }],
+    publish: async () => 'ws-remote-base',
+  })
+  const checkout = join(created.path, 'app')
+  assert.equal(git(checkout, 'rev-parse', 'HEAD'), remoteMainHead)
+  assert.equal(await fs.readFile(join(checkout, 'remote-latest.txt'), 'utf8'), 'from remote main\n')
+  assert.equal(git(source, 'rev-parse', 'refs/heads/main'), localMainBefore, '不能修改原仓库本地 main 指针')
+  assert.equal(git(source, 'rev-parse', 'refs/remotes/origin/main'), remoteMainHead, '应同步更新 origin/main 跟踪引用')
+
+  // 远端不存在所选分支时明确报错且不产生目录残留
+  git(source, 'branch', 'local-only-base', 'main')
+  const beforeEntries = await fs.readdir(root)
+  await assert.rejects(createWorkspace({
+    root, name: '远端无该分支', syncRemoteBase: true,
+    repositories: [{ path: source, base: 'local-only-base', branch: 'feature/fail-remote' }],
+    publish: async () => assert.fail('不应登记'),
+  }), expected('remote_base_fetch_failed', [], { repository: source, field: 'base' }))
+  assert.deepEqual(await fs.readdir(root), beforeEntries)
+
+  // 纯本地无远端仓库开启 syncRemoteBase 时明确拒绝，不静默回落本地分支
+  const offline = await repo(parent, 'offline')
+  await assert.rejects(createWorkspace({
+    root, name: '纯本地仓库', syncRemoteBase: true,
+    repositories: [{ path: offline, base: 'main', branch: 'feature/offline' }],
+    publish: async () => assert.fail('不应登记'),
+  }), expected('remote_missing', [], { repository: offline, field: 'base' }))
+  assert.deepEqual(await fs.readdir(root), beforeEntries)
+})

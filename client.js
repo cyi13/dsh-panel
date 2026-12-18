@@ -390,10 +390,10 @@ var __dshPanelPlugin = (() => {
   var import_react8 = __toESM(require_react(), 1);
 
   // src/client/environment.css
-  var environment_default = ".ddw-environment { display: grid; min-width: 0; gap: 8px; padding: 2px 6px 4px; color: var(--dsw-alias-label-secondary); font-size: 12px; line-height: 1.5; overflow-wrap: anywhere; }\n.ddw-environment ul { display: grid; gap: 6px; list-style: none; margin: 0; padding: 0; }\n.ddw-environment li, .ddw-env-actions, .ddw-env-flags { display: flex; align-items: center; flex-wrap: wrap; gap: 2px 8px; }\n.ddw-environment strong { color: var(--dsw-alias-label-primary); font-weight: 550; }\n.ddw-env-head, .ddw-env-head > span, .ddw-env-branch, .ddw-environment button { display: flex; align-items: center; gap: 4px; }\n.ddw-env-head { justify-content: space-between; }\n.ddw-env-head progress { width: 32px; height: 4px; accent-color: var(--dsw-alias-brand-primary); }\n.ddw-environment svg { flex: none; }\n.ddw-env-flags { flex-basis: 100%; font-size: 11px; }\n.ddw-env-dirty { color: var(--dsw-alias-state-warn-primary); }\n.ddw-env-error { color: var(--dsw-alias-state-error-primary); }\n.ddw-environment button { border: 0; border-radius: 6px; background: transparent; padding: 5px; color: inherit; font: inherit; cursor: pointer; }\n.ddw-env-actions { gap: 6px; }\n.ddw-env-actions button { border: 1px solid var(--dsw-alias-border-l1); color: var(--dsw-alias-label-primary); padding: 4px 7px; }\n.ddw-environment button:hover:not(:disabled) { background: var(--dsw-alias-bg-layer-2); }\n.ddw-environment button:focus-visible { outline: 2px solid var(--dsw-alias-brand-primary); outline-offset: 1px; }\n.ddw-environment button:disabled { opacity: .6; cursor: wait; }\n.ddw-env-dialog { display: contents; color: var(--dsw-alias-label-primary); }\n.ddw-runtime { display: grid; gap: 6px; padding-top: 8px; margin-top: 4px; border-top: 1px solid var(--dsw-alias-border-l1); }\n.ddw-runtime-title, .ddw-runtime-meta { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 8px; }\n.ddw-runtime-meta { font-size: 11px; }\n.ddw-runtime-badge { display: inline-flex; align-items: center; gap: 4px; padding: 1px 7px; border-radius: 999px; font-size: 11px; font-weight: 500; background: var(--dsw-alias-bg-layer-2); color: var(--dsw-alias-label-secondary); }\n.ddw-runtime-state-running { color: var(--dsw-alias-state-success-primary, #22c55e); background: color-mix(in srgb, var(--dsw-alias-state-success-primary, #22c55e) 12%, transparent); }\n.ddw-runtime-state-starting { color: var(--dsw-alias-brand-primary); background: color-mix(in srgb, var(--dsw-alias-brand-primary) 12%, transparent); }\n.ddw-runtime-state-failed, .ddw-runtime-state-unavailable { color: var(--dsw-alias-state-error-primary); background: color-mix(in srgb, var(--dsw-alias-state-error-primary) 12%, transparent); }\n.ddw-runtime-reachable { color: var(--dsw-alias-state-success-primary, #15803d); }\n.ddw-runtime-note, .ddw-runtime-project { margin: 0; font-size: 11px; }\n.ddw-runtime-error { display: grid; gap: 4px; padding: 6px 8px; border-radius: 6px; background: var(--dsw-alias-bg-layer-2); }\n.ddw-runtime-error p { margin: 0; }\n.ddw-runtime-detail { margin: 0; padding: 6px; max-height: 120px; overflow: auto; font-size: 11px; line-height: 1.4; border-radius: 4px; background: var(--dsw-alias-bg-base); white-space: pre-wrap; word-break: break-all; }\n.ddw-runtime-link { display: inline-flex; align-items: center; gap: 4px; border: 1px solid var(--dsw-alias-border-l1); border-radius: 6px; padding: 4px 7px; color: var(--dsw-alias-label-primary); text-decoration: none; font: inherit; }\n.ddw-runtime-link:hover { background: var(--dsw-alias-bg-layer-2); }\n.ddw-runtime-confirm, .ddw-runtime-bind-panel { display: grid; gap: 6px; padding: 8px; border-radius: 6px; border: 1px solid var(--dsw-alias-border-l1); background: var(--dsw-alias-bg-layer-2); }\n.ddw-runtime-confirm p { margin: 0; font-size: 11px; }\n.ddw-runtime-danger { border-color: var(--dsw-alias-state-error-primary) !important; color: var(--dsw-alias-state-error-primary) !important; }\n.ddw-runtime-bind-form { display: grid; gap: 6px; }\n.ddw-runtime-bind-form label { display: grid; gap: 3px; font-size: 11px; }\n.ddw-runtime-bind-form :is(select, input) { padding: 4px 6px; border-radius: 6px; border: 1px solid var(--dsw-alias-border-l1); background: var(--dsw-alias-bg-base); color: var(--dsw-alias-label-primary); font: inherit; }\n.ddw-runtime-mounts { display: grid; gap: 4px; }\n.ddw-runtime-mounts li { justify-content: space-between; font-size: 11px; }\n.ddw-runtime-mount-name { color: var(--dsw-alias-label-primary); font-weight: 500; }\n.ddw-runtime-tag { padding: 1px 5px; border-radius: 4px; border: 1px solid var(--dsw-alias-border-l1); font-size: 10px; }\n.ddw-runtime-tag-wt { border-color: var(--dsw-alias-brand-primary); color: var(--dsw-alias-brand-primary); }\n";
+  var environment_default = ".ddw-environment { display: grid; min-width: 0; gap: 8px; padding: 2px 6px 4px; color: var(--dsw-alias-label-secondary); font-size: 12px; line-height: 1.5; overflow-wrap: anywhere; }\n.ddw-environment ul { display: grid; gap: 6px; list-style: none; margin: 0; padding: 0; }\n.ddw-environment li, .ddw-env-actions, .ddw-env-flags { display: flex; align-items: center; flex-wrap: wrap; gap: 2px 8px; }\n.ddw-environment strong { color: var(--dsw-alias-label-primary); font-weight: 550; }\n.ddw-env-head, .ddw-env-head > span, .ddw-env-branch, .ddw-environment button { display: flex; align-items: center; gap: 4px; }\n.ddw-env-head { justify-content: space-between; }\n.ddw-env-head progress { width: 32px; height: 4px; accent-color: var(--dsw-alias-brand-primary); }\n.ddw-environment svg { flex: none; }\n.ddw-env-flags { flex-basis: 100%; font-size: 11px; }\n.ddw-env-commit { display: flex; align-items: baseline; gap: 5px; flex-basis: 100%; min-width: 0; font-size: 11px; color: var(--dsw-alias-label-secondary); }\n.ddw-env-commit code { flex: none; font-family: var(--dsw-alias-font-mono, ui-monospace, SFMono-Regular, Menlo, monospace); font-size: 10.5px; padding: 0 4px; border-radius: 4px; background: var(--dsw-alias-bg-layer-2); color: var(--dsw-alias-label-primary); }\n.ddw-env-commit-subject { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }\n.ddw-env-commit time { flex: none; font-variant-numeric: tabular-nums; opacity: .85; }\n.ddw-env-dirty { color: var(--dsw-alias-state-warn-primary); }\n.ddw-env-error { color: var(--dsw-alias-state-error-primary); }\n.ddw-environment button { border: 0; border-radius: 6px; background: transparent; padding: 5px; color: inherit; font: inherit; cursor: pointer; }\n.ddw-env-actions { gap: 6px; }\n.ddw-env-actions button { border: 1px solid var(--dsw-alias-border-l1); color: var(--dsw-alias-label-primary); padding: 4px 7px; }\n.ddw-environment button:hover:not(:disabled) { background: var(--dsw-alias-bg-layer-2); }\n.ddw-environment button:focus-visible { outline: 2px solid var(--dsw-alias-brand-primary); outline-offset: 1px; }\n.ddw-environment button:disabled { opacity: .6; cursor: wait; }\n.ddw-env-dialog { display: contents; color: var(--dsw-alias-label-primary); }\n.ddw-runtime { display: grid; gap: 6px; padding-top: 8px; margin-top: 4px; border-top: 1px solid var(--dsw-alias-border-l1); }\n.ddw-runtime-title, .ddw-runtime-meta { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 8px; }\n.ddw-runtime-meta { font-size: 11px; }\n.ddw-runtime-badge { display: inline-flex; align-items: center; gap: 4px; padding: 1px 7px; border-radius: 999px; font-size: 11px; font-weight: 500; background: var(--dsw-alias-bg-layer-2); color: var(--dsw-alias-label-secondary); }\n.ddw-runtime-state-running { color: var(--dsw-alias-state-success-primary, #22c55e); background: color-mix(in srgb, var(--dsw-alias-state-success-primary, #22c55e) 12%, transparent); }\n.ddw-runtime-state-starting { color: var(--dsw-alias-brand-primary); background: color-mix(in srgb, var(--dsw-alias-brand-primary) 12%, transparent); }\n.ddw-runtime-state-failed, .ddw-runtime-state-unavailable { color: var(--dsw-alias-state-error-primary); background: color-mix(in srgb, var(--dsw-alias-state-error-primary) 12%, transparent); }\n.ddw-runtime-reachable { color: var(--dsw-alias-state-success-primary, #15803d); }\n.ddw-runtime-note, .ddw-runtime-project { margin: 0; font-size: 11px; }\n.ddw-runtime-error { display: grid; gap: 4px; padding: 6px 8px; border-radius: 6px; background: var(--dsw-alias-bg-layer-2); }\n.ddw-runtime-error p { margin: 0; }\n.ddw-runtime-detail { margin: 0; padding: 6px; max-height: 120px; overflow: auto; font-size: 11px; line-height: 1.4; border-radius: 4px; background: var(--dsw-alias-bg-base); white-space: pre-wrap; word-break: break-all; }\n.ddw-runtime-link { display: inline-flex; align-items: center; gap: 4px; border: 1px solid var(--dsw-alias-border-l1); border-radius: 6px; padding: 4px 7px; color: var(--dsw-alias-label-primary); text-decoration: none; font: inherit; }\n.ddw-runtime-link:hover { background: var(--dsw-alias-bg-layer-2); }\n.ddw-runtime-confirm, .ddw-runtime-bind-panel { display: grid; gap: 6px; padding: 8px; border-radius: 6px; border: 1px solid var(--dsw-alias-border-l1); background: var(--dsw-alias-bg-layer-2); }\n.ddw-runtime-confirm p { margin: 0; font-size: 11px; }\n.ddw-runtime-danger { border-color: var(--dsw-alias-state-error-primary) !important; color: var(--dsw-alias-state-error-primary) !important; }\n.ddw-runtime-bind-form { display: grid; gap: 6px; }\n.ddw-runtime-bind-form label { display: grid; gap: 3px; font-size: 11px; }\n.ddw-runtime-bind-form :is(select, input) { padding: 4px 6px; border-radius: 6px; border: 1px solid var(--dsw-alias-border-l1); background: var(--dsw-alias-bg-base); color: var(--dsw-alias-label-primary); font: inherit; }\n.ddw-runtime-mounts { display: grid; gap: 4px; }\n.ddw-runtime-mounts li { justify-content: space-between; font-size: 11px; }\n.ddw-runtime-mount-name { color: var(--dsw-alias-label-primary); font-weight: 500; }\n.ddw-runtime-tag { padding: 1px 5px; border-radius: 4px; border: 1px solid var(--dsw-alias-border-l1); font-size: 10px; }\n.ddw-runtime-tag-wt { border-color: var(--dsw-alias-brand-primary); color: var(--dsw-alias-brand-primary); }\n";
 
   // src/client/git-panel.js
-  var import_react5 = __toESM(require_react(), 1);
+  var import_react6 = __toESM(require_react(), 1);
 
   // src/client/delivery.js
   var import_react3 = __toESM(require_react(), 1);
@@ -414,6 +414,12 @@ var __dshPanelPlugin = (() => {
     }
     if (data.preview) {
       const p = data.preview;
+      if (action === "sync-base-preview") {
+        const modeLabel = p.alreadyUpToDate ? t("syncAlreadyLatest") : t(p.mode === "fast-forward" ? "syncModeFastForward" : "syncModeMerge");
+        const countLabel = !p.alreadyUpToDate && p.commitsTotal > 0 ? t("syncCommitCount", { n: p.commitsTotal }) : "";
+        const text2 = [`${p.remote}/${p.baseBranch} \xB7 ${p.baseCommit.slice(0, 8)} \u2192 ${p.sourceBranch}`, modeLabel, countLabel].filter(Boolean).join(" \xB7 ");
+        return { text: text2, preview: p.alreadyUpToDate ? void 0 : p, tone: p.alreadyUpToDate ? "skipped" : "ok" };
+      }
       const merge = action === "merge-preview";
       if (merge && typeof p.alreadyUpToDate !== "boolean") return { tone: "error", text: t("simulationMissing") };
       const details = merge ? [t(p.alreadyUpToDate ? "noMerge" : "simulated"), p.dirty && t("localOnly")] : [
@@ -426,6 +432,17 @@ var __dshPanelPlugin = (() => {
     }
     const r = data.result;
     if (action === "fetch") return { tone: "ok", text: t("gitFetched", { remote: r.remote }) };
+    if (action === "sync-base") {
+      return {
+        tone: r.alreadyUpToDate ? "skipped" : "ok",
+        text: r.alreadyUpToDate ? t("syncUpToDate", { remote: r.remote, branch: r.baseBranch }) : t(r.mode === "fast-forward" ? "syncDoneFastForward" : "syncDoneMerge", {
+          remote: r.remote,
+          base: r.baseBranch,
+          source: r.sourceBranch,
+          commit: r.headCommit
+        })
+      };
+    }
     if (action === "push") return {
       tone: r.upstreamError ? "warn" : "ok",
       text: [t("gitPushed", { remote: r.remote, branch: r.targetBranch }), r.upstreamError].filter(Boolean).join(" \xB7 ")
@@ -465,7 +482,7 @@ var __dshPanelPlugin = (() => {
     const running = busy?.action === "batch";
     const locked = Boolean(busy) || loading;
     const rows = round?.rows ?? [];
-    const isPreview = round?.action === "push-preview" || round?.action === "merge-preview";
+    const isPreview = round?.action === "push-preview" || round?.action === "merge-preview" || round?.action === "sync-base-preview";
     const stale = (isPreview || round?.action === "delivery-status") && (round.source !== repositories || round.action === "merge-preview" && target !== round.target);
     const currentCopy = copy && copy.source === repositories && copy.target === target && copy.excluded === excluded;
     const confirmed = isPreview && !stale ? rows.filter((row) => row.preview && !excluded.has(row.id)) : [];
@@ -476,7 +493,7 @@ var __dshPanelPlugin = (() => {
     }
     async function run(action) {
       if (locked) return;
-      const writing = action === "push" || action === "merge";
+      const writing = action === "push" || action === "merge" || action === "sync-base";
       const queue = writing ? confirmed : selected.map((repo) => ({ id: repo.repositoryId, label: repositoryLabel(repo), repo }));
       if (!queue.length) return;
       const current = {
@@ -507,6 +524,7 @@ var __dshPanelPlugin = (() => {
           current.name = label;
           const args = { action, workspaceId, repositoryId: id };
           if (writing) Object.assign(args, { remote: preview.remote, token: preview.token });
+          if (action === "sync-base") args.baseBranch = preview.baseBranch;
           if (action === "merge" || action === "merge-preview") args.targetBranch = target;
           if (action === "merge-preview") args.simulate = true;
           if (action === "delivery-status") args.expectedBranch = repo.branch;
@@ -589,6 +607,7 @@ var __dshPanelPlugin = (() => {
         "div",
         { className: "ddw-actions" },
         button("fetch", t("batchFetch")),
+        button("sync-base-preview", t("batchSyncBase")),
         button("push-preview", t("batchPush")),
         button("merge-preview", t("batchMerge", { branch: target })),
         button("delivery-status", t("checkDelivery")),
@@ -629,10 +648,11 @@ var __dshPanelPlugin = (() => {
             disabled: locked,
             "data-ddw-confirm-batch": true,
             onClick: () => {
-              void run(round.action === "push-preview" ? "push" : "merge");
+              const next = round.action === "push-preview" ? "push" : round.action === "sync-base-preview" ? "sync-base" : "merge";
+              void run(next);
             }
           },
-          t(round.action === "push-preview" ? "batchConfirmPush" : "batchConfirmMerge", { n: confirmed.length })
+          t(round.action === "push-preview" ? "batchConfirmPush" : round.action === "sync-base-preview" ? "batchConfirmSyncBase" : "batchConfirmMerge", { n: confirmed.length })
         )
       )
     );
@@ -640,7 +660,7 @@ var __dshPanelPlugin = (() => {
 
   // src/client/git-history.js
   var import_react4 = __toESM(require_react(), 1);
-  var actions = /* @__PURE__ */ new Map([["fetch", "gitFetch"], ["push", "gitPush"], ["merge", "historyMerge"], ["mr-open-or-create", "mrOpenOrCreate"]]);
+  var actions = /* @__PURE__ */ new Map([["fetch", "gitFetch"], ["sync-base", "historySyncBase"], ["push", "gitPush"], ["merge", "historyMerge"], ["mr-open-or-create", "mrOpenOrCreate"]]);
   var outcomes = ["ok", "partial", "failed", "unknown", "created", "found", "unchanged"];
   function readHistory(key) {
     const raw = window.localStorage.getItem(key);
@@ -654,7 +674,7 @@ var __dshPanelPlugin = (() => {
     if (!actions.has(action) || data.preview || data.state === "choose-remote") return null;
     const { result, mr } = data;
     const outcome = data.state !== "ready" ? ["network", "response", "cancelled"].includes(data.code) ? "unknown" : "failed" : mr ? mr.created ? "created" : "found" : result.upstreamError ? "partial" : result.alreadyUpToDate ? "unchanged" : "ok";
-    const detail = mr ? `!${mr.iid} \u2192 ${mr.target}` : result ? [result.remote, result.targetBranch].filter(Boolean).join("/") : "";
+    const detail = mr ? `!${mr.iid} \u2192 ${mr.target}` : action === "sync-base" && result ? `${[result.remote, result.baseBranch].filter(Boolean).join("/")} \u2192 ${result.sourceBranch}` : result ? [result.remote, result.targetBranch].filter(Boolean).join("/") : "";
     return { time: Date.now(), action, name, outcome, detail };
   }
   function useGitHistory(workspaceId) {
@@ -702,6 +722,105 @@ var __dshPanelPlugin = (() => {
     );
   }
 
+  // src/client/git-status.js
+  var import_react5 = __toESM(require_react(), 1);
+  function readStoredTarget(workspaceId) {
+    try {
+      return window.localStorage.getItem(gitTargetKey(workspaceId))?.trim() || "test";
+    } catch {
+      return "test";
+    }
+  }
+  function formatChangeSummary(changes, t) {
+    if (!changes) return "";
+    return [
+      changes.conflicted > 0 && t("gitConflictedCount", { n: changes.conflicted }),
+      changes.staged > 0 && t("gitStagedCount", { n: changes.staged }),
+      changes.unstaged > 0 && t("gitUnstagedCount", { n: changes.unstaged }),
+      changes.untracked > 0 && t("gitUntrackedCount", { n: changes.untracked })
+    ].filter(Boolean).join(" \xB7 ");
+  }
+  function formatCommitTime(iso, t, now = Date.now()) {
+    if (!iso) return "";
+    const at = Date.parse(iso);
+    if (!Number.isFinite(at)) return "";
+    const minutes = Math.max(0, Math.floor((now - at) / 6e4));
+    if (minutes < 1) return t("recentTime.now");
+    if (minutes < 60) return t("recentTime.minutes", { n: minutes });
+    if (minutes < 24 * 60) return t("recentTime.hours", { n: Math.floor(minutes / 60) });
+    const days = Math.floor(minutes / (24 * 60));
+    if (days < 30) return t("recentTime.days", { n: days });
+    if (days < 365) return t("recentTime.months", { n: Math.floor(days / 30) });
+    return t("recentTime.years", { n: Math.floor(days / 365) });
+  }
+  async function readStatuses(workspaceId, signal, fresh = true, targetBranch) {
+    const payload = { action: "status", workspaceId, fresh };
+    if (workspaceId && targetBranch) payload.targetBranch = targetBranch;
+    const response = await fetch(gitRoute, {
+      method: "POST",
+      credentials: "same-origin",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+      signal
+    });
+    const data = response.ok && await response.json();
+    if (data?.state !== "ready" || !Array.isArray(data.repositories)) throw new Error("Git status unavailable");
+    return workspaceId ? data.repositories.filter((item) => item.workspaceId === workspaceId) : data.repositories;
+  }
+  function useBoardGit(workspaces, ready) {
+    const [states, setStates] = (0, import_react5.useState)(() => /* @__PURE__ */ new Map());
+    const requests = (0, import_react5.useRef)(/* @__PURE__ */ new Map());
+    const paths = (0, import_react5.useRef)(null);
+    const registryKey = JSON.stringify(workspaces.map(({ workspaceId, path }) => [workspaceId, path]));
+    async function refresh(workspaceId, fresh = true, targetBranch) {
+      const ids = workspaceId ? [workspaceId] : workspaces.map((item) => item.workspaceId);
+      if (!ids.length) return;
+      const request = new AbortController();
+      requests.current.get(workspaceId)?.abort();
+      requests.current.set(workspaceId, request);
+      setStates((previous) => {
+        const next = new Map(previous);
+        for (const id of ids) next.set(id, { rows: previous.get(id)?.rows, loading: true, request });
+        return next;
+      });
+      let rows;
+      try {
+        rows = await readStatuses(workspaceId, request.signal, fresh, targetBranch);
+      } catch {
+        if (request.signal.aborted) return;
+      }
+      if (request.signal.aborted) return;
+      requests.current.delete(workspaceId);
+      const groups = new Map(ids.map((id) => [id, []]));
+      for (const row of rows ?? []) groups.get(row.workspaceId)?.push(row);
+      setStates((previous) => {
+        const next = new Map(previous);
+        for (const id of ids) {
+          if (previous.get(id)?.request === request) next.set(id, rows ? { rows: groups.get(id) } : { error: true });
+        }
+        return next;
+      });
+    }
+    (0, import_react5.useEffect)(() => () => {
+      for (const request of requests.current.values()) request.abort();
+      requests.current.clear();
+      paths.current = null;
+    }, []);
+    (0, import_react5.useEffect)(() => {
+      if (!ready) return;
+      const old = paths.current;
+      const current = new Map(workspaces.map((item) => [item.workspaceId, item.path]));
+      paths.current = current;
+      if (!old) {
+        void refresh(void 0, false);
+        return;
+      }
+      setStates((previous) => new Map([...previous].filter(([id]) => current.has(id) && current.get(id) === old.get(id))));
+      for (const [id, path] of current) if (path !== old.get(id)) void refresh(id);
+    }, [ready, registryKey]);
+    return { states, refresh, loading: [...states.values()].some((entry) => entry.loading) };
+  }
+
   // src/client/git-panel.js
   var progressType = "application/x-ndjson";
   var incompleteResponse = { state: "error", code: "response" };
@@ -742,56 +861,401 @@ var __dshPanelPlugin = (() => {
       return { state: "error", code: "network" };
     }
   }
+  async function gitReadRequest(body, signal) {
+    try {
+      const response = await fetch(gitRoute, {
+        method: "POST",
+        credentials: "same-origin",
+        headers: { "Content-Type": "application/json", Accept: "application/json" },
+        body: JSON.stringify(body),
+        signal
+      });
+      const data = await response.json().catch(() => null);
+      if (!response.ok) return data?.state === "error" ? data : incompleteResponse;
+      return data?.state === "ready" ? data : incompleteResponse;
+    } catch (error) {
+      if (error?.name === "AbortError" || signal?.aborted) return { state: "aborted" };
+      return { state: "error", code: "network" };
+    }
+  }
+  function CopyButton({ value, label, copiedLabel, children, className = "ddw-git-copy" }) {
+    const [copied, setCopied] = (0, import_react6.useState)(false);
+    const timerRef = (0, import_react6.useRef)(null);
+    (0, import_react6.useEffect)(() => () => {
+      if (timerRef.current) clearTimeout(timerRef.current);
+    }, []);
+    async function copy(event) {
+      event.stopPropagation();
+      try {
+        await navigator.clipboard?.writeText?.(value);
+        setCopied(true);
+        if (timerRef.current) clearTimeout(timerRef.current);
+        timerRef.current = setTimeout(() => setCopied(false), 1500);
+      } catch {
+      }
+    }
+    const title = copied ? copiedLabel : label;
+    return (0, import_react6.createElement)(
+      "button",
+      {
+        type: "button",
+        className,
+        title,
+        "aria-label": title,
+        onClick: copy
+      },
+      children ?? (0, import_react6.createElement)(Icon, { name: copied ? "check" : "copy", size: 12 }),
+      children && (0, import_react6.createElement)(Icon, { name: copied ? "check" : "copy", size: 11 })
+    );
+  }
+  function CommitSummaryLine({ commit, t, copyLabel, copiedLabel }) {
+    const age = formatCommitTime(commit.committedAt, t);
+    const detailTitle = [commit.hash, commit.subject, commit.author, commit.committedAt].filter(Boolean).join(" \xB7 ");
+    return (0, import_react6.createElement)(
+      "div",
+      { className: "ddw-git-commit-line", title: detailTitle },
+      (0, import_react6.createElement)(CopyButton, {
+        value: commit.shortHash,
+        label: copyLabel,
+        copiedLabel,
+        className: "ddw-git-hash-btn"
+      }, (0, import_react6.createElement)("code", null, commit.shortHash)),
+      (0, import_react6.createElement)("span", { className: "ddw-git-commit-subject" }, commit.subject || t("gitNoSubject")),
+      commit.author && (0, import_react6.createElement)("span", { className: "ddw-meta ddw-git-commit-author" }, commit.author),
+      age && (0, import_react6.createElement)("time", { className: "ddw-meta ddw-git-commit-time", dateTime: commit.committedAt }, age)
+    );
+  }
+  function PreviewCommits({ preview, kind, t }) {
+    const isPush = kind === "push";
+    const isSync = kind === "sync";
+    const { commits, commitsTotal, headCommit } = preview;
+    if (Array.isArray(commits)) {
+      if (commits.length === 0) {
+        return (0, import_react6.createElement)(
+          "p",
+          { className: "ddw-meta ddw-git-preview-empty" },
+          t(isSync ? "syncUpToDateHint" : isPush ? "gitPreviewNoNewCommits" : "mergePreviewUpToDate")
+        );
+      }
+      const total = commitsTotal ?? commits.length;
+      const titleKey = isSync ? "syncPreviewCommits" : isPush ? "gitPreviewPushCommits" : "gitPreviewMergeCommits";
+      return (0, import_react6.createElement)(
+        "div",
+        { className: "ddw-git-preview-commits" },
+        (0, import_react6.createElement)(
+          "div",
+          { className: "ddw-git-preview-commits-head" },
+          (0, import_react6.createElement)("span", { className: "ddw-meta" }, t(titleKey, { n: total })),
+          total > commits.length && (0, import_react6.createElement)(
+            "span",
+            { className: "ddw-meta" },
+            t("gitPreviewCommitsCapped", { shown: commits.length, total })
+          )
+        ),
+        (0, import_react6.createElement)("ul", { className: "ddw-git-commit-ul" }, ...commits.map((commit) => {
+          const age = formatCommitTime(commit.committedAt, t);
+          return (0, import_react6.createElement)(
+            "li",
+            { key: commit.hash, className: "ddw-git-commit-row" },
+            (0, import_react6.createElement)("code", { title: commit.hash }, commit.shortHash),
+            (0, import_react6.createElement)("span", { className: "ddw-git-commit-subject", title: commit.subject }, commit.subject || t("gitNoSubject")),
+            commit.author && (0, import_react6.createElement)("span", { className: "ddw-meta" }, commit.author),
+            age && (0, import_react6.createElement)("time", { className: "ddw-meta", dateTime: commit.committedAt }, age)
+          );
+        }))
+      );
+    }
+    if (!headCommit && (isPush || isSync)) return null;
+    return (0, import_react6.createElement)(
+      "div",
+      { className: "ddw-git-preview-commits" },
+      headCommit && (0, import_react6.createElement)(CommitSummaryLine, {
+        commit: headCommit,
+        t,
+        copyLabel: t("gitCopyHash"),
+        copiedLabel: t("gitCopied")
+      }),
+      !isPush && !isSync && commits === null && (0, import_react6.createElement)("p", { className: "ddw-meta ddw-git-preview-empty" }, t("mergePreviewTargetNotLocal"))
+    );
+  }
+  function CommitFilesList({ workspaceId, repositoryId, hash, cache, onLoaded, t }) {
+    const entry = cache[hash];
+    (0, import_react6.useEffect)(() => {
+      if (entry) return;
+      const controller = new AbortController();
+      onLoaded(hash, { state: "loading" });
+      void gitReadRequest({ action: "commit-files", workspaceId, repositoryId, commit: hash }, controller.signal).then((data) => {
+        if (controller.signal.aborted || data.state === "aborted") return;
+        if (data.state === "ready") onLoaded(hash, { state: "ready", files: data.files ?? [] });
+        else onLoaded(hash, { state: "error", message: data.message || t("gitCommitFilesFailed") });
+      });
+      return () => controller.abort();
+    }, [workspaceId, repositoryId, hash, entry]);
+    if (!entry || entry.state === "loading") {
+      return (0, import_react6.createElement)("p", { className: "ddw-meta ddw-git-substatus", role: "status" }, t("gitLoadingFiles"));
+    }
+    if (entry.state === "error") {
+      return (0, import_react6.createElement)("p", { className: "ddw-error ddw-git-substatus", role: "alert" }, entry.message);
+    }
+    if (!entry.files.length) {
+      return (0, import_react6.createElement)("p", { className: "ddw-meta ddw-git-substatus" }, t("gitCommitNoFiles"));
+    }
+    return (0, import_react6.createElement)("ul", { className: "ddw-git-file-list ddw-git-commit-files" }, ...entry.files.map((file, index) => (0, import_react6.createElement)(
+      "li",
+      { key: `${file.path}:${index}`, className: "ddw-git-file-row" },
+      (0, import_react6.createElement)("span", { className: `ddw-git-file-badge ddw-git-status-${file.status.toLowerCase()}` }, file.status),
+      (0, import_react6.createElement)(
+        "span",
+        { className: "ddw-git-file-path", title: file.origPath ? `${file.origPath} \u2192 ${file.path}` : file.path },
+        file.origPath ? `${file.origPath} \u2192 ${file.path}` : file.path
+      ),
+      file.binary ? (0, import_react6.createElement)("span", { className: "ddw-meta ddw-git-file-stat" }, t("gitBinaryFile")) : (0, import_react6.createElement)(
+        "span",
+        { className: "ddw-git-file-stat" },
+        file.additions > 0 && (0, import_react6.createElement)("span", { className: "ddw-git-stat-add" }, `+${file.additions}`),
+        file.deletions > 0 && (0, import_react6.createElement)("span", { className: "ddw-git-stat-del" }, `-${file.deletions}`)
+      )
+    )));
+  }
+  function RepoCommitsView({ workspaceId, repository, t }) {
+    const { repositoryId } = repository;
+    const refreshKey = `${repository.branch ?? ""}:${repository.headCommit?.hash ?? ""}:${repository.ahead ?? ""}:${repository.behind ?? ""}`;
+    const [state, setState] = (0, import_react6.useState)({ status: "loading" });
+    const [tab, setTab] = (0, import_react6.useState)("recent");
+    const [expanded, setExpanded] = (0, import_react6.useState)(() => /* @__PURE__ */ new Set());
+    const [filesCache, setFilesCache] = (0, import_react6.useState)({});
+    (0, import_react6.useEffect)(() => {
+      const controller = new AbortController();
+      setState({ status: "loading" });
+      void gitReadRequest({ action: "commits", workspaceId, repositoryId, limit: 20 }, controller.signal).then((data) => {
+        if (controller.signal.aborted || data.state === "aborted") return;
+        if (data.state === "ready") setState({ status: "ready", data });
+        else setState({ status: "error", message: data.message || t("gitCommitsFailed") });
+      });
+      return () => controller.abort();
+    }, [workspaceId, repositoryId, refreshKey]);
+    function toggleCommit(hash) {
+      setExpanded((previous) => {
+        const next = new Set(previous);
+        if (next.has(hash)) next.delete(hash);
+        else next.add(hash);
+        return next;
+      });
+    }
+    function cacheFiles(hash, value) {
+      setFilesCache((previous) => ({ ...previous, [hash]: value }));
+    }
+    if (state.status === "loading") {
+      return (0, import_react6.createElement)(
+        "div",
+        { className: "ddw-git-inspector", "data-ddw-commits": repositoryId },
+        (0, import_react6.createElement)("p", { className: "ddw-meta ddw-git-substatus", role: "status" }, t("gitLoadingCommits"))
+      );
+    }
+    if (state.status === "error") {
+      return (0, import_react6.createElement)(
+        "div",
+        { className: "ddw-git-inspector", "data-ddw-commits": repositoryId },
+        (0, import_react6.createElement)("p", { className: "ddw-error ddw-git-substatus", role: "alert" }, state.message)
+      );
+    }
+    const { recent = [], branchCommits } = state.data;
+    const activeTab = tab === "branch" && branchCommits ? "branch" : "recent";
+    const list = activeTab === "branch" ? branchCommits.commits : recent;
+    return (0, import_react6.createElement)(
+      "div",
+      { className: "ddw-git-inspector", "data-ddw-commits": repositoryId },
+      (0, import_react6.createElement)(
+        "div",
+        { className: "ddw-git-inspector-head" },
+        (0, import_react6.createElement)(
+          "div",
+          { className: "ddw-git-tabs", role: "tablist", "aria-label": t("gitCommits") },
+          (0, import_react6.createElement)("button", {
+            type: "button",
+            role: "tab",
+            "aria-selected": activeTab === "recent",
+            className: `ddw-git-tab${activeTab === "recent" ? " is-active" : ""}`,
+            onClick: () => setTab("recent")
+          }, t("gitRecentCommits", { n: recent.length })),
+          branchCommits && (0, import_react6.createElement)("button", {
+            type: "button",
+            role: "tab",
+            "aria-selected": activeTab === "branch",
+            className: `ddw-git-tab${activeTab === "branch" ? " is-active" : ""}`,
+            onClick: () => setTab("branch")
+          }, t("gitBranchCommits", { base: branchCommits.baseRef, n: branchCommits.total }))
+        ),
+        activeTab === "branch" && branchCommits.total > branchCommits.commits.length && (0, import_react6.createElement)("span", { className: "ddw-meta" }, t("gitPreviewCommitsCapped", {
+          shown: branchCommits.commits.length,
+          total: branchCommits.total
+        }))
+      ),
+      list.length === 0 ? (0, import_react6.createElement)(
+        "p",
+        { className: "ddw-meta ddw-git-substatus" },
+        t(activeTab === "branch" ? "gitNoBranchCommits" : "gitNoCommits")
+      ) : (0, import_react6.createElement)("ul", { className: "ddw-git-commit-ul" }, ...list.map((commit) => {
+        const isOpen = expanded.has(commit.hash);
+        const age = formatCommitTime(commit.committedAt, t);
+        return (0, import_react6.createElement)(
+          "li",
+          { key: commit.hash, className: "ddw-git-commit-item" },
+          (0, import_react6.createElement)(
+            "div",
+            { className: "ddw-git-commit-row" },
+            (0, import_react6.createElement)(
+              "button",
+              {
+                type: "button",
+                className: "ddw-git-commit-toggle",
+                "aria-expanded": isOpen,
+                "data-ddw-commit-toggle": commit.shortHash,
+                onClick: () => toggleCommit(commit.hash)
+              },
+              (0, import_react6.createElement)("code", { title: commit.hash }, commit.shortHash),
+              (0, import_react6.createElement)("span", { className: "ddw-git-commit-subject", title: commit.subject }, commit.subject || t("gitNoSubject")),
+              commit.pushed === false && (0, import_react6.createElement)("span", { className: "ddw-git-chip ddw-warn" }, t("gitUnpushed")),
+              commit.author && (0, import_react6.createElement)("span", { className: "ddw-meta ddw-git-commit-author" }, commit.author),
+              age && (0, import_react6.createElement)("time", { className: "ddw-meta ddw-git-commit-time", dateTime: commit.committedAt }, age)
+            ),
+            (0, import_react6.createElement)(CopyButton, {
+              value: commit.shortHash,
+              label: t("gitCopyHash"),
+              copiedLabel: t("gitCopied")
+            })
+          ),
+          isOpen && (0, import_react6.createElement)(CommitFilesList, {
+            workspaceId,
+            repositoryId,
+            hash: commit.hash,
+            cache: filesCache,
+            onLoaded: cacheFiles,
+            t
+          })
+        );
+      }))
+    );
+  }
+  function changeBadges(file, t) {
+    const badges = [];
+    if (file.conflicted) {
+      badges.push({ key: "conflicted", text: t("gitFileConflicted"), cls: "ddw-git-status-u" });
+    } else if (file.untracked) {
+      badges.push({ key: "untracked", text: t("gitFileUntracked"), cls: "ddw-git-status-q" });
+    } else {
+      if (file.staged) {
+        badges.push({ key: "staged", text: `${t("gitFileStaged")} ${file.indexStatus}`, cls: "ddw-git-status-a" });
+      }
+      if (file.unstaged) {
+        badges.push({ key: "unstaged", text: `${t("gitFileUnstaged")} ${file.worktreeStatus}`, cls: "ddw-git-status-m" });
+      }
+    }
+    return badges;
+  }
+  function RepoChangesView({ workspaceId, repository, t }) {
+    const { repositoryId } = repository;
+    const refreshKey = JSON.stringify([repository.dirty, repository.changes, repository.headCommit?.hash]);
+    const [state, setState] = (0, import_react6.useState)({ status: "loading" });
+    (0, import_react6.useEffect)(() => {
+      const controller = new AbortController();
+      setState({ status: "loading" });
+      void gitReadRequest({ action: "changes", workspaceId, repositoryId }, controller.signal).then((data) => {
+        if (controller.signal.aborted || data.state === "aborted") return;
+        if (data.state === "ready") setState({ status: "ready", data });
+        else setState({ status: "error", message: data.message || t("gitChangesFailed") });
+      });
+      return () => controller.abort();
+    }, [workspaceId, repositoryId, refreshKey]);
+    if (state.status === "loading") {
+      return (0, import_react6.createElement)(
+        "div",
+        { className: "ddw-git-inspector", "data-ddw-changes": repositoryId },
+        (0, import_react6.createElement)("p", { className: "ddw-meta ddw-git-substatus", role: "status" }, t("gitLoadingChanges"))
+      );
+    }
+    if (state.status === "error") {
+      return (0, import_react6.createElement)(
+        "div",
+        { className: "ddw-git-inspector", "data-ddw-changes": repositoryId },
+        (0, import_react6.createElement)("p", { className: "ddw-error ddw-git-substatus", role: "alert" }, state.message)
+      );
+    }
+    const { files = [], summary } = state.data;
+    const summaryText = formatChangeSummary(summary, t);
+    return (0, import_react6.createElement)(
+      "div",
+      { className: "ddw-git-inspector", "data-ddw-changes": repositoryId },
+      (0, import_react6.createElement)(
+        "div",
+        { className: "ddw-git-inspector-head" },
+        (0, import_react6.createElement)("strong", null, t("gitChangedFiles", { n: files.length })),
+        summaryText && (0, import_react6.createElement)("span", { className: "ddw-meta" }, summaryText)
+      ),
+      files.length === 0 ? (0, import_react6.createElement)("p", { className: "ddw-meta ddw-git-substatus" }, t("gitClean")) : (0, import_react6.createElement)("ul", { className: "ddw-git-file-list" }, ...files.map((file, index) => (0, import_react6.createElement)(
+        "li",
+        { key: `${file.path}:${index}`, className: "ddw-git-file-row" },
+        (0, import_react6.createElement)("span", { className: "ddw-git-file-badges" }, ...changeBadges(file, t).map((badge) => (0, import_react6.createElement)("span", { key: badge.key, className: `ddw-git-file-badge ${badge.cls}` }, badge.text))),
+        (0, import_react6.createElement)(
+          "span",
+          { className: "ddw-git-file-path", title: file.origPath ? `${file.origPath} \u2192 ${file.path}` : file.path },
+          file.origPath ? `${file.origPath} \u2192 ${file.path}` : file.path
+        )
+      )))
+    );
+  }
   var progressByAction = {
     fetch: "gitFetching",
     "push-preview": "gitPreflighting",
     push: "gitPushing",
+    "sync-base-preview": "gitPreflighting",
+    "sync-base": "gitSyncing",
     "mr-open-or-create": "mrWorking",
     "merge-preview": "gitPreflighting",
     merge: "mergeRunning"
   };
   function GitProgressLog({ trace, busy, showRepository = false, t }) {
-    const logRef = (0, import_react5.useRef)(null);
+    const logRef = (0, import_react6.useRef)(null);
     const active = Boolean(busy);
-    (0, import_react5.useEffect)(() => {
+    (0, import_react6.useEffect)(() => {
       const log = logRef.current;
       if (!log) return;
       log.scrollTop = log.scrollHeight;
       if (active) log.scrollIntoView({ block: "nearest" });
     }, [active, trace.entries.length]);
     const title = showRepository ? `${trace.repository} \xB7 ${t("gitProgressLog")}` : t("gitProgressLog");
-    return (0, import_react5.createElement)(
+    return (0, import_react6.createElement)(
       "div",
       { className: "ddw-git-log" },
-      (0, import_react5.createElement)(
+      (0, import_react6.createElement)(
         "div",
         { className: "ddw-git-log-header" },
-        (0, import_react5.createElement)("strong", null, title),
-        (0, import_react5.createElement)(
+        (0, import_react6.createElement)("strong", null, title),
+        (0, import_react6.createElement)(
           "span",
           { className: "ddw-git-progress", role: "status" },
-          busy ? (0, import_react5.createElement)("progress", { "aria-label": t("gitBusy") }) : null,
+          busy ? (0, import_react6.createElement)("progress", { "aria-label": t("gitBusy") }) : null,
           t(busy ? progressByAction[busy.action] : "ended")
         )
       ),
-      (0, import_react5.createElement)(
+      (0, import_react6.createElement)(
         "ol",
         { className: "ddw-git-log-list", ref: logRef, role: "log", "aria-label": title },
-        ...trace.entries.map(({ step, params, tone, at }, index) => (0, import_react5.createElement)(
+        ...trace.entries.map(({ step, params, tone, at }, index) => (0, import_react6.createElement)(
           "li",
           {
             key: index,
             className: tone === "warn" ? "ddw-warn" : void 0
           },
-          (0, import_react5.createElement)("time", { dateTime: new Date(at).toISOString() }, new Date(at).toLocaleTimeString([], { hour12: false })),
-          (0, import_react5.createElement)("span", null, t(`gitProgress.${step}`, params))
+          (0, import_react6.createElement)("time", { dateTime: new Date(at).toISOString() }, new Date(at).toLocaleTimeString([], { hour12: false })),
+          (0, import_react6.createElement)("span", null, t(`gitProgress.${step}`, params))
         ))
       )
     );
   }
   function RemoteChoice({ action, remotes, onRequest, onCancel, t }) {
-    const [remote, setRemote] = (0, import_react5.useState)("");
-    return (0, import_react5.createElement)(
+    const [remote, setRemote] = (0, import_react6.useState)("");
+    return (0, import_react6.createElement)(
       "form",
       {
         className: "ddw-git-detail ddw-git-detail-actions",
@@ -800,40 +1264,40 @@ var __dshPanelPlugin = (() => {
           if (remote) onRequest(action, { remote });
         }
       },
-      (0, import_react5.createElement)(
+      (0, import_react6.createElement)(
         "label",
         { className: "ddw-git-target" },
         t("gitChooseRemote"),
-        (0, import_react5.createElement)(
+        (0, import_react6.createElement)(
           "select",
           { value: remote, onChange: (event) => setRemote(event.target.value) },
-          (0, import_react5.createElement)("option", { value: "", disabled: true }, t("gitSelectRemote")),
-          ...remotes.map((name) => (0, import_react5.createElement)("option", { key: name, value: name }, name))
+          (0, import_react6.createElement)("option", { value: "", disabled: true }, t("gitSelectRemote")),
+          ...remotes.map((name) => (0, import_react6.createElement)("option", { key: name, value: name }, name))
         )
       ),
-      (0, import_react5.createElement)(
+      (0, import_react6.createElement)(
         "button",
         { type: "submit", className: "ddw-control ddw-control-sm", disabled: !remote },
-        t(action === "fetch" ? "gitFetch" : "gitPreflightPush")
+        t(action === "fetch" ? "gitFetch" : action === "sync-base-preview" ? "syncPreflight" : "gitPreflightPush")
       ),
-      (0, import_react5.createElement)("button", { type: "button", className: "ddw-control ddw-control-sm", onClick: onCancel }, t("gitCancel"))
+      (0, import_react6.createElement)("button", { type: "button", className: "ddw-control ddw-control-sm", onClick: onCancel }, t("gitCancel"))
     );
   }
   function GitPreview({ action, preview, onRequest, onCancel, title, t }) {
     const { sourceBranch, sourceCommit, targetBranch, remote, token } = preview;
     if (action === "mr-open-or-create") {
-      return (0, import_react5.createElement)(
+      return (0, import_react6.createElement)(
         "div",
         { className: "ddw-git-detail", role: "group", "aria-label": t("mrReview") },
-        (0, import_react5.createElement)("strong", { className: "ddw-warn" }, t("mrReview")),
-        (0, import_react5.createElement)("div", { className: "ddw-git-preview-refs" }, `${remote}/${preview.remoteSourceBranch} \u2192 ${targetBranch}`),
-        (0, import_react5.createElement)("div", null, t("gitProgress.mrRemoteDiffers", { localCommit: sourceCommit.slice(0, 8), remoteCommit: preview.remoteCommit.slice(0, 8) })),
-        (0, import_react5.createElement)(
+        (0, import_react6.createElement)("strong", { className: "ddw-warn" }, t("mrReview")),
+        (0, import_react6.createElement)("div", { className: "ddw-git-preview-refs" }, `${remote}/${preview.remoteSourceBranch} \u2192 ${targetBranch}`),
+        (0, import_react6.createElement)("div", null, t("gitProgress.mrRemoteDiffers", { localCommit: sourceCommit.slice(0, 8), remoteCommit: preview.remoteCommit.slice(0, 8) })),
+        (0, import_react6.createElement)(
           "div",
           { className: "ddw-git-detail-actions" },
-          (0, import_react5.createElement)("button", { type: "button", className: "ddw-control ddw-control-sm", onClick: onCancel }, t("gitCancel")),
-          (0, import_react5.createElement)("button", { type: "button", className: "ddw-control ddw-control-sm", onClick: () => onRequest("push-preview") }, t("gitPreflightPush")),
-          (0, import_react5.createElement)("button", {
+          (0, import_react6.createElement)("button", { type: "button", className: "ddw-control ddw-control-sm", onClick: onCancel }, t("gitCancel")),
+          (0, import_react6.createElement)("button", { type: "button", className: "ddw-control ddw-control-sm", onClick: () => onRequest("push-preview") }, t("gitPreflightPush")),
+          (0, import_react6.createElement)("button", {
             type: "button",
             className: "ddw-control ddw-control-sm ddw-primary",
             onClick: () => onRequest(action, { expectedBranch: sourceBranch, title, token })
@@ -841,56 +1305,87 @@ var __dshPanelPlugin = (() => {
         )
       );
     }
+    if (action === "sync-base-preview") {
+      const baseRef = `${remote}/${preview.baseBranch}`;
+      const modeHint = preview.mode === "up-to-date" ? t("syncUpToDateHint") : preview.mode === "fast-forward" ? t("syncFastForwardHint", { ref: baseRef }) : t("syncMergeHint", { ref: baseRef });
+      return (0, import_react6.createElement)(
+        "div",
+        { className: "ddw-git-detail", role: "group", "aria-label": t("syncPreflight") },
+        (0, import_react6.createElement)("strong", null, t("syncPreflight")),
+        (0, import_react6.createElement)(
+          "div",
+          { className: "ddw-git-preview-refs" },
+          baseRef,
+          " \xB7 ",
+          (0, import_react6.createElement)("code", { title: preview.baseCommit }, preview.baseCommit.slice(0, 8)),
+          " \u2192 ",
+          sourceBranch
+        ),
+        (0, import_react6.createElement)("div", { className: "ddw-meta" }, modeHint),
+        !preview.alreadyUpToDate && (0, import_react6.createElement)(PreviewCommits, { preview, kind: "sync", t }),
+        (0, import_react6.createElement)(
+          "div",
+          { className: "ddw-git-detail-actions" },
+          !preview.alreadyUpToDate && (0, import_react6.createElement)("button", {
+            type: "button",
+            className: "ddw-control ddw-control-sm ddw-primary",
+            onClick: () => onRequest("sync-base", { remote, baseBranch: preview.baseBranch, token })
+          }, t("syncConfirm")),
+          (0, import_react6.createElement)("button", { type: "button", className: "ddw-control ddw-control-sm", onClick: onCancel }, t("gitCancel"))
+        )
+      );
+    }
     const target = `${remote}/${targetBranch}`;
     const isPush = action === "push-preview";
     const confirmAction = isPush ? "push" : "merge";
     const confirmArgs = isPush ? { remote, token } : { targetBranch, remote, token };
-    return (0, import_react5.createElement)(
+    return (0, import_react6.createElement)(
       "div",
       { className: "ddw-git-detail", role: "group", "aria-label": t("gitPreflight") },
-      (0, import_react5.createElement)("strong", null, t(isPush ? "gitPreflightPush" : "mergePreflight")),
-      (0, import_react5.createElement)(
+      (0, import_react6.createElement)("strong", null, t(isPush ? "gitPreflightPush" : "mergePreflight")),
+      (0, import_react6.createElement)(
         "div",
         { className: "ddw-git-preview-refs" },
         sourceBranch,
         " \xB7 ",
-        (0, import_react5.createElement)("code", { title: sourceCommit }, sourceCommit.slice(0, 8)),
+        (0, import_react6.createElement)("code", { title: sourceCommit }, sourceCommit.slice(0, 8)),
         " \u2192 ",
         target
       ),
-      isPush && (0, import_react5.createElement)(
+      isPush && (0, import_react6.createElement)(
         "div",
         { className: "ddw-meta" },
         preview.ahead === null ? t("gitPushNoComparison") : t("gitPushAhead", { n: preview.ahead }),
         preview.behind > 0 ? ` \xB7 ${t("gitBehind", { n: preview.behind })}` : null
       ),
-      isPush && preview.upstreamNew && (0, import_react5.createElement)("div", null, t("gitSetUpstream", { branch: target })),
-      !isPush && (0, import_react5.createElement)(
+      isPush && preview.upstreamNew && (0, import_react6.createElement)("div", null, t("gitSetUpstream", { branch: target })),
+      !isPush && (0, import_react6.createElement)(
         "div",
         { className: preview.dirty ? "ddw-warn" : "ddw-meta" },
         t(preview.dirty ? "mergeDirtyHint" : "mergeCommittedHint")
       ),
-      (0, import_react5.createElement)(
+      (0, import_react6.createElement)(PreviewCommits, { preview, kind: isPush ? "push" : "merge", t }),
+      (0, import_react6.createElement)(
         "div",
         { className: "ddw-git-detail-actions" },
-        (0, import_react5.createElement)("button", {
+        (0, import_react6.createElement)("button", {
           type: "button",
           className: "ddw-control ddw-control-sm ddw-primary",
           onClick: () => onRequest(confirmAction, confirmArgs)
         }, t(isPush ? "gitPushConfirm" : "mergeConfirm")),
-        (0, import_react5.createElement)("button", { type: "button", className: "ddw-control ddw-control-sm", onClick: onCancel }, t("gitCancel"))
+        (0, import_react6.createElement)("button", { type: "button", className: "ddw-control ddw-control-sm", onClick: onCancel }, t("gitCancel"))
       )
     );
   }
   function ActionNotice({ notice, showRepository = false, t }) {
     const { tone, repository, text, mrURL } = notice;
     const color = tone === "error" ? "ddw-error" : tone === "warn" ? "ddw-warn" : "ddw-meta";
-    return (0, import_react5.createElement)(
+    return (0, import_react6.createElement)(
       "p",
       { role: tone === "error" ? "alert" : "status", className: `ddw-git-message ${color}` },
       showRepository ? `${repository}: ` : null,
       text,
-      mrURL && (0, import_react5.createElement)("button", {
+      mrURL && (0, import_react6.createElement)("button", {
         type: "button",
         className: "ddw-control ddw-control-sm",
         onClick: () => window.open(mrURL, "_blank", "noopener")
@@ -899,27 +1394,34 @@ var __dshPanelPlugin = (() => {
   }
   function GitPanel({ card, statuses, loading, statusError, onClose, onChanged, t }) {
     const workspaceId = card.workspace.workspaceId;
-    const [targetBranch, setTargetBranch] = (0, import_react5.useState)(() => {
+    const [targetBranch, setTargetBranch] = (0, import_react6.useState)(() => {
       try {
         return window.localStorage.getItem(gitTargetKey(workspaceId)) || "test";
       } catch {
         return "test";
       }
     });
-    const [busy, setBusy] = (0, import_react5.useState)(null);
-    const [trace, setTrace] = (0, import_react5.useState)(null);
-    const [notice, setNotice] = (0, import_react5.useState)(null);
-    const [requests, setRequests] = (0, import_react5.useState)({});
-    const [followUp, setFollowUp] = (0, import_react5.useState)(null);
-    const dialogRef = (0, import_react5.useRef)(null);
-    const closeRef = (0, import_react5.useRef)(null);
-    const followUpRef = (0, import_react5.useRef)(null);
-    const triggerRef = (0, import_react5.useRef)(null);
-    const batchFocus = (0, import_react5.useRef)(false);
+    const [busy, setBusy] = (0, import_react6.useState)(null);
+    const [trace, setTrace] = (0, import_react6.useState)(null);
+    const [notice, setNotice] = (0, import_react6.useState)(null);
+    const [requests, setRequests] = (0, import_react6.useState)({});
+    const [followUp, setFollowUp] = (0, import_react6.useState)(null);
+    const [inspectors, setInspectors] = (0, import_react6.useState)({});
+    const dialogRef = (0, import_react6.useRef)(null);
+    const closeRef = (0, import_react6.useRef)(null);
+    const followUpRef = (0, import_react6.useRef)(null);
+    const triggerRef = (0, import_react6.useRef)(null);
+    const batchFocus = (0, import_react6.useRef)(false);
     const repositories = statuses ?? [];
     const target = targetBranch.trim() || "test";
     const failed = statusError === true && repositories.length === 0;
     const { history, record } = useGitHistory(workspaceId);
+    function toggleInspector(repositoryId, panelKind) {
+      setInspectors((previous) => ({
+        ...previous,
+        [repositoryId]: previous[repositoryId] === panelKind ? null : panelKind
+      }));
+    }
     async function request(body, onProgress) {
       const repository = repositories.find((item) => item.repositoryId === body.repositoryId);
       const data = await gitRequest(body, onProgress);
@@ -942,7 +1444,7 @@ var __dshPanelPlugin = (() => {
       } catch {
       }
     }
-    (0, import_react5.useEffect)(() => {
+    (0, import_react6.useEffect)(() => {
       if (busy) dialogRef.current?.focus();
       else if (batchFocus.current) {
         batchFocus.current = false;
@@ -951,7 +1453,7 @@ var __dshPanelPlugin = (() => {
       else if (triggerRef.current?.isConnected) triggerRef.current.focus();
       else if (!dialogRef.current?.contains(document.activeElement) || document.activeElement === dialogRef.current) closeRef.current?.focus();
     }, [busy, followUp]);
-    (0, import_react5.useEffect)(() => {
+    (0, import_react6.useEffect)(() => {
       if (!dialogRef.current?.contains(document.activeElement)) dialogRef.current?.focus();
     }, [loading, statuses]);
     function handleKeyDown(event) {
@@ -994,12 +1496,12 @@ var __dshPanelPlugin = (() => {
       if (data.state !== "ready") {
         const unknown = data.code === "network" || data.code === "response";
         show("error", data.message || t(unknown ? "gitResultUnknown" : "gitActionFailed"));
-        if (["source_changed", "preview_stale", "metadata_unavailable"].includes(data.code)) onChanged?.();
+        if (["source_changed", "preview_stale", "metadata_unavailable"].includes(data.code)) onChanged?.(target);
         return;
       }
       if (data.preview) {
         setFollowUp({ repositoryId, action, preview: data.preview });
-        if (data.preview.sourceBranch !== repository.branch) onChanged?.();
+        if (data.preview.sourceBranch !== repository.branch) onChanged?.(target);
         return;
       }
       if (action === "mr-open-or-create") {
@@ -1007,7 +1509,7 @@ var __dshPanelPlugin = (() => {
         const text = t(data.mr.created ? "mrCreated" : "mrFound", { iid: data.mr.iid });
         show("ok", `${text} \xB7 ${t("mrBranchUsed", { branch: data.sourceBranch })}`, data.mr.url);
         window.open(data.mr.url, "_blank", "noopener");
-        onChanged?.();
+        onChanged?.(target);
         return;
       }
       const result = data.result;
@@ -1016,10 +1518,17 @@ var __dshPanelPlugin = (() => {
       } else if (action === "push") {
         const text = t("gitPushed", { remote: result.remote, branch: result.targetBranch });
         show(result.upstreamError ? "warn" : "ok", result.upstreamError ? `${text} ${result.upstreamError}` : text);
+      } else if (action === "sync-base") {
+        show("ok", result.alreadyUpToDate ? t("syncUpToDate", { remote: result.remote, branch: result.baseBranch }) : t(result.mode === "fast-forward" ? "syncDoneFastForward" : "syncDoneMerge", {
+          remote: result.remote,
+          base: result.baseBranch,
+          source: result.sourceBranch,
+          commit: result.headCommit
+        }));
       } else if (action === "merge") {
         show("ok", result.alreadyUpToDate ? t("mergeUpToDate", { remote: result.remote, target: result.targetBranch }) : t("mergeDone", { source: result.sourceBranch, remote: result.remote, target: result.targetBranch, commit: result.targetCommit }));
       }
-      onChanged?.();
+      onChanged?.(target);
     }
     function statusLine(status) {
       if (status.unavailable) return status.reason || t("gitUnavailable");
@@ -1028,7 +1537,7 @@ var __dshPanelPlugin = (() => {
     const title = t("gitPanelTitle");
     const dirtyCount = repositories.filter((item) => !item.unavailable && item.dirty).length;
     const missingTraceRow = trace && !repositories.some((item) => item.repositoryId === trace.repositoryId);
-    return (0, import_react5.createElement)(
+    return (0, import_react6.createElement)(
       "div",
       {
         className: "ddw-overlay",
@@ -1041,7 +1550,7 @@ var __dshPanelPlugin = (() => {
           if (event.target === event.currentTarget && !busy) onClose();
         }
       },
-      (0, import_react5.createElement)(
+      (0, import_react6.createElement)(
         "section",
         {
           ref: dialogRef,
@@ -1053,59 +1562,59 @@ var __dshPanelPlugin = (() => {
           tabIndex: -1,
           onKeyDown: handleKeyDown
         },
-        (0, import_react5.createElement)(
+        (0, import_react6.createElement)(
           "header",
           { className: "ddw-git-header" },
-          (0, import_react5.createElement)(
+          (0, import_react6.createElement)(
             "div",
             { className: "ddw-git-title-group" },
-            (0, import_react5.createElement)(
+            (0, import_react6.createElement)(
               "div",
               { className: "ddw-git-title-row" },
-              (0, import_react5.createElement)("h2", null, title),
-              (0, import_react5.createElement)("span", { className: "ddw-git-workspace-pill" }, card.title)
+              (0, import_react6.createElement)("h2", null, title),
+              (0, import_react6.createElement)("span", { className: "ddw-git-workspace-pill" }, card.title)
             ),
-            (0, import_react5.createElement)("p", { className: "ddw-meta" }, [
+            (0, import_react6.createElement)("p", { className: "ddw-meta" }, [
               t("repos", { n: repositories.length }),
               dirtyCount > 0 ? `${dirtyCount} ${t("gitDirty")}` : void 0
             ].filter(Boolean).join(" \xB7 "))
           ),
-          (0, import_react5.createElement)(
+          (0, import_react6.createElement)(
             "button",
             { type: "button", ref: closeRef, className: "ddw-control ddw-icon-btn", "aria-label": t("gitClose"), title: t("gitClose"), disabled: Boolean(busy), onClick: onClose },
-            (0, import_react5.createElement)(Icon, { name: "close", size: 15 })
+            (0, import_react6.createElement)(Icon, { name: "close", size: 15 })
           )
         ),
-        (0, import_react5.createElement)(
+        (0, import_react6.createElement)(
           "div",
           { className: "ddw-git-toolbar" },
-          (0, import_react5.createElement)(
+          (0, import_react6.createElement)(
             "label",
             { className: "ddw-git-target" },
-            (0, import_react5.createElement)(Icon, { name: "branch", size: 14 }),
-            (0, import_react5.createElement)("span", null, t("gitTarget")),
-            (0, import_react5.createElement)("input", {
+            (0, import_react6.createElement)(Icon, { name: "branch", size: 14 }),
+            (0, import_react6.createElement)("span", null, t("gitTarget")),
+            (0, import_react6.createElement)("input", {
               value: targetBranch,
               spellCheck: false,
               disabled: Boolean(busy),
               onChange: (event) => updateTargetBranch(event.target.value)
             })
           ),
-          (0, import_react5.createElement)("button", {
+          (0, import_react6.createElement)("button", {
             type: "button",
             className: "ddw-control ddw-control-sm",
             disabled: Boolean(busy) || loading,
             onClick: () => {
               triggerRef.current = null;
               setFollowUp(null);
-              onChanged?.();
+              onChanged?.(target);
             }
-          }, (0, import_react5.createElement)(Icon, { name: "refresh", size: 13 }), t("gitRefresh"))
+          }, (0, import_react6.createElement)(Icon, { name: "refresh", size: 13 }), t("gitRefresh"))
         ),
-        (0, import_react5.createElement)(
+        (0, import_react6.createElement)(
           "div",
           { className: "ddw-git-body" },
-          (0, import_react5.createElement)(Delivery, {
+          (0, import_react6.createElement)(Delivery, {
             card,
             repositories,
             repositoryLabel,
@@ -1113,7 +1622,7 @@ var __dshPanelPlugin = (() => {
             request,
             busy,
             loading,
-            onChanged,
+            onChanged: () => onChanged?.(target),
             t,
             onStart: () => {
               triggerRef.current = null;
@@ -1127,11 +1636,11 @@ var __dshPanelPlugin = (() => {
               setBusy(null);
             }
           }),
-          (0, import_react5.createElement)(GitHistory, { history, t }),
-          missingTraceRow && (0, import_react5.createElement)(GitProgressLog, { trace, busy, showRepository: true, t }),
-          notice && !repositories.some((item) => item.repositoryId === notice.repositoryId) && (0, import_react5.createElement)(ActionNotice, { notice, showRepository: true, t }),
-          loading && repositories.length === 0 ? (0, import_react5.createElement)("p", { className: "ddw-empty", role: "status" }, t("gitLoading")) : failed ? (0, import_react5.createElement)("p", { className: "ddw-empty ddw-error", role: "alert" }, t("gitUnavailable")) : repositories.length === 0 && (0, import_react5.createElement)("p", { className: "ddw-empty" }, t("gitNoRepos")),
-          repositories.length > 0 && (0, import_react5.createElement)("ul", { className: "ddw-git-list" }, ...repositories.map((repository) => {
+          (0, import_react6.createElement)(GitHistory, { history, t }),
+          missingTraceRow && (0, import_react6.createElement)(GitProgressLog, { trace, busy, showRepository: true, t }),
+          notice && !repositories.some((item) => item.repositoryId === notice.repositoryId) && (0, import_react6.createElement)(ActionNotice, { notice, showRepository: true, t }),
+          loading && repositories.length === 0 ? (0, import_react6.createElement)("p", { className: "ddw-empty", role: "status" }, t("gitLoading")) : failed ? (0, import_react6.createElement)("p", { className: "ddw-empty ddw-error", role: "alert" }, t("gitUnavailable")) : repositories.length === 0 && (0, import_react6.createElement)("p", { className: "ddw-empty" }, t("gitNoRepos")),
+          repositories.length > 0 && (0, import_react6.createElement)("ul", { className: "ddw-git-list" }, ...repositories.map((repository) => {
             const { repositoryId } = repository;
             const checked = requests[repositoryId];
             const request2 = checked?.branch === repository.branch ? checked?.mr : void 0;
@@ -1139,8 +1648,10 @@ var __dshPanelPlugin = (() => {
             const rowTrace = trace?.repositoryId === repositoryId ? trace : null;
             const rowNotice = notice?.repositoryId === repositoryId ? notice : null;
             const step = followUp?.repositoryId === repositoryId ? followUp : null;
+            const activeInspector = inspectors[repositoryId];
             const blocked = Boolean(busy) || loading || repository.unavailable;
             const noBranch = repository.branch === null;
+            const changeDetail = repository.dirty ? formatChangeSummary(repository.changes, t) : "";
             const onRequest = (action, args) => {
               void runAction(repository, action, args, true);
             };
@@ -1149,168 +1660,152 @@ var __dshPanelPlugin = (() => {
               void runAction(repository, action, args);
             };
             const onCancel = () => setFollowUp(null);
-            return (0, import_react5.createElement)(
+            return (0, import_react6.createElement)(
               "li",
               { key: repository.repositoryId, className: "ddw-git-repo" },
-              (0, import_react5.createElement)(
+              (0, import_react6.createElement)(
                 "div",
                 { className: "ddw-git-row" },
-                (0, import_react5.createElement)(
+                (0, import_react6.createElement)(
                   "div",
                   { className: "ddw-git-info" },
-                  (0, import_react5.createElement)(
+                  (0, import_react6.createElement)(
                     "div",
                     { className: "ddw-git-head" },
-                    (0, import_react5.createElement)("strong", null, repositoryLabel(repository)),
-                    (0, import_react5.createElement)(
+                    (0, import_react6.createElement)("strong", null, repositoryLabel(repository)),
+                    (0, import_react6.createElement)(
                       "span",
                       { className: `ddw-git-branch${repository.unavailable ? " ddw-error" : ""}` },
-                      (0, import_react5.createElement)(Icon, { name: "branch", size: 12 }),
+                      (0, import_react6.createElement)(Icon, { name: "branch", size: 12 }),
                       statusLine(repository)
-                    )
+                    ),
+                    !repository.unavailable && repository.branch && (0, import_react6.createElement)(CopyButton, {
+                      value: repository.branch,
+                      label: t("gitCopyBranch"),
+                      copiedLabel: t("gitCopied")
+                    })
                   ),
-                  !repository.unavailable && (0, import_react5.createElement)(
+                  !repository.unavailable && (0, import_react6.createElement)(
                     "div",
                     { className: "ddw-git-flags" },
-                    (0, import_react5.createElement)(
+                    (0, import_react6.createElement)(
                       "span",
                       { className: repository.dirty ? "ddw-git-flag ddw-warn" : "ddw-git-flag ddw-meta" },
-                      (0, import_react5.createElement)("span", { className: "ddw-git-flag-dot", "aria-hidden": true }),
-                      t(repository.dirty ? "gitDirty" : "gitClean")
+                      (0, import_react6.createElement)("span", { className: "ddw-git-flag-dot", "aria-hidden": true }),
+                      changeDetail || t(repository.dirty ? "gitDirty" : "gitClean")
                     ),
-                    (0, import_react5.createElement)("span", { className: "ddw-meta" }, repository.upstream ? t("gitUpstream", { branch: repository.upstream }) : t("gitNoUpstream")),
-                    repository.ahead > 0 && (0, import_react5.createElement)("span", { className: "ddw-git-chip" }, t("gitAhead", { n: repository.ahead })),
-                    repository.behind > 0 && (0, import_react5.createElement)("span", { className: "ddw-git-chip" }, t("gitBehind", { n: repository.behind })),
-                    repository.metadataError ? (0, import_react5.createElement)("span", { className: "ddw-error" }, t("mrMetadataError")) : (0, import_react5.createElement)("span", { className: "ddw-meta" }, t("mrBase", { branch: repository.mrTarget || t("mrDefaultTarget") }))
+                    (0, import_react6.createElement)("span", { className: "ddw-meta" }, repository.upstream ? t("gitUpstream", { branch: repository.upstream }) : t("gitNoUpstream")),
+                    repository.ahead > 0 && (0, import_react6.createElement)("span", { className: "ddw-git-chip" }, t("gitAhead", { n: repository.ahead })),
+                    repository.behind > 0 && (0, import_react6.createElement)("span", { className: "ddw-git-chip" }, t("gitBehind", { n: repository.behind })),
+                    repository.baseBehind > 0 && repository.baseTrackingRef && (0, import_react6.createElement)("span", {
+                      className: "ddw-git-chip ddw-warn"
+                    }, t("gitBaseBehind", { ref: repository.baseTrackingRef, n: repository.baseBehind })),
+                    typeof repository.targetMerged === "boolean" && repository.targetRef && (0, import_react6.createElement)("span", {
+                      className: `ddw-git-chip${repository.targetMerged ? " ddw-git-chip-ok" : " ddw-warn"}`
+                    }, t(repository.targetMerged ? "gitTargetMerged" : "gitTargetUnmerged", { ref: repository.targetRef })),
+                    repository.metadataError ? (0, import_react6.createElement)("span", { className: "ddw-error" }, t("mrMetadataError")) : (0, import_react6.createElement)("span", { className: "ddw-meta" }, t("mrBase", { branch: repository.mrTarget || t("mrDefaultTarget") }))
                   ),
-                  repository.unavailable && (0, import_react5.createElement)("p", { className: "ddw-error ddw-git-reason" }, repository.reason)
+                  !repository.unavailable && repository.headCommit && (0, import_react6.createElement)(CommitSummaryLine, {
+                    commit: repository.headCommit,
+                    t,
+                    copyLabel: t("gitCopyHash"),
+                    copiedLabel: t("gitCopied")
+                  }),
+                  !repository.unavailable && repository.headCommit === null && (0, import_react6.createElement)("div", { className: "ddw-meta ddw-git-commit-line" }, t("gitNoCommits")),
+                  !repository.unavailable && (0, import_react6.createElement)(
+                    "div",
+                    { className: "ddw-git-inspect-bar" },
+                    (0, import_react6.createElement)("button", {
+                      type: "button",
+                      className: `ddw-git-link-btn${activeInspector === "commits" ? " is-active" : ""}`,
+                      "aria-expanded": activeInspector === "commits",
+                      "data-ddw-inspect-commits": repositoryId,
+                      disabled: repository.headCommit === null,
+                      onClick: () => toggleInspector(repositoryId, "commits")
+                    }, (0, import_react6.createElement)(Icon, { name: "list", size: 12 }), t("gitCommits")),
+                    repository.dirty && (0, import_react6.createElement)("button", {
+                      type: "button",
+                      className: `ddw-git-link-btn${activeInspector === "changes" ? " is-active" : ""}`,
+                      "aria-expanded": activeInspector === "changes",
+                      "data-ddw-inspect-changes": repositoryId,
+                      onClick: () => toggleInspector(repositoryId, "changes")
+                    }, (0, import_react6.createElement)(Icon, { name: "details", size: 12 }), t("gitViewChanges"))
+                  ),
+                  repository.unavailable && (0, import_react6.createElement)("p", { className: "ddw-error ddw-git-reason" }, repository.reason)
                 ),
-                (0, import_react5.createElement)(
+                (0, import_react6.createElement)(
                   "div",
                   { className: "ddw-git-actions" },
-                  (0, import_react5.createElement)("button", {
+                  (0, import_react6.createElement)("button", {
                     type: "button",
                     className: "ddw-control ddw-control-sm",
                     disabled: blocked,
                     onClick: begin("fetch")
-                  }, (0, import_react5.createElement)(Icon, { name: "refresh", size: 13 }), t("gitFetch")),
-                  (0, import_react5.createElement)("button", {
+                  }, (0, import_react6.createElement)(Icon, { name: "refresh", size: 13 }), t("gitFetch")),
+                  (0, import_react6.createElement)(
+                    "button",
+                    {
+                      type: "button",
+                      className: "ddw-control ddw-control-sm",
+                      "data-ddw-sync-base": repositoryId,
+                      disabled: blocked || noBranch || repository.metadataError || Boolean(repository.mrTarget) && repository.branch === repository.mrTarget,
+                      title: t(repository.metadataError ? "mrMetadataError" : "syncBaseHint"),
+                      onClick: begin("sync-base-preview")
+                    },
+                    (0, import_react6.createElement)(Icon, { name: "branch", size: 13 }),
+                    repository.mrTarget ? t("syncBaseAction", { branch: repository.mrTarget }) : t("syncBaseDefaultAction")
+                  ),
+                  (0, import_react6.createElement)("button", {
                     type: "button",
                     className: "ddw-control ddw-control-sm",
                     disabled: blocked || noBranch,
                     onClick: begin("push-preview")
                   }, t("gitPush")),
-                  (0, import_react5.createElement)("button", {
+                  (0, import_react6.createElement)("button", {
                     type: "button",
                     className: "ddw-control ddw-control-sm",
                     disabled: blocked || noBranch || repository.metadataError,
                     title: t(repository.metadataError ? "mrMetadataError" : "mrOpenOrCreateHint"),
                     onClick: begin("mr-open-or-create", { expectedBranch: repository.branch, title: card.title })
-                  }, (0, import_react5.createElement)(Icon, { name: "search", size: 13 }), t("mrOpenOrCreate")),
-                  (0, import_react5.createElement)("button", {
+                  }, (0, import_react6.createElement)(Icon, { name: "search", size: 13 }), t("mrOpenOrCreate")),
+                  (0, import_react6.createElement)("button", {
                     type: "button",
                     className: "ddw-control ddw-control-sm",
                     disabled: blocked || noBranch,
                     onClick: begin("merge-preview", { targetBranch: target })
-                  }, (0, import_react5.createElement)(Icon, { name: "branch", size: 13 }), t("mergeAction", { branch: target }))
+                  }, (0, import_react6.createElement)(Icon, { name: "branch", size: 13 }), t("mergeAction", { branch: target }))
                 )
               ),
-              rowTrace && (0, import_react5.createElement)(GitProgressLog, { trace: rowTrace, busy: rowBusy, t }),
-              rowNotice && (!rowNotice.mrURL || !request2) && (0, import_react5.createElement)(ActionNotice, { notice: rowNotice, t }),
-              request2 && (0, import_react5.createElement)(
+              !repository.unavailable && activeInspector === "commits" && (0, import_react6.createElement)(RepoCommitsView, { workspaceId, repository, t }),
+              !repository.unavailable && activeInspector === "changes" && (0, import_react6.createElement)(RepoChangesView, { workspaceId, repository, t }),
+              rowTrace && (0, import_react6.createElement)(GitProgressLog, { trace: rowTrace, busy: rowBusy, t }),
+              rowNotice && (!rowNotice.mrURL || !request2) && (0, import_react6.createElement)(ActionNotice, { notice: rowNotice, t }),
+              request2 && (0, import_react6.createElement)(
                 "div",
                 { className: "ddw-git-mr" },
-                (0, import_react5.createElement)(
+                (0, import_react6.createElement)(
                   "div",
                   { className: "ddw-git-mr-meta" },
-                  (0, import_react5.createElement)("span", { className: "ddw-git-mr-id" }, t(request2.created ? "mrCreated" : "mrFound", { iid: request2.iid })),
-                  (0, import_react5.createElement)("span", { className: "ddw-meta" }, t("mrTarget", { branch: request2.target }))
+                  (0, import_react6.createElement)("span", { className: "ddw-git-mr-id" }, t(request2.created ? "mrCreated" : "mrFound", { iid: request2.iid })),
+                  (0, import_react6.createElement)("span", { className: "ddw-meta" }, t("mrTarget", { branch: request2.target }))
                 ),
-                (0, import_react5.createElement)(
+                (0, import_react6.createElement)(
                   "button",
                   { type: "button", className: "ddw-control ddw-control-sm", onClick: () => window.open(request2.url, "_blank", "noopener") },
                   t("mrOpen")
                 )
               ),
-              step && (0, import_react5.createElement)("div", { ref: followUpRef, tabIndex: -1 }, step.remotes ? (0, import_react5.createElement)(RemoteChoice, { action: step.action, remotes: step.remotes, onRequest, onCancel, t }) : (0, import_react5.createElement)(GitPreview, { action: step.action, preview: step.preview, title: card.title, onRequest, onCancel, t }))
+              step && (0, import_react6.createElement)("div", { ref: followUpRef, tabIndex: -1 }, step.remotes ? (0, import_react6.createElement)(RemoteChoice, { action: step.action, remotes: step.remotes, onRequest, onCancel, t }) : (0, import_react6.createElement)(GitPreview, { action: step.action, preview: step.preview, title: card.title, onRequest, onCancel, t }))
             );
           }))
         ),
-        (0, import_react5.createElement)(
+        (0, import_react6.createElement)(
           "footer",
           { className: "ddw-git-footer" },
-          (0, import_react5.createElement)("p", { className: "ddw-meta" }, t("gitHint"))
+          (0, import_react6.createElement)("p", { className: "ddw-meta" }, t("gitHint"))
         )
       )
     );
-  }
-
-  // src/client/git-status.js
-  var import_react6 = __toESM(require_react(), 1);
-  async function readStatuses(workspaceId, signal, fresh = true) {
-    const response = await fetch(gitRoute, {
-      method: "POST",
-      credentials: "same-origin",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ action: "status", workspaceId, fresh }),
-      signal
-    });
-    const data = response.ok && await response.json();
-    if (data?.state !== "ready" || !Array.isArray(data.repositories)) throw new Error("Git status unavailable");
-    return workspaceId ? data.repositories.filter((item) => item.workspaceId === workspaceId) : data.repositories;
-  }
-  function useBoardGit(workspaces, ready) {
-    const [states, setStates] = (0, import_react6.useState)(() => /* @__PURE__ */ new Map());
-    const requests = (0, import_react6.useRef)(/* @__PURE__ */ new Map());
-    const paths = (0, import_react6.useRef)(null);
-    const registryKey = JSON.stringify(workspaces.map(({ workspaceId, path }) => [workspaceId, path]));
-    async function refresh(workspaceId, fresh = true) {
-      const ids = workspaceId ? [workspaceId] : workspaces.map((item) => item.workspaceId);
-      if (!ids.length) return;
-      const request = new AbortController();
-      requests.current.get(workspaceId)?.abort();
-      requests.current.set(workspaceId, request);
-      setStates((previous) => {
-        const next = new Map(previous);
-        for (const id of ids) next.set(id, { rows: previous.get(id)?.rows, loading: true, request });
-        return next;
-      });
-      let rows;
-      try {
-        rows = await readStatuses(workspaceId, request.signal, fresh);
-      } catch {
-        if (request.signal.aborted) return;
-      }
-      if (request.signal.aborted) return;
-      requests.current.delete(workspaceId);
-      const groups = new Map(ids.map((id) => [id, []]));
-      for (const row of rows ?? []) groups.get(row.workspaceId)?.push(row);
-      setStates((previous) => {
-        const next = new Map(previous);
-        for (const id of ids) {
-          if (previous.get(id)?.request === request) next.set(id, rows ? { rows: groups.get(id) } : { error: true });
-        }
-        return next;
-      });
-    }
-    (0, import_react6.useEffect)(() => () => {
-      for (const request of requests.current.values()) request.abort();
-      requests.current.clear();
-      paths.current = null;
-    }, []);
-    (0, import_react6.useEffect)(() => {
-      if (!ready) return;
-      const old = paths.current;
-      const current = new Map(workspaces.map((item) => [item.workspaceId, item.path]));
-      paths.current = current;
-      if (!old) {
-        void refresh(void 0, false);
-        return;
-      }
-      setStates((previous) => new Map([...previous].filter(([id]) => current.has(id) && current.get(id) === old.get(id))));
-      for (const [id, path] of current) if (path !== old.get(id)) void refresh(id);
-    }, [ready, registryKey]);
-    return { states, refresh, loading: [...states.values()].some((entry) => entry.loading) };
   }
 
   // src/client/runtime-panel.js
@@ -1780,6 +2275,48 @@ var __dshPanelPlugin = (() => {
 .ddw-git-flag { display: inline-flex; align-items: center; gap: 5px; }
 .ddw-git-flag-dot { width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
 .ddw-git-chip { font-size: 11px; padding: 1px 6px; border-radius: 5px; background: var(--dsw-alias-bg-layer-2); color: var(--dsw-alias-label-secondary); font-variant-numeric: tabular-nums; }
+.ddw-git-chip-ok { color: var(--dsw-alias-state-success-primary, #15803d); background: color-mix(in srgb, var(--dsw-alias-state-success-primary, #22c55e) 12%, transparent); }
+.ddw-git-copy, .ddw-git-hash-btn { display: inline-flex; align-items: center; gap: 4px; border: 0; border-radius: 5px; background: transparent; padding: 2px 4px; color: var(--dsw-alias-label-secondary); font: inherit; cursor: pointer; }
+.ddw-git-copy:hover, .ddw-git-hash-btn:hover { background: var(--dsw-alias-bg-layer-2); color: var(--dsw-alias-label-primary); }
+.ddw-git-copy:focus-visible, .ddw-git-hash-btn:focus-visible, .ddw-git-link-btn:focus-visible, .ddw-git-tab:focus-visible, .ddw-git-commit-toggle:focus-visible { outline: 2px solid var(--dsw-alias-brand-primary); outline-offset: 1px; }
+.ddw-git-hash-btn code { font-family: var(--dsw-alias-font-mono, ui-monospace, SFMono-Regular, Menlo, monospace); font-size: 11px; color: var(--dsw-alias-label-primary); }
+.ddw-git-commit-line { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 8px; font-size: 12px; min-width: 0; }
+.ddw-git-commit-subject { flex: 1 1 160px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--dsw-alias-label-primary); }
+.ddw-git-commit-author, .ddw-git-commit-time { flex: none; font-size: 11px; font-variant-numeric: tabular-nums; }
+.ddw-git-inspect-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 2px; }
+.ddw-git-link-btn { display: inline-flex; align-items: center; gap: 4px; border: 1px solid var(--dsw-alias-border-l1); border-radius: 6px; background: var(--dsw-alias-bg-layer-1); padding: 2px 8px; font: inherit; font-size: 11px; color: var(--dsw-alias-label-secondary); cursor: pointer; }
+.ddw-git-link-btn:hover:not(:disabled), .ddw-git-link-btn.is-active { color: var(--dsw-alias-label-primary); border-color: var(--dsw-alias-brand-primary); background: color-mix(in srgb, var(--dsw-alias-brand-primary) 10%, transparent); }
+.ddw-git-link-btn:disabled { opacity: .5; cursor: not-allowed; }
+.ddw-git-inspector { display: grid; gap: 8px; padding: 10px 12px; border: 1px solid var(--dsw-alias-border-l1); border-radius: 8px; background: var(--dsw-alias-bg-layer-1); font-size: 12px; }
+.ddw-git-inspector-head { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 6px 10px; }
+.ddw-git-tabs { display: inline-flex; flex-wrap: wrap; gap: 4px; }
+.ddw-git-tab { border: 1px solid var(--dsw-alias-border-l1); border-radius: 6px; background: var(--dsw-alias-bg-base); padding: 2px 8px; font: inherit; font-size: 11px; color: var(--dsw-alias-label-secondary); cursor: pointer; }
+.ddw-git-tab.is-active { border-color: var(--dsw-alias-brand-primary); color: var(--dsw-alias-brand-primary); background: color-mix(in srgb, var(--dsw-alias-brand-primary) 10%, transparent); font-weight: 550; }
+.ddw-git-substatus { margin: 0; font-size: 12px; }
+.ddw-git-commit-ul { list-style: none; display: grid; gap: 4px; margin: 0; padding: 0; max-height: min(16rem, 38vh); overflow: auto; }
+.ddw-git-commit-item { display: grid; gap: 4px; border-top: 1px solid var(--dsw-alias-border-l1); padding-top: 5px; }
+.ddw-git-commit-item:first-child { border-top: 0; padding-top: 0; }
+.ddw-git-commit-row { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.ddw-git-commit-row > code { flex: none; font-family: var(--dsw-alias-font-mono, ui-monospace, SFMono-Regular, Menlo, monospace); font-size: 11px; padding: 1px 5px; border-radius: 4px; background: var(--dsw-alias-bg-layer-2); }
+.ddw-git-commit-toggle { display: flex; align-items: baseline; flex: 1 1 auto; min-width: 0; gap: 7px; border: 0; border-radius: 6px; background: transparent; padding: 3px 5px; text-align: start; font: inherit; color: inherit; cursor: pointer; }
+.ddw-git-commit-toggle:hover { background: var(--dsw-alias-bg-layer-2); }
+.ddw-git-commit-toggle code { flex: none; font-family: var(--dsw-alias-font-mono, ui-monospace, SFMono-Regular, Menlo, monospace); font-size: 11px; color: var(--dsw-alias-label-primary); }
+.ddw-git-file-list { list-style: none; display: grid; gap: 3px; margin: 0; padding: 0; max-height: min(14rem, 34vh); overflow: auto; }
+.ddw-git-commit-files { padding: 4px 0 2px 14px; border-left: 2px solid var(--dsw-alias-border-l1); margin-left: 6px; }
+.ddw-git-file-row { display: flex; align-items: baseline; gap: 7px; font-size: 11.5px; min-width: 0; }
+.ddw-git-file-badges { display: inline-flex; flex: none; gap: 4px; }
+.ddw-git-file-badge { flex: none; font-family: var(--dsw-alias-font-mono, ui-monospace, SFMono-Regular, Menlo, monospace); font-size: 10.5px; padding: 0 5px; border-radius: 4px; background: var(--dsw-alias-bg-layer-2); color: var(--dsw-alias-label-secondary); }
+.ddw-git-status-a { color: var(--dsw-alias-state-success-primary, #15803d); }
+.ddw-git-status-m, .ddw-git-status-r, .ddw-git-status-c { color: var(--dsw-alias-state-warn-primary); }
+.ddw-git-status-d, .ddw-git-status-u { color: var(--dsw-alias-state-error-primary); }
+.ddw-git-status-q { color: var(--dsw-alias-label-secondary); }
+.ddw-git-file-path { flex: 1 1 auto; min-width: 0; font-family: var(--dsw-alias-font-mono, ui-monospace, SFMono-Regular, Menlo, monospace); overflow-wrap: anywhere; color: var(--dsw-alias-label-primary); }
+.ddw-git-file-stat { flex: none; display: inline-flex; gap: 5px; font-family: var(--dsw-alias-font-mono, ui-monospace, SFMono-Regular, Menlo, monospace); font-size: 11px; font-variant-numeric: tabular-nums; }
+.ddw-git-stat-add { color: var(--dsw-alias-state-success-primary, #15803d); }
+.ddw-git-stat-del { color: var(--dsw-alias-state-error-primary); }
+.ddw-git-preview-commits { display: grid; gap: 5px; padding-top: 6px; border-top: 1px solid var(--dsw-alias-border-l1); }
+.ddw-git-preview-commits-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 10px; }
+.ddw-git-preview-empty { margin: 0; }
 .ddw-git-reason { margin: 0; font-size: 12px; }
 .ddw-warn { color: var(--dsw-alias-state-warn-primary); }
 .ddw-git-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
@@ -1868,8 +2405,11 @@ var __dshPanelPlugin = (() => {
   // src/client/environment.js
   function RepositoryList({ statuses, t }) {
     return (0, import_react8.createElement)("ul", { "aria-label": t("repos", { n: statuses.length }) }, statuses.map((repo) => {
-      const { repositoryId, name, branch, unavailable, dirty, ahead, behind } = repo;
+      const { repositoryId, name, branch, unavailable, dirty, ahead, behind, changes, headCommit } = repo;
       const duplicate = statuses.some((item) => item.name === name && item.repositoryId !== repositoryId);
+      const changeDetail = dirty ? formatChangeSummary(changes, t) : "";
+      const commitTime = headCommit ? formatCommitTime(headCommit.committedAt, t) : "";
+      const commitTitle = headCommit ? [headCommit.shortHash, headCommit.subject, headCommit.author, headCommit.committedAt].filter(Boolean).join(" \xB7 ") : "";
       return (0, import_react8.createElement)(
         "li",
         { key: repositoryId, "data-ddw-repository-id": repositoryId },
@@ -1878,9 +2418,17 @@ var __dshPanelPlugin = (() => {
         !unavailable && (0, import_react8.createElement)(
           "span",
           { className: "ddw-env-flags" },
-          (0, import_react8.createElement)("span", { className: dirty ? "ddw-env-dirty" : void 0 }, t(dirty ? "gitDirty" : "gitClean")),
+          (0, import_react8.createElement)("span", { className: dirty ? "ddw-env-dirty" : void 0 }, changeDetail || t(dirty ? "gitDirty" : "gitClean")),
           ahead > 0 && (0, import_react8.createElement)("span", null, t("gitAhead", { n: ahead })),
-          behind > 0 && (0, import_react8.createElement)("span", null, t("gitBehind", { n: behind }))
+          behind > 0 && (0, import_react8.createElement)("span", null, t("gitBehind", { n: behind })),
+          repo.baseBehind > 0 && repo.baseTrackingRef && (0, import_react8.createElement)("span", { className: "ddw-env-dirty" }, t("gitBaseBehind", { ref: repo.baseTrackingRef, n: repo.baseBehind }))
+        ),
+        !unavailable && headCommit && (0, import_react8.createElement)(
+          "span",
+          { className: "ddw-env-commit", title: commitTitle },
+          (0, import_react8.createElement)("code", null, headCommit.shortHash),
+          (0, import_react8.createElement)("span", { className: "ddw-env-commit-subject" }, headCommit.subject || t("gitNoSubject")),
+          commitTime && (0, import_react8.createElement)("time", { dateTime: headCommit.committedAt }, commitTime)
         )
       );
     }));
@@ -1893,18 +2441,21 @@ var __dshPanelPlugin = (() => {
       const [visible, setVisible] = (0, import_react8.useState)(false);
       const [revision, setRevision] = (0, import_react8.useState)(0);
       const [git, setGit] = (0, import_react8.useState)({ loading: true });
+      const [targetBranch, setTargetBranch] = (0, import_react8.useState)(() => readStoredTarget(workspaceId));
       const trigger = (0, import_react8.useRef)(null);
       (0, import_react8.useEffect)(() => {
         const request = new AbortController();
-        void readStatuses(workspaceId, request.signal).then((statuses2) => {
+        void readStatuses(workspaceId, request.signal, true, targetBranch).then((statuses2) => {
           if (!request.signal.aborted) setGit({ statuses: statuses2 });
         }, () => {
           if (!request.signal.aborted) setGit({ statusError: true });
         });
         return () => request.abort();
-      }, [workspaceId, revision]);
-      function refresh() {
+      }, [workspaceId, revision, targetBranch]);
+      function refresh(nextTarget) {
+        const resolved = typeof nextTarget === "string" && nextTarget.trim() ? nextTarget.trim() : readStoredTarget(workspaceId);
         setGit({ loading: true });
+        setTargetBranch(resolved);
         setRevision((value) => value + 1);
       }
       const { statuses, loading, statusError } = git;
@@ -1973,6 +2524,7 @@ var __dshPanelPlugin = (() => {
   var deliveryZh = {
     historyTitle: "\u672C\u673A\u64CD\u4F5C\u5386\u53F2 \xB7 {n}",
     historyMerge: "\u6D4B\u8BD5\u5408\u5E76",
+    historySyncBase: "\u540C\u6B65\u4E3B\u5206\u652F",
     historyStorageError: "\u672A\u80FD\u8BFB\u53D6\u6216\u4FDD\u5B58\u672C\u673A\u5386\u53F2\uFF0C\u8BF7\u4EE5\u5B9E\u9645 Git \u7ED3\u679C\u4E3A\u51C6\u3002",
     "outcome.ok": "\u6210\u529F",
     "outcome.partial": "\u90E8\u5206\u6210\u529F",
@@ -1987,6 +2539,7 @@ var __dshPanelPlugin = (() => {
     simulationMissing: "\u672A\u6536\u5230\u6A21\u62DF\u5408\u5E76\u7ED3\u679C\uFF0C\u8BF7\u786E\u8BA4 Host \u5DF2\u52A0\u8F7D\u65B0\u7248\u63D2\u4EF6\u3002",
     "gitProgress.mergeSimulate": "\u6B63\u5728\u6A21\u62DF\u5408\u5E76\u5230 {remote}/{branch}\u3002",
     batchFetch: "\u6279\u91CF\u83B7\u53D6\u8FDC\u7AEF",
+    batchSyncBase: "\u9884\u68C0\u540C\u6B65\u4E3B\u5206\u652F",
     batchPush: "\u9884\u68C0\u63A8\u9001",
     batchMerge: "\u9884\u68C0\u5408\u5E76\u5230 {branch}",
     checkDelivery: "\u67E5\u8BE2 MR / CI",
@@ -1999,7 +2552,12 @@ var __dshPanelPlugin = (() => {
     batchDone: "\u5DF2\u68C0\u67E5 {done}/{total}",
     batchProgress: "\u6B63\u5728\u5904\u7406 {done}/{total} \xB7 {name}",
     batchConfirmPush: "\u786E\u8BA4\u63A8\u9001 {n} \u4E2A\u4ED3\u5E93",
+    batchConfirmSyncBase: "\u786E\u8BA4\u540C\u6B65 {n} \u4E2A\u4ED3\u5E93",
     batchConfirmMerge: "\u786E\u8BA4\u5408\u5E76\u5E76\u63A8\u9001 {n} \u4E2A\u4ED3\u5E93",
+    syncAlreadyLatest: "\u5DF2\u662F\u6700\u65B0",
+    syncModeFastForward: "\u53EF\u5FEB\u8FDB",
+    syncModeMerge: "\u6A21\u62DF\u5408\u5E76\u901A\u8FC7",
+    syncCommitCount: "{n} \u4E2A\u63D0\u4EA4",
     batchHint: "\u4EC5\u6267\u884C\u5DF2\u52FE\u9009\u4E14\u9884\u68C0\u901A\u8FC7\u7684\u63D0\u4EA4\u3002\u5404\u4ED3\u5E93\u72EC\u7ACB\u6267\u884C\uFF0C\u5931\u8D25\u4E0D\u4F1A\u64A4\u9500\u5176\u4ED6\u4ED3\u5E93\u7684\u63A8\u9001\u3002",
     simulated: "\u6A21\u62DF\u5408\u5E76\u901A\u8FC7",
     noMerge: "\u76EE\u6807\u5DF2\u5305\u542B\u8BE5\u63D0\u4EA4",
@@ -2014,6 +2572,7 @@ var __dshPanelPlugin = (() => {
   var deliveryEn = {
     historyTitle: "Local operation history \xB7 {n}",
     historyMerge: "Test merge",
+    historySyncBase: "Sync base",
     historyStorageError: "Local history unavailable. Verify the Git result directly.",
     "outcome.ok": "Succeeded",
     "outcome.partial": "Partial success",
@@ -2028,6 +2587,7 @@ var __dshPanelPlugin = (() => {
     simulationMissing: "No merge simulation result. Check that the Host has loaded the updated plugin.",
     "gitProgress.mergeSimulate": "Simulating merge into {remote}/{branch}.",
     batchFetch: "Fetch selected",
+    batchSyncBase: "Preview base sync",
     batchPush: "Preview pushes",
     batchMerge: "Preview merges into {branch}",
     checkDelivery: "Check MR / CI",
@@ -2040,7 +2600,12 @@ var __dshPanelPlugin = (() => {
     batchDone: "Checked {done}/{total}",
     batchProgress: "Processing {done}/{total} \xB7 {name}",
     batchConfirmPush: "Confirm pushes ({n})",
+    batchConfirmSyncBase: "Confirm syncs ({n})",
     batchConfirmMerge: "Confirm merges and pushes ({n})",
+    syncAlreadyLatest: "Up to date",
+    syncModeFastForward: "Fast-forward",
+    syncModeMerge: "Merge clean",
+    syncCommitCount: "{n} commits",
     batchHint: "Only selected, confirmed commits will run. Repositories are independent: failures do not roll back other pushes.",
     simulated: "Merge simulation passed",
     noMerge: "Target already includes this commit",
@@ -2466,6 +3031,55 @@ var __dshPanelPlugin = (() => {
       gitClean: "\u6CA1\u6709\u672A\u63D0\u4EA4\u4FEE\u6539",
       gitAhead: "\u9886\u5148 {n}",
       gitBehind: "\u843D\u540E {n}",
+      gitStagedCount: "\u5DF2\u6682\u5B58 {n}",
+      gitUnstagedCount: "\u672A\u6682\u5B58 {n}",
+      gitUntrackedCount: "\u672A\u8DDF\u8E2A {n}",
+      gitConflictedCount: "\u51B2\u7A81 {n}",
+      gitNoSubject: "\uFF08\u65E0\u63D0\u4EA4\u8BF4\u660E\uFF09",
+      gitCopyBranch: "\u590D\u5236\u5206\u652F\u540D",
+      gitCopyHash: "\u590D\u5236\u63D0\u4EA4\u54C8\u5E0C",
+      gitCopied: "\u5DF2\u590D\u5236",
+      gitTargetMerged: "\u5DF2\u5408\u5165 {ref}",
+      gitTargetUnmerged: "\u672A\u5408\u5165 {ref}",
+      gitBaseBehind: "\u843D\u540E {ref} {n}",
+      gitSyncing: "\u6B63\u5728\u540C\u6B65\u4E3B\u5206\u652F\u2026",
+      syncBaseAction: "\u540C\u6B65 {branch}",
+      syncBaseDefaultAction: "\u540C\u6B65\u4E3B\u5206\u652F",
+      syncBaseHint: "\u6293\u53D6\u8FDC\u7AEF\u6700\u65B0\u57FA\u51C6\u5206\u652F\u5E76\u5408\u5E76\u5230\u5F53\u524D\u5206\u652F\uFF08\u5148\u9884\u68C0\u51B2\u7A81\uFF0C\u4E0D\u6539\u5199\u5386\u53F2\uFF09\u3002",
+      syncPreflight: "\u540C\u6B65\u4E3B\u5206\u652F\u9884\u68C0",
+      syncConfirm: "\u786E\u8BA4\u540C\u6B65",
+      syncPreviewCommits: "\u5373\u5C06\u5408\u5165\u7684\u63D0\u4EA4\uFF08{n}\uFF09",
+      syncUpToDateHint: "\u5F53\u524D\u5206\u652F\u5DF2\u5305\u542B\u8FDC\u7AEF\u57FA\u51C6\u5206\u652F\u7684\u6700\u65B0\u63D0\u4EA4\uFF0C\u65E0\u9700\u540C\u6B65\u3002",
+      syncFastForwardHint: "\u5F53\u524D\u5206\u652F\u672A\u5206\u53C9\uFF0C\u5C06\u5FEB\u8FDB\uFF08fast-forward\uFF09\u66F4\u65B0\u5230 {ref}\uFF0C\u4E0D\u4EA7\u751F\u5408\u5E76\u63D0\u4EA4\u3002",
+      syncMergeHint: "\u5C06\u5408\u5E76 {ref} \u5230\u5F53\u524D\u5206\u652F\uFF08\u4EA7\u751F\u5408\u5E76\u63D0\u4EA4\uFF0C\u4E0D\u6539\u5199\u5DF2\u6709\u5386\u53F2\uFF09\u3002",
+      syncUpToDate: "\u5F53\u524D\u5206\u652F\u5DF2\u5305\u542B\u6700\u65B0\u7684 {remote}/{branch}",
+      syncDoneFastForward: "\u5DF2\u5FEB\u8FDB\u540C\u6B65 {remote}/{base} \u5230 {source}\uFF08{commit}\uFF09",
+      syncDoneMerge: "\u5DF2\u5C06 {remote}/{base} \u5408\u5E76\u5230 {source}\uFF08{commit}\uFF09",
+      gitCommits: "\u6700\u8FD1\u63D0\u4EA4",
+      gitViewChanges: "\u6539\u52A8\u6587\u4EF6",
+      gitLoadingCommits: "\u6B63\u5728\u8BFB\u53D6\u63D0\u4EA4\u8BB0\u5F55\u2026",
+      gitCommitsFailed: "\u65E0\u6CD5\u8BFB\u53D6\u63D0\u4EA4\u8BB0\u5F55\u3002",
+      gitRecentCommits: "\u6700\u8FD1 {n} \u6761",
+      gitBranchCommits: "\u76F8\u5BF9 {base} \xB7 {n}",
+      gitNoBranchCommits: "\u76F8\u5BF9\u57FA\u51C6\u5206\u652F\u6CA1\u6709\u65B0\u7684\u63D0\u4EA4\u3002",
+      gitUnpushed: "\u672A\u63A8\u9001",
+      gitLoadingFiles: "\u6B63\u5728\u8BFB\u53D6\u6539\u52A8\u6587\u4EF6\u2026",
+      gitCommitFilesFailed: "\u65E0\u6CD5\u8BFB\u53D6\u63D0\u4EA4\u6587\u4EF6\u6E05\u5355\u3002",
+      gitCommitNoFiles: "\u672C\u6B21\u63D0\u4EA4\u6CA1\u6709\u6587\u4EF6\u6539\u52A8\u3002",
+      gitBinaryFile: "\u4E8C\u8FDB\u5236",
+      gitLoadingChanges: "\u6B63\u5728\u8BFB\u53D6\u672A\u63D0\u4EA4\u6539\u52A8\u2026",
+      gitChangesFailed: "\u65E0\u6CD5\u8BFB\u53D6\u6539\u52A8\u6587\u4EF6\u5217\u8868\u3002",
+      gitChangedFiles: "\u672A\u63D0\u4EA4\u6587\u4EF6 \xB7 {n}",
+      gitFileStaged: "\u6682\u5B58",
+      gitFileUnstaged: "\u5DE5\u4F5C\u533A",
+      gitFileUntracked: "\u672A\u8DDF\u8E2A",
+      gitFileConflicted: "\u51B2\u7A81",
+      gitPreviewPushCommits: "\u5373\u5C06\u63A8\u9001\u7684\u63D0\u4EA4\uFF08{n}\uFF09",
+      gitPreviewMergeCommits: "\u5373\u5C06\u5408\u5E76\u7684\u63D0\u4EA4\uFF08{n}\uFF09",
+      gitPreviewCommitsCapped: "\u4EC5\u663E\u793A\u6700\u8FD1 {shown} \u6761\uFF0C\u5171 {total} \u6761",
+      gitPreviewNoNewCommits: "\u6CA1\u6709\u65B0\u7684\u5F85\u63A8\u9001\u63D0\u4EA4\u3002",
+      mergePreviewUpToDate: "\u76EE\u6807\u5206\u652F\u5DF2\u5305\u542B\u5F53\u524D\u63D0\u4EA4\u3002",
+      mergePreviewTargetNotLocal: "\u672C\u5730\u5C1A\u672A\u6293\u53D6\u76EE\u6807\u57FA\u7EBF\uFF0C\u4EC5\u663E\u793A\u6700\u65B0\u63D0\u4EA4\u6458\u8981\uFF1B\u53EF\u5148\u300C\u83B7\u53D6\u8FDC\u7AEF\u300D\u67E5\u770B\u5B8C\u6574\u5DEE\u5F02\u63D0\u4EA4\u3002",
       gitDetached: "\u672A\u5728\u5206\u652F\u4E0A",
       gitNoCommits: "\u8FD8\u6CA1\u6709\u63D0\u4EA4",
       gitUpstream: "\u4E0A\u6E38 {branch}",
@@ -2528,11 +3142,16 @@ var __dshPanelPlugin = (() => {
       "gitProgress.mergeFetch": "\u6B63\u5728\u83B7\u53D6 {remote}/{branch} \u7684\u5408\u5E76\u57FA\u7EBF\u3002",
       "gitProgress.mergeWorktree": "\u6B63\u5728\u51C6\u5907\u4E34\u65F6\u5DE5\u4F5C\u6811\u3002",
       "gitProgress.merge": "\u6B63\u5728\u5C06 {commit} \u5408\u5E76\u5230 {remote}/{branch}\u3002",
+      "gitProgress.syncBase": "\u6B63\u5728\u68C0\u67E5 {remote}/{branch} \u7684\u8FDC\u7AEF\u6700\u65B0\u63D0\u4EA4\u3002",
+      "gitProgress.syncFetch": "\u6B63\u5728\u6293\u53D6 {remote}/{branch} \u7684\u6700\u65B0\u63D0\u4EA4\u3002",
+      "gitProgress.syncSimulate": "\u6B63\u5728\u6A21\u62DF\u5408\u5E76 {remote}/{branch} \u5230 {source}\u3002",
+      "gitProgress.syncMerge": "\u6B63\u5728\u5C06 {remote}/{branch} \u5408\u5E76\u5230 {source}\u3002",
       workspaceSearch: "\u641C\u7D22\u5DE5\u4F5C\u533A\u3001\u4F1A\u8BDD\u3001\u8DEF\u5F84\u3001\u4ED3\u5E93\u6216\u5206\u652F",
       filterActivity: "\u7B5B\u9009\u5DE5\u4F5C\u533A\u4E0E\u4F1A\u8BDD",
       sessionResults: "\u5339\u914D\u7684\u4F1A\u8BDD \xB7 {n}",
       dirtyCount: "{n} \u6709\u6539\u52A8",
       dirtyFilter: "Git \u6709\u6539\u52A8 {n}",
+      aheadFilter: "\u5F85\u63A8\u9001 {n}",
       gitFailedCount: "{n} \u8BFB\u53D6\u5931\u8D25",
       workspaces: "{n} \u4E2A\u5DE5\u4F5C\u533A",
       sessions: "{n} \u4E2A\u4F1A\u8BDD",
@@ -2599,11 +3218,14 @@ var __dshPanelPlugin = (() => {
       removeRepository: "\u79FB\u9664 {name}",
       duplicateRepository: "\u8FD9\u4E2A\u4ED3\u5E93\u5DF2\u6DFB\u52A0\u3002",
       creationScope: "\u5728 ~/DSH/workspaces \u4E3A\u6BCF\u4E2A\u4ED3\u5E93\u521B\u5EFA\u72EC\u7ACB\u5DE5\u4F5C\u6811\u548C\u672C\u5730\u5206\u652F\u3002",
-      gitPermissions: "\u4E0D\u5207\u6362\u539F\u5206\u652F\uFF0C\u4E0D\u590D\u5236\u672A\u63D0\u4EA4\u6539\u52A8\uFF0C\u4E0D\u62C9\u53D6\u6216\u63A8\u9001\u3002\u4F1A\u8BDD\u6743\u9650\u4E0D\u53D8\uFF0C\u53D7\u9650\u65F6\u8BF7\u5728\u672C\u673A\u7EC8\u7AEF\u63D0\u4EA4\u3002",
+      gitPermissions: "\u4E0D\u5207\u6362\u539F\u5206\u652F\uFF0C\u4E0D\u4FEE\u6539\u539F\u4ED3\u5E93\u672C\u5730\u5206\u652F\u6216\u672A\u63D0\u4EA4\u6539\u52A8\uFF0C\u4E0D\u63A8\u9001\u3002\u4F1A\u8BDD\u6743\u9650\u4E0D\u53D8\uFF0C\u53D7\u9650\u65F6\u8BF7\u5728\u672C\u673A\u7EC8\u7AEF\u63D0\u4EA4\u3002",
+      syncRemoteBaseLabel: "\u521B\u5EFA\u524D\u4ECE\u8FDC\u7AEF\u83B7\u53D6\u6700\u65B0\u57FA\u51C6\u5206\u652F",
+      syncRemoteBaseHint: "\u4EE5\u8FDC\u7AEF\u6700\u65B0\u57FA\u51C6\u63D0\u4EA4\u4F5C\u4E3A\u65B0\u5206\u652F\u8D77\u70B9\uFF0C\u4E0D\u4FEE\u6539\u539F\u4ED3\u5E93\u672C\u5730\u5206\u652F\uFF1B\u7EAF\u672C\u5730\u65E0\u8FDC\u7AEF\u4ED3\u5E93\u53EF\u53D6\u6D88\u52FE\u9009\u3002",
       cancelCreation: "\u53D6\u6D88",
       confirmCreation: "\u521B\u5EFA\u5E76\u6253\u5F00\u4F1A\u8BDD",
       inspectingRepository: "\u6B63\u5728\u8BFB\u53D6\u672C\u5730\u5206\u652F\u2026",
       creatingWorkspace: "\u6B63\u5728\u521B\u5EFA\u5DE5\u4F5C\u6811\u5E76\u767B\u8BB0\u5DE5\u4F5C\u533A\u2026",
+      creatingWorkspaceSync: "\u6B63\u5728\u83B7\u53D6\u8FDC\u7AEF\u6700\u65B0\u57FA\u51C6\u5E76\u521B\u5EFA\u5DE5\u4F5C\u6811\u2026",
       repositoryInspectFailed: "\u65E0\u6CD5\u8BFB\u53D6\u8BE5\u76EE\u5F55\u7684\u672C\u5730 Git \u5206\u652F\u3002",
       pickerUnavailable: "\u5F53\u524D\u9875\u9762\u6CA1\u6709\u53EF\u7528\u7684\u76EE\u5F55\u9009\u62E9\u5668\u3002",
       pickerFailed: "\u65E0\u6CD5\u6253\u5F00 DSH \u7684\u76EE\u5F55\u9009\u62E9\u5668\u3002",
@@ -2735,6 +3357,55 @@ var __dshPanelPlugin = (() => {
       gitClean: "No uncommitted changes",
       gitAhead: "{n} ahead",
       gitBehind: "{n} behind",
+      gitStagedCount: "{n} staged",
+      gitUnstagedCount: "{n} unstaged",
+      gitUntrackedCount: "{n} untracked",
+      gitConflictedCount: "{n} conflicted",
+      gitNoSubject: "(no commit message)",
+      gitCopyBranch: "Copy branch name",
+      gitCopyHash: "Copy commit hash",
+      gitCopied: "Copied",
+      gitTargetMerged: "In {ref}",
+      gitTargetUnmerged: "Not in {ref}",
+      gitBaseBehind: "{n} behind {ref}",
+      gitSyncing: "Syncing base branch\u2026",
+      syncBaseAction: "Sync {branch}",
+      syncBaseDefaultAction: "Sync base",
+      syncBaseHint: "Fetch the latest remote base branch and merge into the current branch after conflict simulation.",
+      syncPreflight: "Preview base sync",
+      syncConfirm: "Confirm sync",
+      syncPreviewCommits: "Commits to merge in ({n})",
+      syncUpToDateHint: "Current branch already includes the latest base branch commit.",
+      syncFastForwardHint: "No divergence. Current branch will fast-forward to {ref} without a merge commit.",
+      syncMergeHint: "Will merge {ref} into the current branch with a merge commit without rewriting history.",
+      syncUpToDate: "Already up to date with {remote}/{branch}",
+      syncDoneFastForward: "Fast-forwarded {source} to {remote}/{base} ({commit})",
+      syncDoneMerge: "Merged {remote}/{base} into {source} ({commit})",
+      gitCommits: "Commits",
+      gitViewChanges: "Changed files",
+      gitLoadingCommits: "Loading commits\u2026",
+      gitCommitsFailed: "Could not load commits.",
+      gitRecentCommits: "Recent ({n})",
+      gitBranchCommits: "Ahead of {base} ({n})",
+      gitNoBranchCommits: "No commits ahead of the base branch.",
+      gitUnpushed: "Unpushed",
+      gitLoadingFiles: "Loading files\u2026",
+      gitCommitFilesFailed: "Could not load commit files.",
+      gitCommitNoFiles: "No file changes in this commit.",
+      gitBinaryFile: "binary",
+      gitLoadingChanges: "Loading uncommitted changes\u2026",
+      gitChangesFailed: "Could not load uncommitted changes.",
+      gitChangedFiles: "Uncommitted files ({n})",
+      gitFileStaged: "Staged",
+      gitFileUnstaged: "Unstaged",
+      gitFileUntracked: "Untracked",
+      gitFileConflicted: "Conflict",
+      gitPreviewPushCommits: "Commits to push ({n})",
+      gitPreviewMergeCommits: "Commits to merge ({n})",
+      gitPreviewCommitsCapped: "Showing latest {shown} of {total}",
+      gitPreviewNoNewCommits: "No new commits to push.",
+      mergePreviewUpToDate: "Target branch already includes this commit.",
+      mergePreviewTargetNotLocal: "Target base is not fetched locally yet; showing HEAD only. Fetch first to see all commits to merge.",
       gitDetached: "Not on a branch",
       gitNoCommits: "No commits yet",
       gitUpstream: "Upstream {branch}",
@@ -2797,11 +3468,16 @@ var __dshPanelPlugin = (() => {
       "gitProgress.mergeFetch": "Fetching the merge base from {remote}/{branch}.",
       "gitProgress.mergeWorktree": "Preparing a temporary worktree.",
       "gitProgress.merge": "Merging {commit} into {remote}/{branch}.",
+      "gitProgress.syncBase": "Checking the latest commit on {remote}/{branch}.",
+      "gitProgress.syncFetch": "Fetching the latest commit from {remote}/{branch}.",
+      "gitProgress.syncSimulate": "Simulating merge of {remote}/{branch} into {source}.",
+      "gitProgress.syncMerge": "Merging {remote}/{branch} into {source}.",
       workspaceSearch: "Search workspaces, sessions, paths, repos or branches",
       filterActivity: "Filter workspaces and sessions",
       sessionResults: "Matching sessions \xB7 {n}",
       dirtyCount: "{n} modified",
       dirtyFilter: "Git changes {n}",
+      aheadFilter: "To push {n}",
       gitFailedCount: "{n} unavailable",
       workspaces: "{n} workspaces",
       sessions: "{n} sessions",
@@ -2868,11 +3544,14 @@ var __dshPanelPlugin = (() => {
       removeRepository: "Remove {name}",
       duplicateRepository: "This repository is already on the list.",
       creationScope: "Create a worktree and local branch for each repository under ~/DSH/workspaces.",
-      gitPermissions: "This won\u2019t switch the source branch, copy uncommitted changes, fetch, or push. Session permissions stay the same. If restricted, commit from your local terminal.",
+      gitPermissions: "This won\u2019t switch the source branch, modify local source branches, copy uncommitted changes, or push. Session permissions stay the same. If restricted, commit from your local terminal.",
+      syncRemoteBaseLabel: "Fetch latest remote base branch before creating",
+      syncRemoteBaseHint: "Start the new branch from the latest remote base commit without touching local source branches. Uncheck for local-only repositories.",
       cancelCreation: "Cancel",
       confirmCreation: "Create and open session",
       inspectingRepository: "Reading local branches\u2026",
       creatingWorkspace: "Creating worktrees and registering the workspace\u2026",
+      creatingWorkspaceSync: "Fetching latest remote base and creating worktrees\u2026",
       repositoryInspectFailed: "Could not read local Git branches in that directory.",
       pickerUnavailable: "The directory picker is not available on this page.",
       pickerFailed: "Could not open the DSH directory picker.",
@@ -2894,6 +3573,8 @@ var __dshPanelPlugin = (() => {
       "creation.no_local_branches": "This repository has no local branches to use as a base.",
       "creation.invalid_branch": "Enter a valid Git branch name.",
       "creation.base_not_found": "A selected local base branch no longer exists.",
+      "creation.remote_missing": "This repository has no usable remote to fetch the latest base branch. Uncheck the remote fetch option to use the local base.",
+      "creation.remote_base_fetch_failed": "Could not fetch the latest remote base branch. Check network, remote branch name, and access, or uncheck to use the local base.",
       "creation.branch_conflict": "A new branch name already exists or conflicts with an existing reference.",
       "creation.duplicate_repository": "Two selected checkouts belong to the same Git repository.",
       "creation.directory_conflict": "A target directory is already occupied. No existing directory was overwritten.",
@@ -3036,7 +3717,7 @@ var __dshPanelPlugin = (() => {
   var import_react11 = __toESM(require_react(), 1);
 
   // src/client/create-workspace.css
-  var create_workspace_default = ".ddw-create-dialog {\n  --pad: clamp(16px, 3vw, 24px);\n  --divider: 1px solid var(--dsw-alias-border-l1);\n  box-sizing: border-box;\n  width: min(780px, 94vw);\n  max-height: 90dvh;\n  padding: 0;\n  border: 1px solid var(--dsw-alias-border-l2);\n  border-radius: 18px;\n  color: var(--dsw-alias-label-primary);\n  background: var(--dsw-alias-bg-layer-1);\n  box-shadow: 0 18px 60px color-mix(in srgb, var(--dsw-alias-label-primary) 10%, transparent);\n  font-size: 13px;\n  line-height: 1.5;\n  overflow-wrap: anywhere;\n}\n.ddw-create-dialog::backdrop { background: color-mix(in srgb, var(--dsw-alias-bg-base) 68%, transparent); backdrop-filter: blur(4px); }\n.ddw-create-dialog[open],.ddw-create-dialog form { display: flex; flex-direction: column; min-height: 0; }\n.ddw-create-dialog header { display: flex; align-items: center; gap: 12px; padding: 18px var(--pad); border-bottom: var(--divider); }\n.ddw-create-dialog header .ddw-folder { flex-basis: 40px; height: 40px; border-radius: 11px; color: inherit; }\n.ddw-create-dialog header h2 { font-size: 17px; }\n.ddw-create-dialog header p { margin-top: 2px; }\n.ddw-create-dialog .ddw-icon-btn { flex-shrink: 0; margin-inline-start: auto; background: transparent; border-color: transparent; }\n.ddw-create-dialog .ddw-control:disabled { cursor: not-allowed; }\n.ddw-create-body { container-type: inline-size; overflow-y: auto; overscroll-behavior: contain; padding: 20px var(--pad); }\n.ddw-create-fields { display: grid; grid-template-columns: minmax(0, 1fr); gap: 18px; min-width: 0; border: 0; margin: 0; padding: 0; }\n.ddw-create-fields h3 { font-size: 14px; font-weight: 600; margin: 0; }\n.ddw-create-fields .ddw-field-grid :is(input,select) { height: 36px; min-width: 0; }\n.ddw-create-fields .ddw-field-grid select { appearance: none; padding-inline-end: 28px; cursor: pointer; text-overflow: ellipsis; }\n.ddw-create-fields label:has(> select) { position: relative; }\n.ddw-create-fields label:has(> select)::after { content: ''; position: absolute; inset-inline-end: 13px; bottom: 16px; width: 6px; height: 6px; transform: rotate(45deg); border: solid var(--dsw-alias-label-secondary); border-width: 0 1.5px 1.5px 0; pointer-events: none; }\n.ddw-identity { grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr) minmax(0, .65fr); }\n.ddw-copy-source { grid-template-columns: minmax(0, 1fr) auto; align-items: end; }\n.ddw-copy-source .ddw-control { height: 36px; }\n.ddw-source-section { padding-block-start: 16px; border-top: var(--divider); }\n.ddw-source-section .ddw-actions { gap: 6px; }\n.ddw-source-section button[aria-expanded=true] { background: var(--dsw-alias-bg-layer-2); }\n.ddw-source-section button[aria-expanded=true] svg:last-child,.ddw-create-fields details[open] > summary svg:last-child { transform: rotate(180deg); }\n.ddw-selected-repos { margin-top: 12px; border: var(--divider); border-radius: 12px; }\n.ddw-repository { grid-template-columns: minmax(0, 1.3fr) minmax(0, .9fr) minmax(0, 1fr) auto; align-items: center; padding: 13px 12px 13px 14px; }\n.ddw-repository + .ddw-repository { border-top: var(--divider); }\n.ddw-repository .ddw-icon-btn:hover { color: var(--dsw-alias-state-error-primary); }\n.ddw-repository [role=alert] { grid-column: 1 / -1; }\n.ddw-repo-identity { display: flex; gap: 10px; min-width: 0; align-items: center; }\n.ddw-repo-identity > div { min-width: 0; }\n.ddw-repo-identity strong { font-size: 14px; }\n.ddw-repo-identity .ddw-meta { display: block; font-size: 11px; margin-top: 3px; }\n.ddw-create-dialog .ddw-library { margin-top: 12px; gap: 6px; grid-template-columns: minmax(0, 1fr); }\n.ddw-create-dialog .ddw-search { width: 100%; background: var(--dsw-alias-bg-base); }\n.ddw-create-dialog .ddw-library-list { max-height: min(28dvh, 15rem); padding: 0 6px 0 0; overscroll-behavior: contain; }\n.ddw-create-dialog .ddw-library-list li { padding: 8px 6px; }\n.ddw-create-dialog .ddw-library-list li:last-child { border-bottom: 0; }\n.ddw-create-dialog .ddw-library-item { grid-template-columns: minmax(100px, 170px) minmax(0, 1fr); flex: 1; gap: 12px; align-items: center; }\n.ddw-create-dialog .ddw-library-item code { font-family: inherit; }\n.ddw-create-fields summary { display: flex; gap: 8px; align-items: center; cursor: pointer; border-radius: 8px; }\n.ddw-create-fields summary::-webkit-details-marker { display: none; }\n.ddw-create-fields summary:focus-visible { outline: 2px solid var(--dsw-alias-brand-primary); }\n.ddw-create-fields summary svg { flex: none; color: var(--dsw-alias-label-secondary); }\n.ddw-copy-choice { margin-top: 10px; }\n.ddw-copy-choice summary { padding-block: 4px; font-size: 12px; color: var(--dsw-alias-label-secondary); width: fit-content; }\n.ddw-copy-choice summary:hover { color: var(--dsw-alias-label-primary); }\n.ddw-create-templates { border: var(--divider); border-radius: 10px; }\n.ddw-create-templates summary { padding: 11px 14px; font-weight: 550; }\n.ddw-create-templates summary:hover { background: var(--dsw-alias-interactive-bg-hover); }\n.ddw-create-templates summary .ddw-meta { font-weight: 400; }\n.ddw-create-templates summary svg:last-child { margin-inline-start: auto; }\n.ddw-template-body { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; padding: 2px 14px 14px; }\n.ddw-create-fields .ddw-create-permissions { display: flex; align-items: flex-start; gap: 7px; margin: 0; }\n.ddw-create-permissions svg { flex: none; margin-top: 2px; }\n.ddw-runtime-preview { display: grid; gap: 10px; padding-block-start: 16px; border-top: var(--divider); }\n.ddw-runtime-preview-body { display: grid; gap: 8px; }\n.ddw-runtime-preview-body p { margin: 0; }\n.ddw-runtime-fields { grid-template-columns: minmax(0, 1.4fr) minmax(0, .6fr); }\n.ddw-runtime-mounts { display: grid; gap: 6px; list-style: none; margin: 0; padding: 10px 12px; border: var(--divider); border-radius: 10px; }\n.ddw-runtime-mounts li { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 12px; }\n.ddw-runtime-mount-name { font-weight: 500; }\n.ddw-runtime-tag { padding: 1px 7px; border-radius: 999px; border: var(--divider); font-size: 11px; color: var(--dsw-alias-label-secondary); }\n.ddw-runtime-tag-wt { border-color: var(--dsw-alias-brand-primary); color: var(--dsw-alias-brand-primary); }\n.ddw-create-dialog footer { border-top: var(--divider); padding: 15px var(--pad); justify-content: flex-end; }\n.ddw-create-dialog footer > :not(button) { margin-inline-end: auto; flex: 1 1 120px; }\n.ddw-create-dialog footer button { padding-inline: 16px; height: 36px; }\n@container (max-width: 610px) {\n  .ddw-identity { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }\n  .ddw-identity > label:first-child { grid-column: 1 / -1; }\n  .ddw-repository { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); position: relative; }\n  .ddw-repo-identity { grid-column: 1 / -1; padding-inline-end: 30px; }\n  .ddw-repository .ddw-icon-btn { position: absolute; inset-inline-end: 6px; top: 6px; }\n  .ddw-create-dialog .ddw-library-item { grid-template-columns: minmax(0, 1fr); gap: 1px; }\n}\n@container (max-width: 420px) {\n  .ddw-identity,.ddw-repository,.ddw-copy-source { grid-template-columns: minmax(0, 1fr); }\n  .ddw-create-templates summary { flex-wrap: wrap; }\n  .ddw-create-templates summary .ddw-meta { order: 1; flex-basis: 100%; }\n  .ddw-create-body .ddw-control { justify-content: center; }\n}\n";
+  var create_workspace_default = ".ddw-create-dialog {\n  --pad: clamp(16px, 3vw, 24px);\n  --divider: 1px solid var(--dsw-alias-border-l1);\n  box-sizing: border-box;\n  width: min(780px, 94vw);\n  max-height: 90dvh;\n  padding: 0;\n  border: 1px solid var(--dsw-alias-border-l2);\n  border-radius: 18px;\n  color: var(--dsw-alias-label-primary);\n  background: var(--dsw-alias-bg-layer-1);\n  box-shadow: 0 18px 60px color-mix(in srgb, var(--dsw-alias-label-primary) 10%, transparent);\n  font-size: 13px;\n  line-height: 1.5;\n  overflow-wrap: anywhere;\n}\n.ddw-create-dialog::backdrop { background: color-mix(in srgb, var(--dsw-alias-bg-base) 68%, transparent); backdrop-filter: blur(4px); }\n.ddw-create-dialog[open],.ddw-create-dialog form { display: flex; flex-direction: column; min-height: 0; }\n.ddw-create-dialog header { display: flex; align-items: center; gap: 12px; padding: 18px var(--pad); border-bottom: var(--divider); }\n.ddw-create-dialog header .ddw-folder { flex-basis: 40px; height: 40px; border-radius: 11px; color: inherit; }\n.ddw-create-dialog header h2 { font-size: 17px; }\n.ddw-create-dialog header p { margin-top: 2px; }\n.ddw-create-dialog .ddw-icon-btn { flex-shrink: 0; margin-inline-start: auto; background: transparent; border-color: transparent; }\n.ddw-create-dialog .ddw-control:disabled { cursor: not-allowed; }\n.ddw-create-body { container-type: inline-size; overflow-y: auto; overscroll-behavior: contain; padding: 20px var(--pad); }\n.ddw-create-fields { display: grid; grid-template-columns: minmax(0, 1fr); gap: 18px; min-width: 0; border: 0; margin: 0; padding: 0; }\n.ddw-create-fields h3 { font-size: 14px; font-weight: 600; margin: 0; }\n.ddw-create-fields .ddw-field-grid :is(input,select) { height: 36px; min-width: 0; }\n.ddw-create-fields .ddw-field-grid select { appearance: none; padding-inline-end: 28px; cursor: pointer; text-overflow: ellipsis; }\n.ddw-create-fields label:has(> select) { position: relative; }\n.ddw-create-fields label:has(> select)::after { content: ''; position: absolute; inset-inline-end: 13px; bottom: 16px; width: 6px; height: 6px; transform: rotate(45deg); border: solid var(--dsw-alias-label-secondary); border-width: 0 1.5px 1.5px 0; pointer-events: none; }\n.ddw-identity { grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr) minmax(0, .65fr); }\n.ddw-copy-source { grid-template-columns: minmax(0, 1fr) auto; align-items: end; }\n.ddw-copy-source .ddw-control { height: 36px; }\n.ddw-source-section { padding-block-start: 16px; border-top: var(--divider); }\n.ddw-source-section .ddw-actions { gap: 6px; }\n.ddw-source-section button[aria-expanded=true] { background: var(--dsw-alias-bg-layer-2); }\n.ddw-source-section button[aria-expanded=true] svg:last-child,.ddw-create-fields details[open] > summary svg:last-child { transform: rotate(180deg); }\n.ddw-selected-repos { margin-top: 12px; border: var(--divider); border-radius: 12px; }\n.ddw-sync-remote-base { display: flex; align-items: flex-start; gap: 8px; margin-top: 10px; padding: 9px 12px; border: var(--divider); border-radius: 10px; background: var(--dsw-alias-bg-base); cursor: pointer; }\n.ddw-sync-remote-base input { margin-top: 3px; flex: none; accent-color: var(--dsw-alias-brand-primary); }\n.ddw-sync-remote-base > span { display: grid; gap: 2px; min-width: 0; }\n.ddw-sync-remote-base strong { font-size: 12.5px; font-weight: 550; }\n.ddw-sync-remote-base .ddw-meta { font-size: 11.5px; }\n.ddw-repository { grid-template-columns: minmax(0, 1.3fr) minmax(0, .9fr) minmax(0, 1fr) auto; align-items: center; padding: 13px 12px 13px 14px; }\n.ddw-repository + .ddw-repository { border-top: var(--divider); }\n.ddw-repository .ddw-icon-btn:hover { color: var(--dsw-alias-state-error-primary); }\n.ddw-repository [role=alert] { grid-column: 1 / -1; }\n.ddw-repo-identity { display: flex; gap: 10px; min-width: 0; align-items: center; }\n.ddw-repo-identity > div { min-width: 0; }\n.ddw-repo-identity strong { font-size: 14px; }\n.ddw-repo-identity .ddw-meta { display: block; font-size: 11px; margin-top: 3px; }\n.ddw-create-dialog .ddw-library { margin-top: 12px; gap: 6px; grid-template-columns: minmax(0, 1fr); }\n.ddw-create-dialog .ddw-search { width: 100%; background: var(--dsw-alias-bg-base); }\n.ddw-create-dialog .ddw-library-list { max-height: min(28dvh, 15rem); padding: 0 6px 0 0; overscroll-behavior: contain; }\n.ddw-create-dialog .ddw-library-list li { padding: 8px 6px; }\n.ddw-create-dialog .ddw-library-list li:last-child { border-bottom: 0; }\n.ddw-create-dialog .ddw-library-item { grid-template-columns: minmax(100px, 170px) minmax(0, 1fr); flex: 1; gap: 12px; align-items: center; }\n.ddw-create-dialog .ddw-library-item code { font-family: inherit; }\n.ddw-create-fields summary { display: flex; gap: 8px; align-items: center; cursor: pointer; border-radius: 8px; }\n.ddw-create-fields summary::-webkit-details-marker { display: none; }\n.ddw-create-fields summary:focus-visible { outline: 2px solid var(--dsw-alias-brand-primary); }\n.ddw-create-fields summary svg { flex: none; color: var(--dsw-alias-label-secondary); }\n.ddw-copy-choice { margin-top: 10px; }\n.ddw-copy-choice summary { padding-block: 4px; font-size: 12px; color: var(--dsw-alias-label-secondary); width: fit-content; }\n.ddw-copy-choice summary:hover { color: var(--dsw-alias-label-primary); }\n.ddw-create-templates { border: var(--divider); border-radius: 10px; }\n.ddw-create-templates summary { padding: 11px 14px; font-weight: 550; }\n.ddw-create-templates summary:hover { background: var(--dsw-alias-interactive-bg-hover); }\n.ddw-create-templates summary .ddw-meta { font-weight: 400; }\n.ddw-create-templates summary svg:last-child { margin-inline-start: auto; }\n.ddw-template-body { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; padding: 2px 14px 14px; }\n.ddw-create-fields .ddw-create-permissions { display: flex; align-items: flex-start; gap: 7px; margin: 0; }\n.ddw-create-permissions svg { flex: none; margin-top: 2px; }\n.ddw-runtime-preview { display: grid; gap: 10px; padding-block-start: 16px; border-top: var(--divider); }\n.ddw-runtime-preview-body { display: grid; gap: 8px; }\n.ddw-runtime-preview-body p { margin: 0; }\n.ddw-runtime-fields { grid-template-columns: minmax(0, 1.4fr) minmax(0, .6fr); }\n.ddw-runtime-mounts { display: grid; gap: 6px; list-style: none; margin: 0; padding: 10px 12px; border: var(--divider); border-radius: 10px; }\n.ddw-runtime-mounts li { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 12px; }\n.ddw-runtime-mount-name { font-weight: 500; }\n.ddw-runtime-tag { padding: 1px 7px; border-radius: 999px; border: var(--divider); font-size: 11px; color: var(--dsw-alias-label-secondary); }\n.ddw-runtime-tag-wt { border-color: var(--dsw-alias-brand-primary); color: var(--dsw-alias-brand-primary); }\n.ddw-create-dialog footer { border-top: var(--divider); padding: 15px var(--pad); justify-content: flex-end; }\n.ddw-create-dialog footer > :not(button) { margin-inline-end: auto; flex: 1 1 120px; }\n.ddw-create-dialog footer button { padding-inline: 16px; height: 36px; }\n@container (max-width: 610px) {\n  .ddw-identity { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }\n  .ddw-identity > label:first-child { grid-column: 1 / -1; }\n  .ddw-repository { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); position: relative; }\n  .ddw-repo-identity { grid-column: 1 / -1; padding-inline-end: 30px; }\n  .ddw-repository .ddw-icon-btn { position: absolute; inset-inline-end: 6px; top: 6px; }\n  .ddw-create-dialog .ddw-library-item { grid-template-columns: minmax(0, 1fr); gap: 1px; }\n}\n@container (max-width: 420px) {\n  .ddw-identity,.ddw-repository,.ddw-copy-source { grid-template-columns: minmax(0, 1fr); }\n  .ddw-create-templates summary { flex-wrap: wrap; }\n  .ddw-create-templates summary .ddw-meta { order: 1; flex-basis: 100%; }\n  .ddw-create-body .ddw-control { justify-content: center; }\n}\n";
 
   // src/client/templates.js
   var templatesKey = "dsh-panel.templates";
@@ -3720,6 +4401,7 @@ var __dshPanelPlugin = (() => {
     const [name, setName] = (0, import_react11.useState)("");
     const [sharedBranch, setSharedBranch] = (0, import_react11.useState)("");
     const [targetBranch, setTargetBranch] = (0, import_react11.useState)("");
+    const [syncRemoteBase, setSyncRemoteBase] = (0, import_react11.useState)(true);
     const [repositories, setRepositories] = (0, import_react11.useState)([]);
     const [picking, setPicking] = (0, import_react11.useState)(false);
     const [inspecting, setInspecting] = (0, import_react11.useState)(copySourceId ? "copy-inspect" : null);
@@ -3861,10 +4543,11 @@ var __dshPanelPlugin = (() => {
         name: name.trim(),
         targetBranch: target,
         repositories: repositories.map((repo) => ({ path: repo.path, base: repo.base, branch: branchFor(repo) })),
+        ...syncRemoteBase ? { syncRemoteBase: true } : {},
         ...runtimeTemplateId ? { runtime: { templateId: runtimeTemplateId, port: Number(runtimePort) } } : {}
       });
     };
-    const busyLabel = busy === "create" ? "creatingWorkspace" : busy === "copy-inspect" ? "copyLoading" : "inspectingRepository";
+    const busyLabel = busy === "create" ? syncRemoteBase ? "creatingWorkspaceSync" : "creatingWorkspace" : busy === "copy-inspect" ? "copyLoading" : "inspectingRepository";
     const hint = !name.trim() ? "needName" : !repositories.length ? "needRepo" : invalidTarget ? "templateInvalidTarget" : invalidRuntimePort ? "runtimePortInvalid" : !canSave ? "templateChooseBase" : !ready ? "needBranch" : "creationReady";
     function close(event) {
       event.preventDefault();
@@ -3994,6 +4677,22 @@ var __dshPanelPlugin = (() => {
                     setRepositories((current) => current.filter((item) => item.path !== repo.path));
                   }
                 }))),
+                repositories.length > 0 && (0, import_react11.createElement)(
+                  "label",
+                  { className: "ddw-sync-remote-base" },
+                  (0, import_react11.createElement)("input", {
+                    type: "checkbox",
+                    checked: syncRemoteBase,
+                    "data-ddw-sync-remote-base": true,
+                    onChange: (event) => setSyncRemoteBase(event.target.checked)
+                  }),
+                  (0, import_react11.createElement)(
+                    "span",
+                    null,
+                    (0, import_react11.createElement)("strong", null, t("syncRemoteBaseLabel")),
+                    (0, import_react11.createElement)("span", { className: "ddw-meta" }, t("syncRemoteBaseHint"))
+                  )
+                ),
                 !libraryOpen && !repositories.length && !busy && (0, import_react11.createElement)("p", { className: "ddw-meta" }, t("chooseRepositories")),
                 (0, import_react11.createElement)(
                   "div",
@@ -6480,12 +7179,13 @@ var __dshPanelPlugin = (() => {
     const branches = [...new Set(actual.map((item) => item.branch).filter(Boolean))];
     const dirty = actual.filter((item) => item.dirty).length;
     const failed = (gitStatus?.length ?? 0) - actual.length;
-    const ahead = actual.reduce((sum, item) => sum + item.ahead, 0);
+    const ahead = actual.reduce((sum, item) => sum + (item.ahead || 0), 0);
+    const behind = actual.reduce((sum, item) => sum + (item.behind || 0), 0);
     const repoLabel = [
       actual.length > 0 && t("repos", { n: actual.length }),
       branches.length > 1 ? t("branches", { n: branches.length }) : branches[0]
     ].filter(Boolean).join(" \xB7 ");
-    const changes = [dirty > 0 && t("dirtyCount", { n: dirty }), ahead > 0 && `\u2191${ahead}`].filter(Boolean).join(" \xB7 ");
+    const changes = [dirty > 0 && t("dirtyCount", { n: dirty }), ahead > 0 && `\u2191${ahead}`, behind > 0 && `\u2193${behind}`].filter(Boolean).join(" \xB7 ");
     const failure = gitError ? t("gitUnavailable") : failed > 0 && t("gitFailedCount", { n: failed });
     const subtitle = [repoLabel, changes, failure].filter(Boolean).join(" \xB7 ");
     const canOpen = ready && opening === null;
@@ -6640,7 +7340,7 @@ var __dshPanelPlugin = (() => {
       }, [screen]);
       function showGit(id) {
         setGitCardId(id);
-        void git.refresh(id);
+        void git.refresh(id, true, readStoredTarget(id));
       }
       (0, import_react16.useEffect)(() => {
         if (screen !== "board") return;
@@ -6706,11 +7406,13 @@ var __dshPanelPlugin = (() => {
       const activeFilter = activeStates.includes(filter.state);
       const scoped = filter.key && cards.find((card) => card.key === filter.key);
       const dirtyCards = cards.filter((card) => git.states.get(card.workspace.workspaceId)?.rows?.some((repo) => !repo.unavailable && repo.dirty));
-      const unchecked = filter.state === "dirty" ? cards.filter((card) => {
+      const aheadCards = cards.filter((card) => git.states.get(card.workspace.workspaceId)?.rows?.some((repo) => !repo.unavailable && repo.ahead > 0));
+      const gitFilterActive = filter.state === "dirty" || filter.state === "ahead";
+      const unchecked = gitFilterActive ? cards.filter((card) => {
         const status = git.states.get(card.workspace.workspaceId);
         return status?.error || status?.rows?.some((repo) => repo.unavailable);
       }).length : 0;
-      const candidates = filter.state === "dirty" ? dirtyCards : scoped ? [scoped] : cards;
+      const candidates = filter.state === "dirty" ? dirtyCards : filter.state === "ahead" ? aheadCards : scoped ? [scoped] : cards;
       const filtered = candidates.filter((card) => {
         const repos = git.states.get(card.workspace.workspaceId)?.rows ?? [];
         return [card.title, card.workspace.path, preferences.details?.[card.workspace.workspaceId]?.note, ...repos.flatMap((repo) => [repo.name, repo.branch])].some((value) => value?.toLowerCase().includes(term));
@@ -6764,7 +7466,7 @@ var __dshPanelPlugin = (() => {
           setGitCardId(null);
           boardRef.current?.querySelector(`[data-ddw-card][data-workspace-id="${CSS.escape(gitCardId)}"]`)?.focus();
         },
-        onChanged: () => git.refresh(gitCardId)
+        onChanged: (targetBranch) => git.refresh(gitCardId, true, targetBranch || readStoredTarget(gitCardId))
       });
       return (0, import_react16.createElement)(
         "main",
@@ -6923,16 +7625,16 @@ var __dshPanelPlugin = (() => {
                 (0, import_react16.createElement)(
                   "div",
                   { className: "ddw-actions ddw-filters", role: "group", "aria-label": t("filterActivity") },
-                  ["all", ...activeStates, "dirty"].map((state) => (0, import_react16.createElement)("button", {
+                  ["all", ...activeStates, "dirty", "ahead"].map((state) => (0, import_react16.createElement)("button", {
                     key: state,
                     type: "button",
                     className: "ddw-control ddw-control-sm ddw-filter",
                     "data-ddw-filter": state,
                     "aria-pressed": state === filter.state,
                     "data-empty": overviewCounts[state] === 0 || void 0,
-                    disabled: state === "dirty" ? !git.states.size || git.loading : state !== "all" && !sessionsReady,
+                    disabled: state === "dirty" || state === "ahead" ? !git.states.size || git.loading : state !== "all" && !sessionsReady,
                     onClick: () => chooseFilter(state)
-                  }, state === "all" ? t("workspaces", { n: cards.length }) : state === "dirty" ? t("dirtyFilter", { n: dirtyCards.length }) : (0, import_react16.createElement)(Badge, { state }, t(`count.${state}`, { n: overviewCounts[state] }))))
+                  }, state === "all" ? t("workspaces", { n: cards.length }) : state === "dirty" ? t("dirtyFilter", { n: dirtyCards.length }) : state === "ahead" ? t("aheadFilter", { n: aheadCards.length }) : (0, import_react16.createElement)(Badge, { state }, t(`count.${state}`, { n: overviewCounts[state] }))))
                 ),
                 scoped && (0, import_react16.createElement)(
                   "button",
@@ -6943,8 +7645,8 @@ var __dshPanelPlugin = (() => {
               ),
               results.length > 0 && (0, import_react16.createElement)(SessionResults, { results, t, formatDate, onOpen: openCard, opening }),
               unchecked > 0 && (0, import_react16.createElement)("p", { className: "ddw-notice ddw-warn", role: "status" }, t("gitUnchecked", { n: unchecked })),
-              filter.state === "dirty" && git.loading && (0, import_react16.createElement)("p", { className: "ddw-notice", role: "status" }, t("gitLoading")),
-              !results.length && (activeFilter || !filtered.length) && !(filter.state === "dirty" && (git.loading || unchecked)) && (0, import_react16.createElement)("p", { className: "ddw-empty" }, t(board.length === 0 ? "noWorkspaces" : "noMatches")),
+              gitFilterActive && git.loading && (0, import_react16.createElement)("p", { className: "ddw-notice", role: "status" }, t("gitLoading")),
+              !results.length && (activeFilter || !filtered.length) && !(gitFilterActive && (git.loading || unchecked)) && (0, import_react16.createElement)("p", { className: "ddw-empty" }, t(board.length === 0 ? "noWorkspaces" : "noMatches")),
               !activeFilter && sections.filter((section) => section.cards.length > 0).map((section) => (0, import_react16.createElement)(
                 "section",
                 {

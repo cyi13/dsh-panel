@@ -111,6 +111,7 @@ function registerCreation(ctx, { workspaceMeta, runtimeManager, directory, runti
             let createdRepositories = []
             const workspace = await createWorkspace({
               root, name: data.name, repositories: data.repositories,
+              syncRemoteBase: data.syncRemoteBase === true,
               // Registry publication is the commit point. Browser disconnects do not interrupt a started transaction.
               publish: async ({ path, name, repositories }) => {
                 createdRepositories = repositories
