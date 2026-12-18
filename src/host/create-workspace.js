@@ -121,6 +121,11 @@ async function repositoryScope(input, { signal, expectedPath } = {}) {
   }
 }
 
+export async function inspectRepositoryIdentity(input, { signal } = {}) {
+  const { path, name, commonDir } = await repositoryScope(input, { signal })
+  return { path, name, commonDir }
+}
+
 const headRef = branch => `refs/heads/${branch}`
 const shortBranch = branch => typeof branch === 'string' && branch !== '' && branch !== '@' &&
   !branch.startsWith('-') && !branch.startsWith('refs/') && !branch.includes('\0') && !branch.includes('@{')

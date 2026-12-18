@@ -275,7 +275,13 @@ export function GitPanel({ card, statuses, loading, statusError, onClose, onChan
   const title = t('gitPanelTitle')
   const dirtyCount = repositories.filter(item => !item.unavailable && item.dirty).length
   const missingTraceRow = trace && !repositories.some(item => item.repositoryId === trace.repositoryId)
-  return h('div', { className: 'ddw-overlay', onClick: event => { if (event.target === event.currentTarget && !busy) onClose() } },
+  return h('div', {
+    className: 'ddw-overlay',
+    // 会话面板以 document 上的 pointerdown 判断点击外部；弹窗通过 Portal 挂在面板外，
+    // 阻止指针事件继续冒泡，避免操作弹窗时同时关闭会话面板及其中的 Git 弹窗。
+    onPointerDown: event => { event.stopPropagation() },
+    onClick: event => { if (event.target === event.currentTarget && !busy) onClose() },
+  },
     h('section', {
       ref: dialogRef, className: 'ddw-git-dialog', role: 'dialog', 'aria-modal': true, 'aria-label': title,
       'data-ddw-git': true, tabIndex: -1, onKeyDown: handleKeyDown,

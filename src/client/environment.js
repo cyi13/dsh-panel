@@ -4,6 +4,7 @@ import { EditorButton } from './editor-follow.js'
 import { GitPanel } from './git-panel.js'
 import { readStatuses } from './git-status.js'
 import { Icon } from './icons.js'
+import { RuntimeSection } from './runtime-panel.js'
 import styles from './styles.css'
 
 function RepositoryList({ statuses, t }) {
@@ -66,6 +67,7 @@ export function makeEnvironment(ctx, editorNavigation, editorPreference) {
           onClick: () => { setVisible(true); refresh() },
         }, h(Icon, { name: 'branch', size: 13 }), t('gitAction')),
         editor && h(EditorButton, { ctx, editorNavigation, editor, workspaceId, t })),
+      h(RuntimeSection, { workspaceId, t }),
       visible && h(Portal, null, h('div', { className: 'ddw-env-dialog' },
         h('style', null, `@scope (.ddw-env-dialog) {${styles}}`),
         h(GitPanel, {

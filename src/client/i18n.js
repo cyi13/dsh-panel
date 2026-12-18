@@ -1,10 +1,11 @@
 import { deliveryZh, deliveryEn } from './delivery-i18n.js'
+import { runtimeZh, runtimeEn } from './runtime-i18n.js'
 import { templateZh, templateEn } from './template-i18n.js'
 import { usageZh, usageEn } from './usage-i18n.js'
 
 export const dictionaries = {
   zh: {
-    ...deliveryZh, ...templateZh, ...usageZh,
+    ...deliveryZh, ...runtimeZh, ...templateZh, ...usageZh,
     quickSwitch: '快速切换', switchKeys: '↑ ↓ 选择 · Enter 打开 · Esc 关闭',
     cleanupStale: '检查后会话有活动，请重新检查工作树。', checkStale: '仓库已刷新，请重新查询 MR / CI。',
     gitUnchecked: '{n} 个工作区未能完全读取，改动统计可能不完整。请切回全部工作区查看。',
@@ -133,7 +134,7 @@ export const dictionaries = {
     copyLoading: '正在读取原工作区的仓库…', copyFailed: '无法读取原工作区的仓库。',
   },
   en: {
-    ...deliveryEn, ...templateEn, ...usageEn,
+    ...deliveryEn, ...runtimeEn, ...templateEn, ...usageEn,
     quickSwitch: 'Quick switch', switchKeys: '↑ ↓ Select · Enter Open · Esc Close',
     cleanupStale: 'Session activity changed. Check the worktrees again.', checkStale: 'Repository data refreshed. Check MR / CI again.',
     gitUnchecked: 'Incomplete Git status for {n} workspaces. Switch to all workspaces to review them.',

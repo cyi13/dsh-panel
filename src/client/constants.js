@@ -3,6 +3,7 @@ export const route = '/api/dsh-panel'
 export const creationRoute = `${route}/creation`
 export const editorRoute = `${route}/editor`
 export const gitRoute = `${route}/git`
+export const runtimeRoute = `${route}/runtime`
 
 export const activeStates = ['waiting', 'running', 'failed', 'unread']
 

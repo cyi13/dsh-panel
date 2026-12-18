@@ -67,6 +67,15 @@
 .ddw-template-body { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; padding: 2px 14px 14px; }
 .ddw-create-fields .ddw-create-permissions { display: flex; align-items: flex-start; gap: 7px; margin: 0; }
 .ddw-create-permissions svg { flex: none; margin-top: 2px; }
+.ddw-runtime-preview { display: grid; gap: 10px; padding-block-start: 16px; border-top: var(--divider); }
+.ddw-runtime-preview-body { display: grid; gap: 8px; }
+.ddw-runtime-preview-body p { margin: 0; }
+.ddw-runtime-fields { grid-template-columns: minmax(0, 1.4fr) minmax(0, .6fr); }
+.ddw-runtime-mounts { display: grid; gap: 6px; list-style: none; margin: 0; padding: 10px 12px; border: var(--divider); border-radius: 10px; }
+.ddw-runtime-mounts li { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 12px; }
+.ddw-runtime-mount-name { font-weight: 500; }
+.ddw-runtime-tag { padding: 1px 7px; border-radius: 999px; border: var(--divider); font-size: 11px; color: var(--dsw-alias-label-secondary); }
+.ddw-runtime-tag-wt { border-color: var(--dsw-alias-brand-primary); color: var(--dsw-alias-brand-primary); }
 .ddw-create-dialog footer { border-top: var(--divider); padding: 15px var(--pad); justify-content: flex-end; }
 .ddw-create-dialog footer > :not(button) { margin-inline-end: auto; flex: 1 1 120px; }
 .ddw-create-dialog footer button { padding-inline: 16px; height: 36px; }

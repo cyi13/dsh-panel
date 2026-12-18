@@ -3,6 +3,7 @@ import { creationRoute } from './constants.js'
 import createStyles from './create-workspace.css'
 import { dictionaries } from './i18n.js'
 import { Icon } from './icons.js'
+import { MountList, runtimeRequest, validPortInput } from './runtime-panel.js'
 import { inspectTemplate, readTemplates, rememberTarget, templateFromForm, validTargetBranch, writeTemplates } from './templates.js'
 import { Search } from './utils.js'
 
@@ -358,6 +359,11 @@ export function CreateWorkspaceForm({ renderFactorySlot, operation, sources, cop
   const [copiedFrom, setCopiedFrom] = useState(null)
   const [selectedCopyId, setSelectedCopyId] = useState(copySourceId ?? '')
   const [libraryOpen, setLibraryOpen] = useState(!copyIntent)
+  const [runtimePreview, setRuntimePreview] = useState({ loading: false, data: null, error: false })
+  const [runtimeTemplateId, setRuntimeTemplateId] = useState('')
+  const [runtimePort, setRuntimePort] = useState('')
+  const runtimeUserPicked = useRef(false)
+  const runtimePortTouched = useRef(false)
   const catalog = useRepositoryCatalog()
   const pending = useRef(null)
   const dialog = useRef(null)
@@ -397,11 +403,51 @@ export function CreateWorkspaceForm({ renderFactorySlot, operation, sources, cop
   }, [error])
   useEffect(() => { if (copiedFrom !== null) branchInput.current?.focus() }, [copiedFrom])
 
+  const repoPathKey = JSON.stringify(repositories.map(repo => repo.path))
+  useEffect(() => {
+    const paths = JSON.parse(repoPathKey)
+    if (!paths.length) {
+      setRuntimePreview({ loading: false, data: null, error: false })
+      setRuntimeTemplateId('')
+      if (!runtimePortTouched.current) setRuntimePort('')
+      runtimeUserPicked.current = false
+      return
+    }
+    const request = new AbortController()
+    setRuntimePreview(current => ({ ...current, loading: true, error: false }))
+    void runtimeRequest({ action: 'runtime-preview', repositories: paths }, request.signal).then(result => {
+      if (request.signal.aborted) return
+      if (result?.state !== 'ready') {
+        setRuntimePreview({ loading: false, data: null, error: true })
+        setRuntimeTemplateId('')
+        return
+      }
+      setRuntimePreview({ loading: false, data: result, error: false })
+      setRuntimeTemplateId(current => {
+        if (runtimeUserPicked.current && (current === '' || result.candidates.some(item => item.id === current))) {
+          return current
+        }
+        return result.recommendedId ?? ''
+      })
+      if (!runtimePortTouched.current && result.suggestedPort) {
+        setRuntimePort(String(result.suggestedPort))
+      }
+    }, () => {
+      if (!request.signal.aborted) {
+        setRuntimePreview({ loading: false, data: null, error: true })
+        setRuntimeTemplateId('')
+      }
+    })
+    return () => request.abort()
+  }, [repoPathKey])
+
   const branchFor = repo => repo.branch.trim() || sharedBranch.trim()
   const target = targetBranch.trim()
   const invalidTarget = Boolean(target) && !validTargetBranch(target)
+  const selectedRuntimeCandidate = runtimePreview.data?.candidates?.find(item => item.id === runtimeTemplateId) ?? null
+  const invalidRuntimePort = Boolean(runtimeTemplateId) && !validPortInput(runtimePort)
   const canSave = !invalidTarget && repositories.length > 0 && repositories.every(repo => repo.base)
-  const ready = canSave && name.trim() !== '' && repositories.every(repo => branchFor(repo))
+  const ready = canSave && !invalidRuntimePort && name.trim() !== '' && repositories.every(repo => branchFor(repo))
   const updateRepository = (path, changes) => setRepositories(current => current.map(repo =>
     repo.path === path ? { ...repo, ...changes } : repo))
   const invalid = (repo, field) => error?.repository === repo.path && error?.field === field
@@ -446,11 +492,12 @@ export function CreateWorkspaceForm({ renderFactorySlot, operation, sources, cop
     onCreate({
       action: 'create', name: name.trim(), targetBranch: target,
       repositories: repositories.map(repo => ({ path: repo.path, base: repo.base, branch: branchFor(repo) })),
+      ...(runtimeTemplateId ? { runtime: { templateId: runtimeTemplateId, port: Number(runtimePort) } } : {}),
     })
   }
   const busyLabel = busy === 'create' ? 'creatingWorkspace' : busy === 'copy-inspect' ? 'copyLoading' : 'inspectingRepository'
   const hint = !name.trim() ? 'needName' : !repositories.length ? 'needRepo' : invalidTarget ? 'templateInvalidTarget'
-    : !canSave ? 'templateChooseBase' : !ready ? 'needBranch' : 'creationReady'
+    : invalidRuntimePort ? 'runtimePortInvalid' : !canSave ? 'templateChooseBase' : !ready ? 'needBranch' : 'creationReady'
   function close(event) {
     event.preventDefault()
     if (busy !== 'create' && !picking) onCancel()
@@ -516,6 +563,47 @@ export function CreateWorkspaceForm({ renderFactorySlot, operation, sources, cop
           !choosingSource && !repositories.length && !busy && h('details', { className: 'ddw-copy-choice' },
             h('summary', null, h(Icon, { name: 'copy', size: 14 }), t('copyFromWorkspace'), h(Icon, { name: 'chevronDown', size: 12 })),
             h(CopySource, { sources, selectedCopyId, setSelectedCopyId, titleCounts, prepare, t }))),
+        repositories.length > 0 && h('section', { className: 'ddw-runtime-preview', 'data-ddw-runtime-preview': true },
+          h('div', { className: 'ddw-section-head' },
+            h('h3', null, t('runtimeSection')),
+            runtimePreview.loading && h('span', { role: 'status', className: 'ddw-meta' }, t('runtimePreviewLoading'))),
+          runtimePreview.error && h('p', { className: 'ddw-meta', role: 'status' }, t('runtimePreviewFailed')),
+          runtimePreview.data && h('div', { className: 'ddw-runtime-preview-body' },
+            runtimePreview.data.status === 'none'
+              ? h('p', { className: 'ddw-meta', role: 'status' }, t('runtimeNoMatch'))
+              : h(Fragment, null,
+                runtimePreview.data.status === 'ambiguous' && !runtimeTemplateId
+                  && h('p', { className: 'ddw-warn', role: 'status' }, t('runtimeAmbiguous')),
+                h('div', { className: 'ddw-field-grid ddw-runtime-fields' },
+                  h('label', null, t('runtimeTemplateLabel'),
+                    h('select', {
+                      value: runtimeTemplateId, 'data-ddw-create-runtime-template': true,
+                      onChange: event => {
+                        runtimeUserPicked.current = true
+                        setRuntimeTemplateId(event.target.value)
+                      },
+                    },
+                    h('option', { value: '' }, t('runtimeUnboundOption')),
+                    runtimePreview.data.candidates.map(item => h('option', { key: item.id, value: item.id },
+                      `${item.name} (${t(item.isMinimal ? 'runtimeRecommendedTag' : 'runtimeSupersetTag')})`)))),
+                  runtimeTemplateId && h('label', null, t('runtimePortLabel'),
+                    h('input', {
+                      type: 'number', min: 1024, max: 65535, value: runtimePort,
+                      'data-ddw-create-runtime-port': true,
+                      'aria-invalid': invalidRuntimePort || undefined,
+                      onChange: event => {
+                        runtimePortTouched.current = true
+                        setRuntimePort(event.target.value)
+                      },
+                    }))),
+                runtimeTemplateId && h('p', { className: 'ddw-meta' }, t('runtimePortHint')),
+                invalidRuntimePort && h('p', { className: 'ddw-error', role: 'alert' }, t('runtimePortInvalid')),
+                selectedRuntimeCandidate && !selectedRuntimeCandidate.staticPathsReady
+                  && h('p', { className: 'ddw-warn', role: 'status' },
+                    t('runtimeStaticMissing', { vars: selectedRuntimeCandidate.missingStaticPaths.map(item => item.variable).join('、') })),
+                selectedRuntimeCandidate && h(MountList, { mounts: selectedRuntimeCandidate.mounts, t })),
+            runtimePreview.data.unavailable?.length > 0 && h('p', { className: 'ddw-meta' },
+              t('runtimeUnavailableTemplates', { names: runtimePreview.data.unavailable.join('、') })))),
         h(TemplatePanel, { repositories, targetBranch, canSave, t, onApply: template => prepare({ action: 'template', template }) }),
         h('p', { className: 'ddw-meta ddw-create-permissions' }, h(Icon, { name: 'info', size: 14 }), t('gitPermissions'))),
       error && h(CreationError, { error, t, language, elementRef: errorRef })),

@@ -228,6 +228,12 @@ function mountClient({
       }
       if (url === '/api/dsh-panel/editor') return { ok: true, status: 200, json: async () => ({ state: 'ready' }) }
       if (url === '/api/dsh-panel/git') return { ok: true, status: 200, json: async () => ({ state: 'ready', repositories: [] }) }
+      if (url === '/api/dsh-panel/runtime') {
+        if (body?.action === 'runtime-preview') {
+          return { ok: true, status: 200, json: async () => ({ state: 'ready', status: 'none', recommendedId: null, candidates: [], invalid: [], unavailable: [], suggestedPort: null }) }
+        }
+        return { ok: true, status: 200, json: async () => ({ state: 'ready', runtime: { state: 'unbound', busyAction: null, binding: null, containers: [], entryReachable: null, configError: null, lastError: null } }) }
+      }
       assert.fail(`unexpected fetch: ${url}`)
     },
   }
@@ -753,6 +759,11 @@ test('会话环境只查当前工作区、打开所选编辑器与 Git，部分�
     find('data-ddw-environment-git')[0].props.onClick()
     assert.equal(find('data-ddw-git').length, 1)
     await flushMicrotasks()
+    const overlay = findNodes(env.renderEnvironment('s-a'), node => node.props.className === 'ddw-overlay')[0]
+    assert.ok(overlay)
+    let stopped = false
+    overlay.props.onPointerDown({ stopPropagation() { stopped = true } })
+    assert.equal(stopped, true, 'Portal 中的指针事件不能冒泡到会话面板的点击外部关闭逻辑')
     const mrButtons = findNodes(env.renderEnvironment('s-a'), node => node.type === 'button' && node.children.includes('mrOpenOrCreate'))
     assert.equal(mrButtons.length, 2)
     assert.ok(mrButtons.every(node => node.props.disabled))
@@ -1493,4 +1504,225 @@ test('脱离 DevDesk 后卡片与 Git 面板直接基于自动发现的仓库状
   assert.equal(env.localStorage.getItem('dsh-panel.git-target:ws-git'), 'staging')
 
   env.dispose()
+})
+
+test('新建弹窗预览默认最小模板并允许切换超集与调整端口，绑定警告阻止自动跳转', async () => {
+  const repo = { name: 'app', path: '/tmp/backend/app', branches: ['main', 'dev'], suggestedBase: 'main' }
+  const env = mountClient({
+    workspaces: [],
+    onFetch: async (url, body) => {
+      if (url === '/api/dsh-panel/creation') {
+        if (body.action === 'catalog-list') return { ok: true, json: async () => ({ state: 'ready', repositories: [repo] }) }
+        if (body.action === 'inspect') return { ok: true, json: async () => ({ state: 'ready', repository: repo }) }
+        if (body.action === 'create') {
+          return { ok: true, json: async () => ({ state: 'ready', workspace: { workspaceId: 'ws-new' }, runtimeBindingWarning: true }) }
+        }
+      }
+      if (url === '/api/dsh-panel/runtime' && body.action === 'runtime-preview') {
+        return {
+          ok: true,
+          json: async () => ({
+            state: 'ready',
+            status: 'matched',
+            recommendedId: 'backend',
+            suggestedPort: 28012,
+            invalid: [],
+            unavailable: [],
+            candidates: [
+              {
+                id: 'backend', name: 'Backend', isMinimal: true, entries: [], staticPathsReady: true, missingStaticPaths: [],
+                mounts: [{ variable: 'APP_DIR', name: 'app', source: 'worktree' }],
+              },
+              {
+                id: 'fullstack', name: 'Backend + Web', isMinimal: false, entries: [], staticPathsReady: true, missingStaticPaths: [],
+                mounts: [
+                  { variable: 'APP_DIR', name: 'app', source: 'worktree' },
+                  { variable: 'WEB_DIR', name: 'web', source: 'base' },
+                ],
+              },
+            ],
+          }),
+        }
+      }
+    },
+  })
+  try {
+    env.layoutObs.set({ activePanelId: 'dsh-panel' })
+    const board = env.renderOverview()
+    findNodes(board, node => node.type === 'button' && node.children.includes('createWorkspace'))[0].props.onClick({ currentTarget: { focus() {} } })
+    env.renderOverview()
+    await flushMicrotasks()
+    let tree = env.renderOverview()
+    findNodes(tree, node => node.type === 'button' && node.children.includes('catalogSelect'))[0].props.onClick()
+    await flushMicrotasks()
+    env.renderOverview()
+    await flushMicrotasks()
+    tree = env.renderOverview()
+    const select = findNodes(tree, node => node.props?.['data-ddw-create-runtime-template'] === true)[0]
+    const portInput = findNodes(tree, node => node.props?.['data-ddw-create-runtime-port'] === true)[0]
+    assert.equal(select.props.value, 'backend')
+    assert.equal(portInput.props.value, '28012')
+
+    // 切换到超集模板并填写名称和分支提交
+    select.props.onChange({ target: { value: 'fullstack' } })
+    findNodes(tree, node => node.type === 'input' && node.props.name === 'workspaceName')[0].props.onChange({ target: { value: '联调需求' } })
+    const branchInputs = findNodes(tree, node => node.type === 'input' && node.props.placeholder === 'sharedBranchExample')
+    branchInputs[0].props.onChange({ target: { value: 'feat/demo' } })
+    tree = env.renderOverview()
+    const form = findNodes(tree, node => node.type === 'form')[0]
+    form.props.onSubmit({ preventDefault() {} })
+    await flushMicrotasks()
+
+    const createReq = env.fetchLog.find(item => item.url === '/api/dsh-panel/creation' && item.body.action === 'create')
+    assert.deepEqual(createReq.body.runtime, { templateId: 'fullstack', port: 28012 })
+    const afterBoard = env.renderOverview()
+    assert.ok(findNodes(afterBoard, node => node.children?.includes('creationRuntimeBindingWarning')).length)
+  } finally { env.dispose() }
+})
+
+test('环境区支持启动、停止、打开站点、二次确认移除及清理检查联动，双语键完整', async () => {
+  const { runtimeZh, runtimeEn } = await import('../src/client/runtime-i18n.js')
+  assert.deepEqual(Object.keys(runtimeZh).sort(), Object.keys(runtimeEn).sort())
+
+  let currentState = 'stopped'
+  let hasContainers = false
+  const env = mountClient({
+    workspaces: [{ workspaceId: 'ws-rt', title: '容器需求', path: '/tmp/ws-rt', sessionIds: ['s-rt'] }],
+    sessions: { 's-rt': { id: 's-rt', displayTitle: 'S', updatedAt: 1, retainedBy: {} } },
+    onFetch: async (url, body) => {
+      if (url === '/api/dsh-panel/runtime') {
+        const makeRuntime = () => ({
+          state: currentState,
+          busyAction: null,
+          hasContainers,
+          runningCount: currentState === 'running' ? 2 : 0,
+          entryReachable: currentState === 'running' ? true : null,
+          containers: hasContainers ? [{ service: 'nginx', name: 'dsh-ws-rt-nginx-1', state: currentState === 'running' ? 'running' : 'exited' }] : [],
+          binding: {
+            templateId: 'fullstack', templateName: 'Backend + Web', projectName: 'dsh-ws-rt-12345678', port: 28000,
+            mounts: [], portConflicts: [],
+            entries: [{ name: 'Web', scheme: 'http', hostname: 'web.example.test', path: '/app/', url: 'http://web.example.test:28000/app/' }],
+          },
+          configError: null,
+          lastError: null,
+        })
+        if (body.action === 'runtime-start') { currentState = 'running'; hasContainers = true }
+        if (body.action === 'runtime-stop') { currentState = 'stopped'; hasContainers = true }
+        if (body.action === 'runtime-remove') { currentState = 'stopped'; hasContainers = false }
+        return { ok: true, status: 200, json: async () => ({ state: 'ready', runtime: makeRuntime() }) }
+      }
+    },
+  })
+  try {
+    env.renderEnvironment('s-rt')
+    await flushMicrotasks()
+    let tree = env.renderEnvironment('s-rt')
+    assert.equal(findNodes(tree, node => node.props?.['data-ddw-runtime'] === 'stopped').length, 1)
+
+    // 点击启动
+    await findNodes(tree, node => node.props?.['data-ddw-runtime-start'] === true)[0].props.onClick()
+    await flushMicrotasks()
+    tree = env.renderEnvironment('s-rt')
+    assert.equal(findNodes(tree, node => node.props?.['data-ddw-runtime'] === 'running').length, 1)
+    assert.equal(findNodes(tree, node => node.props?.['data-ddw-runtime-open'] === true)[0].props.href, 'http://web.example.test:28000/app/')
+
+    // 点击停止再二次确认移除
+    await findNodes(tree, node => node.props?.['data-ddw-runtime-stop'] === true)[0].props.onClick()
+    await flushMicrotasks()
+    tree = env.renderEnvironment('s-rt')
+    findNodes(tree, node => node.props?.['data-ddw-runtime-remove'] === true)[0].props.onClick()
+    tree = env.renderEnvironment('s-rt')
+    await findNodes(tree, node => node.props?.['data-ddw-runtime-remove-confirm'] === true)[0].props.onClick()
+    await flushMicrotasks()
+    assert.ok(env.fetchLog.some(item => item.url === '/api/dsh-panel/runtime' && item.body.action === 'runtime-remove'))
+  } finally { env.dispose() }
+})
+
+test('总览运行模板页支持查看列表、编辑自动提取缺失变量并一键补齐、校验与保存', async () => {
+  const templates = [{
+    id: 'backend',
+    name: 'Backend',
+    repositories: [{ variable: 'APP_DIR', name: 'app', relativePath: 'code/backend/app' }],
+    staticPaths: [],
+    entries: [{ name: 'Web', scheme: 'http', hostname: 'dev.example.test', path: '/', service: 'nginx', containerPort: 80 }],
+    attachedFiles: [{ name: 'nginx', kind: 'directory' }],
+    boundWorkspaces: [],
+    health: { ok: true, missingStaticPaths: [], unavailableRepositories: [] },
+  }]
+  const env = mountClient({
+    workspaces: [],
+    onFetch: async (url, body) => {
+      if (url === '/api/dsh-panel/creation' && body.action === 'catalog-list') {
+        return { ok: true, json: async () => ({ state: 'ready', repositories: [{ name: 'app', path: '/tmp/demo/code/backend/app' }] }) }
+      }
+      if (url === '/api/dsh-panel/runtime') {
+        if (body.action === 'template-list') {
+          return { ok: true, json: async () => ({ state: 'ready', templates, invalid: [], localHosts: ['localhost', 'dev.example.test'] }) }
+        }
+        if (body.action === 'template-read') {
+          return {
+            ok: true,
+            json: async () => ({
+              state: 'ready',
+              template: {
+                id: 'backend',
+                name: 'Backend',
+                compose: 'services:\n  nginx:\n    image: nginx\n    volumes:\n      - "${APP_DIR:?required}:/app"\n',
+                variables: [{ variable: 'APP_DIR', kind: 'repository', path: 'code/backend/app' }],
+                entries: [{ name: 'Web', scheme: 'http', hostname: 'dev.example.test', path: '/', service: 'nginx', containerPort: 80 }],
+                attachedFiles: [{ name: 'nginx', kind: 'directory' }],
+                boundWorkspaces: [],
+              },
+            }),
+          }
+        }
+        if (body.action === 'template-validate') return { ok: true, json: async () => ({ state: 'ready', valid: true, errors: [], warnings: [] }) }
+        if (body.action === 'template-save') return { ok: true, json: async () => ({ state: 'ready', template: { id: 'backend', name: body.draft.name } }) }
+      }
+    },
+  })
+  try {
+    env.layoutObs.set({ activePanelId: 'dsh-panel' })
+    const board = env.renderOverview()
+    findNodes(board, node => node.props?.['data-ddw-open-runtime-templates'] === true)[0].props.onClick()
+    env.renderOverview()
+    await flushMicrotasks()
+    let tree = env.renderOverview()
+    assert.equal(findNodes(tree, node => node.props?.['data-ddw-tpl-card'] === 'backend').length, 1)
+
+    // 点击编辑
+    await findNodes(tree, node => node.props?.['data-ddw-tpl-edit'] === 'backend')[0].props.onClick()
+    await flushMicrotasks()
+    tree = env.renderOverview()
+    const composeArea = findNodes(tree, node => node.props?.['data-ddw-tpl-compose'] === true)[0]
+    composeArea.props.onChange({ target: { value: `${composeArea.props.value}      - "\${EXTRA_DIR:?required}:/extra"\n` } })
+    tree = env.renderOverview()
+
+    // 自动检测到 EXTRA_DIR 缺失并可一键补齐
+    const syncBtn = findNodes(tree, node => node.props?.['data-ddw-tpl-sync-vars'] === true)[0]
+    assert.ok(syncBtn)
+    syncBtn.props.onClick()
+    tree = env.renderOverview()
+    assert.equal(findNodes(tree, node => node.props?.['data-ddw-tpl-var-row'] !== undefined).length, 2)
+
+    // 域名未在 /etc/hosts 指向 127.0.0.1 时标出提醒，点选 hosts 下拉后变为就绪
+    assert.equal(findNodes(tree, node => node.props?.['data-ddw-tpl-host-status'] === 'ok').length, 1)
+    findNodes(tree, node => node.props?.['data-ddw-tpl-host-input'] === 0)[0].props.onChange({ target: { value: 'unmapped.example.test' } })
+    tree = env.renderOverview()
+    assert.equal(findNodes(tree, node => node.props?.['data-ddw-tpl-host-status'] === 'missing').length, 1)
+    findNodes(tree, node => node.props?.['data-ddw-tpl-host-select'] === 0)[0].props.onChange({ target: { value: 'dev.example.test' } })
+    tree = env.renderOverview()
+    assert.equal(findNodes(tree, node => node.props?.['data-ddw-tpl-host-status'] === 'ok').length, 1)
+
+    // 校验与保存
+    await findNodes(tree, node => node.props?.['data-ddw-tpl-validate'] === true)[0].props.onClick()
+    await flushMicrotasks()
+    tree = env.renderOverview()
+    assert.equal(findNodes(tree, node => node.props?.['data-ddw-tpl-check-result'] === 'ok').length, 1)
+
+    const form = findNodes(tree, node => node.props?.['data-ddw-template-editor'] === true)[0]
+    await form.props.onSubmit({ preventDefault() {} })
+    await flushMicrotasks()
+    assert.ok(env.fetchLog.some(item => item.url === '/api/dsh-panel/runtime' && item.body.action === 'template-save'))
+  } finally { env.dispose() }
 })

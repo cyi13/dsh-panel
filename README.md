@@ -53,3 +53,37 @@ DSH 工作台插件：打开 DSH Web 默认进入「工作区总览」。点击�
 ## 数据边界
 
 Git 交付、状态和清理检查从 DSH Host 注册表按工作区 ID 解析仓库，不接受前端指定操作路径。新建、复制、仓库列表与模板则需要用户选择或确认本地来源路径。模板、工作区详情、布局、最近会话、编辑器偏好和操作历史保存在当前浏览器，不跨设备同步。运行中、待处理、未读和错误均指 DSH 会话，不代表容器状态或任务完成百分比。
+
+## 本机 Compose 运行环境
+
+- 在 DSH Host 的 `~/DSH/runtime-templates/<模板 ID>/` 放普通文件 `template.json` 和 `compose.yml`（模板自带配置如 `nginx/`、`vite/` 用相对路径挂载）。清单支持字段：
+  - `name`：模板显示名；
+  - `repositories`：`{ "<ENV_VAR>": "<相对 $HOME 的原始 Git 仓库路径>" }`，用于 Git 同源匹配及启动时按需替换为工作区 Worktree；
+  - `staticPaths`（可选）：`{ "<ENV_VAR>": "<相对 $HOME 的本机静态目录/文件>" }`，不参与匹配、不建 Worktree，启动前校验存在并注入环境变量；
+  - `entries`（可选数组）：`[{ name, scheme, hostname, path, service, containerPort }]`，描述入口站点。
+- **模板管理页**：总览顶栏「运行模板」支持可视化新建（含空白模板或导入已有 Compose 目录自动转换）、编辑、复制为新模板（自动拷贝附属 `nginx/`、`vite/` 等配置目录）、一键打开模板目录以及删除（已有工作区绑定时拦截保护）。普通视图聚焦名称、关联仓库与访问域名（自动读取本机 `/etc/hosts` 指向 `127.0.0.1` 的域名供点选并提示缺失映射），`compose.yml` 与静态路径收纳在高级折叠区，保存前实时校验路径与 `docker compose config -q` 语法。
+- **最小模板示例**（放在 `~/DSH/runtime-templates/demo-web/`）：
+  ```json
+  // template.json
+  {
+    "name": "Demo Web",
+    "repositories": { "APP_DIR": "code/demo-web" },
+    "entries": [{ "name": "Web", "scheme": "http", "hostname": "localhost", "path": "/", "service": "web", "containerPort": 80 }]
+  }
+  ```
+  ```yaml
+  # compose.yml
+  services:
+    web:
+      image: nginx:alpine
+      ports:
+        - "127.0.0.1:${DSH_PORT:?required}:80"
+      volumes:
+        - {type: bind, source: "${APP_DIR:?required}", target: /usr/share/nginx/html, read_only: true, bind: {create_host_path: false}}
+  ```
+- **匹配与绑定**：Host 通过 `git rev-parse --git-common-dir` 识别同源仓库，新建工作区或既有工作区在「环境」区绑定时，默认预选最小覆盖集模板，同时保留其他合法超集候选与「不绑定运行环境」供显式切换。绑定时在高位段（`28000–29999`）先排除所有已绑定工作区（含已停止）再实测 `127.0.0.1` 探测端口，保存至 `~/DSH/runtime-bindings.json` 后即固定。创建只建 Worktree 和保存绑定，不自动启动容器。
+- **启停、移除与清理**：
+  - 启动执行 `docker compose -p <project> -f <compose> up -d`，将已选仓库替换为工作区 Worktree 路径，未选仓库沿用模板原始目录；已选 Worktree 缺失或不匹配、静态路径缺失、端口冲突均直接报错，绝不回落基础仓库或自动换号。
+  - 停止（`stop`）、状态查询（`ps --format json`）与移除环境（`down -v`，需二次确认）仅按 `-p <project>` 执行，不依赖 `-f <compose>` 或 Worktree 完好。工作区「检查工作树清理条件」会一并提醒运行中容器及未移除的容器与命名卷。
+- **DSH 会话受控工具**：Host 自动向当前 DSH 会话注册 `panel_runtime_status`、`panel_runtime_start`、`panel_runtime_stop`、`panel_runtime_logs` 四个窄权限工具。工具仅按当前会话所属工作区解析绑定，不接受任意路径或工作区 ID，让会话在不直接接触 Docker 或模板配置的前提下查入口 URL、启停环境和查看脱敏日志。
+- **边界与验证**：原域名加固定端口依赖本机将原域名解析到 `127.0.0.1` 且绕过代理；容器存活、入口端口连通与业务可用三者分离。这里的本机运行模板不影响浏览器内的「需求模板」。完整构建与测试命令：`npm test`。

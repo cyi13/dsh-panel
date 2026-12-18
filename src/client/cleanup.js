@@ -26,7 +26,9 @@ export function Cleanup({ card, t }) {
   }
   const active = card.counts.running + card.counts.waiting
   const ready = check?.state === 'ready'
-  const issues = active > 0 || !check?.managed || check.extraFiles || !check.repositories.length || check.repositories.some(repo =>
+  const runtime = check?.runtime
+  const runtimeIssue = Boolean(runtime && (runtime.unavailable || runtime.runningContainers > 0 || runtime.containers > 0 || runtime.volumes > 0))
+  const issues = active > 0 || !check?.managed || check.extraFiles || !check.repositories.length || runtimeIssue || check.repositories.some(repo =>
     !repo.managed || repo.unavailable || !repo.clean || repo.ahead !== 0 || !repo.merged)
   return h('section', { className: 'ddw-cleanup' },
     h('button', { type: 'button', className: 'ddw-control', disabled: check?.state === 'loading', onClick: inspect }, t('cleanupCheck')),
@@ -39,6 +41,11 @@ export function Cleanup({ card, t }) {
       active > 0 && h('p', null, t('cleanupActive', { n: active })),
       !check.managed && h('p', null, t('cleanupOwnership')),
       check.extraFiles && h('p', null, t('cleanupExtra')),
+      runtime?.unavailable && h('p', null, t('cleanupRuntimeUnavailable', { project: runtime.projectName })),
+      !runtime?.unavailable && runtime?.runningContainers > 0 && h('p', null,
+        t('cleanupRuntimeRunning', { project: runtime.projectName, n: runtime.runningContainers })),
+      !runtime?.unavailable && (runtime?.containers > 0 || runtime?.volumes > 0) && h('p', null,
+        t('cleanupRuntimeResidual', { project: runtime.projectName, containers: runtime.containers, volumes: runtime.volumes })),
       check.repositories.map(repo => h('p', { key: repo.name }, h('strong', null, repo.name), ' · ',
         repo.unavailable ? t('gitUnavailable') : [repo.branch ?? t('gitDetached'), !repo.managed && t('cleanupOwnership'),
           t(repo.clean === null ? 'cleanupUnknownFiles' : repo.clean ? 'gitClean' : 'cleanupChanges'),

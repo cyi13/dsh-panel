@@ -6,6 +6,7 @@ import { EditorButton, FollowSwitch } from './editor-follow.js'
 import { GitPanel } from './git-panel.js'
 import { useBoardGit } from './git-status.js'
 import { Icon } from './icons.js'
+import { RuntimeTemplatesPanel } from './runtime-templates-page.js'
 import { queueSidebarReveal } from './sidebar.js'
 import styles from './styles.css'
 import { Badge, buildBoard, matchingSessions, Search, Summary } from './utils.js'
@@ -106,12 +107,15 @@ export function makeOverview(ctx, memory, reveal, cardPins, editorPreference, ed
     const searchRef = useRef(null)
     const showCreator = screen === 'create'
     const showCatalog = screen === 'catalog'
+    const showRuntimeTemplates = screen === 'runtime-templates'
+    const showSubPage = showCatalog || showRuntimeTemplates
     const [copyIntent, setCopyIntent] = useState(null)
     const [creationOpenFailed, setCreationOpenFailed] = useState(false)
     const operation = useSyncExternalStore(creation.subscribe, creation.getSnapshot)
     const origin = useRef(Symbol())
     const createTrigger = useRef(null)
     const catalogTrigger = useRef(null)
+    const runtimeTemplatesTrigger = useRef(null)
     const autoOpened = useRef(null)
     const { active: locale } = ctx.locale.getLocale()
     const formatDate = useMemo(() => new Intl.DateTimeFormat(locale, { dateStyle: 'short', timeStyle: 'short' }).format, [locale])
@@ -155,7 +159,7 @@ export function makeOverview(ctx, memory, reveal, cardPins, editorPreference, ed
     }, [operation])
 
     useEffect(() => {
-      if (operation?.state !== 'ready' || operation.owner !== origin.current || operation.metadataWarning) return
+      if (operation?.state !== 'ready' || operation.owner !== origin.current || operation.metadataWarning || operation.runtimeBindingWarning) return
       // The Host registry feed and the creation response can arrive in either order.
       const id = operation.workspace.workspaceId
       if (autoOpened.current === id || ctx.layout.panelInfo.getSnapshot().activePanelId !== panel) return
@@ -257,27 +261,33 @@ export function makeOverview(ctx, memory, reveal, cardPins, editorPreference, ed
         h('header', { className: 'ddw-header' },
           h('h1', null, t('overview')),
           h('div', { className: 'ddw-actions' },
-            !showCatalog && h('button', {
+            !showSubPage && h('button', {
               type: 'button', className: 'ddw-control ddw-primary', 'aria-haspopup': 'dialog',
               disabled: operation?.state === 'creating',
               onClick: event => beginCreation(null, event.currentTarget),
             }, h(Icon, { name: 'plus' }), t('createWorkspace')),
-            !showCatalog && h('button', {
+            !showSubPage && h('button', {
               type: 'button', className: 'ddw-control', 'aria-haspopup': 'dialog',
               disabled: operation?.state === 'creating' || workspaces.length === 0,
               title: workspaces.length === 0 ? t('noCopySource') : undefined,
               onClick: event => beginCreation({}, event.currentTarget),
             }, h(Icon, { name: 'copy' }), t('copyAction')),
-            h('button', {
+            !showSubPage && h('button', {
               type: 'button', className: 'ddw-control', ref: catalogTrigger,
               disabled: operation?.state === 'creating', 'aria-expanded': showCatalog,
               onClick: () => setScreen('catalog'),
             }, h(Icon, { name: 'folder' }), t('repositoryCatalog')),
-            !showCatalog && h('button', {
+            !showSubPage && h('button', {
+              type: 'button', className: 'ddw-control', ref: runtimeTemplatesTrigger,
+              'data-ddw-open-runtime-templates': true,
+              disabled: operation?.state === 'creating', 'aria-expanded': showRuntimeTemplates,
+              onClick: () => setScreen('runtime-templates'),
+            }, h(Icon, { name: 'board' }), t('runtimeTemplatesTitle')),
+            !showSubPage && h('button', {
               type: 'button', className: 'ddw-control', disabled: git.loading,
               onClick: () => { void git.refresh() },
             }, h(Icon, { name: 'refresh' }), t(git.loading ? 'gitLoading' : 'refresh')),
-            !showCatalog && editorState.available.length > 0 && h('label', {
+            !showSubPage && editorState.available.length > 0 && h('label', {
               className: 'ddw-control ddw-editor-select',
               'data-disabled': editorState.available.length <= 1 || undefined,
             },
@@ -291,20 +301,26 @@ export function makeOverview(ctx, memory, reveal, cardPins, editorPreference, ed
               }, ...editorState.available.map(({ id, name }) => h('option', { key: id, value: id }, name))),
               editorState.available.length > 1 && h('span', { className: 'ddw-editor-caret', 'aria-hidden': true },
                 h(Icon, { name: 'chevronDown', size: 12 })))),
-            !showCatalog && editor?.canFollow && h(FollowSwitch, { ctx, t }),
-            !showCatalog && h('button', {
+            !showSubPage && editor?.canFollow && h(FollowSwitch, { ctx, t }),
+            !showSubPage && h('button', {
               type: 'button', className: 'ddw-control',
               onClick: () => { reveal.focused = false; reveal.restoreExpansion?.(); ctx.layout.selectPanel(null) },
             }, h(Icon, { name: 'list' }), t('native')))),
         showCatalog ? h(RepositoryCatalogPanel, {
           renderFactorySlot, language: locale, t,
           onClose: () => { setScreen('board'); catalogTrigger.current?.focus() },
+        }) : showRuntimeTemplates ? h(RuntimeTemplatesPanel, {
+          renderFactorySlot, editorId: editor?.id, t,
+          onClose: () => { setScreen('board'); runtimeTemplatesTrigger.current?.focus() },
         }) : h('div', null,
           !showCreator && operation?.state === 'creating' && h('p', { role: 'status', className: 'ddw-notice' }, t('creatingWorkspace')),
           !showCreator && operation?.state === 'error' && h(CreationError, { error: operation, t, language: locale }),
-          operation?.state === 'ready' && h('p', { role: operation.metadataWarning || creationOpenFailed || workspaceError ? 'alert' : 'status', className: 'ddw-notice' },
-            t(operation.metadataWarning ? 'creationMetadataWarning' : creationOpenFailed || workspaceError ? 'creationOpenFailed'
-              : operation.owner === origin.current ? 'creationRegistered' : 'creationStored', { name: operation.name })),
+          operation?.state === 'ready' && h('p', { role: operation.metadataWarning || operation.runtimeBindingWarning || creationOpenFailed || workspaceError ? 'alert' : 'status', className: 'ddw-notice' },
+            t(operation.metadataWarning && operation.runtimeBindingWarning ? 'creationMetadataAndRuntimeWarning'
+              : operation.metadataWarning ? 'creationMetadataWarning'
+                : operation.runtimeBindingWarning ? 'creationRuntimeBindingWarning'
+                  : creationOpenFailed || workspaceError ? 'creationOpenFailed'
+                    : operation.owner === origin.current ? 'creationRegistered' : 'creationStored', { name: operation.name })),
           workspaceError && h('p', { role: 'alert', className: 'ddw-notice ddw-error' }, t('workspaceError')),
           !preferences.details && h('p', { role: 'alert', className: 'ddw-notice ddw-error' }, t('detailsReadError')),
           preferences.layoutError && h('p', { role: 'alert', className: 'ddw-notice ddw-error' }, t('layoutError')),

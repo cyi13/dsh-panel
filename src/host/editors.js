@@ -363,6 +363,29 @@ async function launchFollow(editor, candidate, target, env, timeout) {
   return true
 }
 
+export async function openDirectoryInEditor(directory, { editorId, configFile, signal } = {}) {
+  if (process.platform !== 'darwin') throw new Error('unsupported_platform')
+  const realDir = await fs.realpath(directory)
+  if (!(await fs.stat(realDir)).isDirectory()) throw new Error('directory_unavailable')
+  const editors = await loadEditorRegistry(configFile)
+  const editor = editors.find(item => item.id === editorId) ?? editors[0]
+  if (!editor) throw new Error('editor_unavailable')
+  const env = scopedEnv()
+  const options = { env, timeout: 5000 }
+  let bundleId = editor.bundleIds[0]
+  if (editor.bundleIds.length > 1) {
+    try {
+      const probe = JSON.parse(await execFileAsync('/usr/bin/osascript', ['-l', 'JavaScript', '-e', buildInstalledProbeScript([editor])], {
+        env, signal, timeout: 2000,
+      }))
+      const installedId = probe?.installed?.[editor.id]?.bundleId
+      if (isText(installedId)) bundleId = installedId
+    } catch { /* 回退到首个默认 bundleId */ }
+  }
+  await execFileAsync('/usr/bin/open', ['-b', bundleId, realDir], options)
+  return { editor: editor.id }
+}
+
 export function registerEditor(ctx, { editorConfigFile, generatedWorkspacesDir } = {}) {
   const registry = ctx.workspaceRegistry
   ctx.connection.fetch.register({

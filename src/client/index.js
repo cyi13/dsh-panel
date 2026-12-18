@@ -73,8 +73,12 @@ export default {
       name: 'conversation.session.header.utilities', id: panel,
     }, makeRememberSession(memory)))
 
-    ctx.slots.inject('conversation.session.panel.environment.row', () => ctx.slots.register({
-      name: 'conversation.session.panel.environment.row', id: `${panel}-environment`, order: 15, locale: panel,
+    ctx.slots.inject('conversation.session.panel.section', () => ctx.slots.register({
+      name: 'conversation.session.panel.section',
+      id: `${panel}-environment`,
+      order: 50,
+      label: () => t('panelSectionTitle'),
+      locale: panel,
     }, makeEnvironment(ctx, editorNavigation, editorPreference)))
 
     ctx.slots.inject('sidebar.panellist', () => ctx.slots.register({

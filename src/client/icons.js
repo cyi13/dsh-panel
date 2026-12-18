@@ -23,6 +23,9 @@ const symbols = {
   info: 'M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0ZM12 11v5m0-9v.3',
   close: 'M18 6 6 18M6 6l12 12',
   branch: 'M6 3v12M18 9a3 3 0 1 0 0-6 3 3 0 0 0 0 6ZM6 21a3 3 0 1 0 0-6 3 3 0 0 0 0 6ZM18 9a9 9 0 0 1-9 9',
+  play: 'M7 5l12 7-12 7V5Z',
+  stop: 'M6 6h12v12H6Z',
+  trash: 'M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3',
 }
 
 export function Icon({ name, size = 16 }) {
