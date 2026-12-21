@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "DSH Workbench",
+    "description": "Open DSH on a workspace overview showing live session activity and Git repository status, and jump straight back to the last opened session. Save local Git repositories, create or copy multi-repo worktree workspaces, check or create GitLab MRs, merge into test branches, and switch your preferred editor."
+  }
+}

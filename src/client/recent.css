@@ -1,0 +1,44 @@
+.ddw-recent { box-sizing: border-box; flex: 1 1 0; min-width: 0; padding: 6px 8px; border-top: 1px solid var(--dsw-alias-border-l1); }
+.ddw-recent h2 { margin: 0; flex: none; font-size: 12px; font-weight: 500; color: var(--dsw-alias-label-secondary); }
+.ddw-recent ul { list-style: none; margin: 0; padding: 0; }
+/* 活动与历史分别滚动，历史先让出空间；标题始终可见，收起后不再占用列表高度。 */
+.ddw-recent-list {
+  --list-height: max(30dvh, calc(100dvh - 22rem));
+  --toggle-height: 30px;
+  --history-space: 0px;
+  display: flex; flex-direction: column; padding: 0 2px; max-height: var(--list-height);
+}
+.ddw-recent-list:has(> .ddw-recent-groups) { --history-space: min(58px, 10dvh); }
+.ddw-activities,.ddw-recent-groups { overflow-y: auto; overscroll-behavior: contain; }
+.ddw-activities { box-sizing: border-box; flex: none; max-height: calc(var(--list-height) - var(--toggle-height) - var(--history-space) - 4px); padding-bottom: 6px; border-bottom: 1px solid var(--dsw-alias-border-l1); margin-bottom: 4px; }
+.ddw-activities h2 { padding: 5px 7px 2px; }
+.ddw-recent-groups { min-height: 0; }
+.ddw-recent-groups > li + li { margin-top: 5px; }
+.ddw-recent-head { display: flex; align-items: center; }
+.ddw-recent li { min-width: 0; }
+.ddw-recent button { box-sizing: border-box; display: grid; grid-template-columns: 16px minmax(0, 1fr) auto; align-items: center; gap: 8px; width: 100%; min-width: 0; padding: 0 7px; border: 0; border-radius: var(--dsw-radius-md); background: transparent; color: var(--dsw-alias-label-primary); font: inherit; text-align: start; cursor: pointer; }
+.ddw-recent .ddw-recent-toggle { grid-template-columns: 1fr auto; height: var(--toggle-height); color: inherit; font-weight: 600; }
+.ddw-recent .ddw-recent-more { flex: 0 0 28px; height: 26px; display: grid; place-items: center; grid-template-columns: 1fr; color: var(--dsw-alias-label-secondary); }
+.ddw-recent button[aria-expanded=false] svg { transform: rotate(-90deg); }
+.ddw-recent .ddw-recent-workspace { grid-template-columns: 16px minmax(0, 1fr); min-height: 26px; font-size: 12px; color: var(--dsw-alias-label-secondary); }
+.ddw-recent .ddw-recent-session { min-height: 29px; font-size: 13px; line-height: 19px; }
+.ddw-recent .ddw-recent-sessions button { grid-template-columns: minmax(0, 1fr) auto; padding-inline-start: 31px; }
+.ddw-recent-sessions .ddw-recent-dot { display: none; }
+.ddw-activities .ddw-recent-session { padding-block: 6px; row-gap: 2px; }
+.ddw-activities button > span.ddw-recent-label { grid-column: 2 / -1; }
+.ddw-activities [data-ddw-activity]:not([data-ddw-activity="running"]) button > span.ddw-recent-label { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; white-space: normal; overflow-wrap: anywhere; }
+.ddw-activities .ddw-recent-dot { align-self: start; margin-top: 7px; }
+.ddw-activities .ddw-recent-dot[data-state="running"] { margin-top: 4px; }
+.ddw-activities small { grid-column: 2; font-size: 11px; line-height: 16px; color: var(--dsw-alias-label-secondary); }
+.ddw-recent button:hover:not([aria-disabled]) { background: var(--dsw-alias-interactive-bg-hover); }
+.ddw-recent button[aria-disabled] { cursor: default; }
+.ddw-recent button:focus-visible { outline: 2px solid var(--dsw-alias-brand-primary); outline-offset: -2px; }
+.ddw-recent-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ddw-recent-meta { color: var(--dsw-alias-label-tertiary); font-size: 10px; line-height: 16px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.ddw-recent-dot { justify-self: center; width: 6px; height: 6px; border-radius: 50%; background: var(--dsw-alias-state-idle-primary); }
+.ddw-recent-dot[data-state="waiting"] { background: var(--dsw-alias-state-warn-primary); }
+.ddw-recent-dot[data-state="unread"] { background: var(--dsw-alias-state-success-primary); }
+.ddw-recent-dot[data-state="failed"] { background: var(--dsw-alias-state-error-primary); }
+.ddw-recent-dot[data-state="running"] { box-sizing: border-box; width: 12px; height: 12px; background: transparent; border: 1px solid var(--dsw-alias-border-l2); border-top-color: var(--dsw-alias-label-tertiary); animation: ddw-recent-spin 1.5s linear infinite; }
+@keyframes ddw-recent-spin { to { transform: rotate(1turn); } }
+@media (prefers-reduced-motion: reduce) { .ddw-recent-dot[data-state="running"] { animation: none; } }
