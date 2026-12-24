@@ -441,7 +441,7 @@ export function registerEditor(ctx, { editorConfigFile, generatedWorkspacesDir }
       }
 
       try {
-        const directory = await fs.realpath(workspace.path)
+        const directory = await fs.realpath(registry.environments.mainDirectory(workspace.defaultEnvironmentId))
         if (!(await fs.stat(directory)).isDirectory()) return json({ state: 'error', code: 'workspace_unavailable' }, 404)
         const env = scopedEnv()
         const options = { env, timeout: 5000 }

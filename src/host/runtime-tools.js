@@ -105,22 +105,26 @@ async function resolveCallerWorkspace(exec, workspaceRegistry) {
   if (!session) {
     throw new Error('dsh-panel 运行环境工具只能在 DSH 会话上下文中调用。')
   }
-  const list = typeof workspaceRegistry?.list === 'function' ? workspaceRegistry.list() : []
-  const bySession = list.find(ws => Array.isArray(ws.sessionIds) && ws.sessionIds.includes(session.id))
+  const bySession = workspaceRegistry.resolveBySession(session.id)
   if (bySession) return bySession
 
   const cwd = await canonicalPath(session.header?.cwd)
   if (cwd) {
     let best = null
     let bestLength = -1
-    for (const ws of list) {
-      const wsPath = await canonicalPath(ws.path)
-      if (!wsPath) continue
-      if (isWithin(wsPath, cwd) && wsPath.length > bestLength) {
+    let ambiguous = false
+    for (const ws of workspaceRegistry.list()) {
+      const wsPath = workspaceRegistry.environments.mainDirectory(ws.defaultEnvironmentId)
+      if (!isWithin(wsPath, cwd)) continue
+      if (wsPath.length > bestLength) {
         best = ws
         bestLength = wsPath.length
+        ambiguous = false
+      } else if (wsPath.length === bestLength) {
+        ambiguous = true
       }
     }
+    if (ambiguous) throw new Error('当前会话的目录匹配多个 DSH 工作区，无法确定要操作的运行环境。')
     if (best) return best
   }
   throw new Error('当前会话未关联到已登记的 DSH 工作区，无法操作运行环境。')

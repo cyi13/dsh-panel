@@ -151,6 +151,10 @@ export function createRuntimeManager({
     return workspace
   }
 
+  function workspaceDirectory(workspace) {
+    return workspaceRegistry.environments.mainDirectory(workspace.defaultEnvironmentId)
+  }
+
   async function inspectComposeProject(projectName, { all = true, signal } = {}) {
     const args = ['compose', '-p', projectName, 'ps', ...(all ? ['-a'] : []), '--format', 'json']
     const result = await runDocker(args, { signal })
@@ -220,7 +224,7 @@ export function createRuntimeManager({
 
     let discoveredMap
     try {
-      discoveredMap = (await resolveWorkspaceRepositoryMap(workspace.path, signal)).byId
+      discoveredMap = (await resolveWorkspaceRepositoryMap(workspaceDirectory(workspace), signal)).byId
     } catch {
       signal?.throwIfAborted()
       return {
@@ -338,7 +342,7 @@ export function createRuntimeManager({
 
   async function previewForWorkspace(workspaceId, signal) {
     const workspace = requireWorkspace(workspaceId)
-    const { discovered } = await resolveWorkspaceRepositoryMap(workspace.path, signal)
+    const { discovered } = await resolveWorkspaceRepositoryMap(workspaceDirectory(workspace), signal)
     const paths = discovered.filter(item => item.path !== null).map(item => item.path)
     const preview = await previewByPaths(paths, { excludeWorkspaceId: workspaceId, signal })
     const existing = await bindingsStore.get(workspaceId, signal)
@@ -392,7 +396,7 @@ export function createRuntimeManager({
 
       const repoEntries = createdRepositories
         ? createdRepositories.map(item => ({ repositoryId: item.name, path: item.path, commonDir: item.commonDir }))
-        : (await resolveWorkspaceRepositoryMap(workspace.path, signal)).discovered
+        : (await resolveWorkspaceRepositoryMap(workspaceDirectory(workspace), signal)).discovered
             .filter(item => item.path !== null)
             .map(item => ({ repositoryId: item.repositoryId, path: item.path }))
 

@@ -12,9 +12,17 @@ import { discoverWorkspaceRepositories } from '../src/host/workspace-repos.js'
 
 function fakeHost(list = () => [], create = () => assert.fail('这次请求不应该登记工作区')) {
   const apiRoutes = new Map()
+  const workspaceEntity = ({ id, title }) => ({ id, title, defaultEnvironmentId: id })
   apply({
     connection: { fetch: { register(registration) { apiRoutes.set(registration.path, registration) } } },
-    workspaceRegistry: { list, create, get: id => list().find(workspace => workspace.id === id) },
+    workspaceRegistry: {
+      list: () => list().map(workspaceEntity), create,
+      get(id) {
+        const item = list().find(workspace => workspace.id === id)
+        if (item) return workspaceEntity(item)
+      },
+      environments: { mainDirectory: id => list().find(workspace => workspace.id === id).path },
+    },
   })
   return {
     creation: apiRoutes.get(creationRoute),

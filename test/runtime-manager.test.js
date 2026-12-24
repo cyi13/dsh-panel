@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { execFile } from 'node:child_process'
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, realpath, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
@@ -102,9 +102,10 @@ test('双工作区同模板隔离挂载、停止互不影响、无 -f 停止/清
   })
 
   const workspaces = new Map([
-    ['ws-a', { id: 'ws-a', title: '需求 A', path: wsA }],
-    ['ws-b', { id: 'ws-b', title: '需求 B', path: wsB }],
+    ['ws-a', { id: 'ws-a', title: '需求 A', defaultEnvironmentId: 'env-a' }],
+    ['ws-b', { id: 'ws-b', title: '需求 B', defaultEnvironmentId: 'env-b' }],
   ])
+  const directories = new Map([['env-a', wsA], ['env-b', wsB]])
 
   const dockerCalls = []
   const projectContainers = new Map()
@@ -116,7 +117,7 @@ test('双工作区同模板隔离挂载、停止互不影响、无 -f 停止/清
     templatesRoot,
     homeDir: home,
     bindingsStore: createRuntimeBindingsStore({ file: bindingsFile }),
-    workspaceRegistry: { get: id => workspaces.get(id) },
+    workspaceRegistry: { get: id => workspaces.get(id), environments: { mainDirectory: id => directories.get(id) } },
     probePort: async port => !occupiedPorts.has(port),
     checkEntryReachable: async port => occupiedPorts.has(port),
     runDocker: async (args, opts = {}) => {
@@ -247,14 +248,18 @@ test('Host 接口集成：创建工作区可选绑定运行环境、绑定失败
 
   const routes = new Map()
   const registryItems = new Map()
+  const directories = new Map()
   let seq = 0
   apply({
     connection: { fetch: { register: route => routes.set(route.path, route) } },
     workspaceRegistry: {
       get: id => registryItems.get(id),
+      environments: { mainDirectory: id => directories.get(id) },
       async create(path, title) {
         const id = `ws-${++seq}`
-        const item = { id, title, path }
+        const defaultEnvironmentId = `env-${seq}`
+        const item = { id, title, defaultEnvironmentId }
+        directories.set(defaultEnvironmentId, path)
         registryItems.set(id, item)
         return item
       },
@@ -325,12 +330,15 @@ test('dsh-panel 向 DSH 会话注册受控运行环境工具：仅操作当前�
   })
 
   const workspaces = [
-    { id: 'ws-a', title: '需求 A', path: wsA, sessionIds: ['sess-a'] },
-    { id: 'ws-b', title: '需求 B', path: wsB, sessionIds: ['sess-b'] },
+    { id: 'ws-a', title: '需求 A', defaultEnvironmentId: 'env-a', sessionIds: ['sess-a'] },
+    { id: 'ws-b', title: '需求 B', defaultEnvironmentId: 'env-b', sessionIds: ['sess-b'] },
   ]
+  const directories = new Map([['env-a', await realpath(wsA)], ['env-b', await realpath(wsB)]])
   const workspaceRegistry = {
     get: id => workspaces.find(item => item.id === id),
+    resolveBySession: id => workspaces.find(item => item.sessionIds.includes(id)),
     list: () => workspaces,
+    environments: { mainDirectory: id => directories.get(id) },
   }
 
   let running = false
@@ -391,6 +399,12 @@ test('dsh-panel 向 DSH 会话注册受控运行环境工具：仅操作当前�
   const started = await registered.get('panel_runtime_start').execute({}, execASub)
   assert.equal(started.state, 'running')
   assert.equal(started.entryReachable, true)
+
+  // 新版允许多个工作区共用主目录：登记归属优先，不能按目录随意选一个。
+  directories.set('env-shared', directories.get('env-a'))
+  workspaces.push({ id: 'ws-shared', title: '共用目录', defaultEnvironmentId: 'env-shared', sessionIds: [] })
+  await assert.rejects(() => registered.get('panel_runtime_stop').execute({}, execASub), /匹配多个 DSH 工作区/)
+  assert.equal((await registered.get('panel_runtime_status').execute({}, execA)).state, 'running')
 
   // 3. 日志读取脱敏且拦截非法服务名
   const logs = await registered.get('panel_runtime_logs').execute({ service: 'nginx', tail: 50 }, execA)

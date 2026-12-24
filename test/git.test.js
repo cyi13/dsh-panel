@@ -12,9 +12,21 @@ import { createWorkspaceMeta } from '../src/host/workspace-repos.js'
 function fakeHost(workspaces = [], get) {
   const apiRoutes = new Map()
   const list = typeof workspaces === 'function' ? workspaces : () => workspaces
+  const directories = new Map()
+  const register = item => {
+    if (!item) return undefined
+    const defaultEnvironmentId = `env:${item.id}`
+    directories.set(defaultEnvironmentId, item.path)
+    return { id: item.id, title: item.title, defaultEnvironmentId }
+  }
   apply({
     connection: { fetch: { register(registration) { apiRoutes.set(registration.path, registration) } } },
-    workspaceRegistry: { list, create: () => assert.fail('不应登记工作区'), get: get ?? (id => list().find(item => item.id === id)) },
+    workspaceRegistry: {
+      list: () => list().map(register),
+      create: () => assert.fail('不应登记工作区'),
+      get: id => register(get ? get(id) : list().find(item => item.id === id)),
+      environments: { mainDirectory: id => directories.get(id) },
+    },
   })
   return {
     git: apiRoutes.get(gitRoute),

@@ -90,7 +90,8 @@ function registerCreation(ctx, { workspaceMeta, runtimeManager, directory, runti
             if (!isText(data.workspaceId)) return json({ state: 'error', code: 'input' }, 400)
             const workspace = registry.get(data.workspaceId)
             if (!workspace) throw new WorkspaceCreateError('cleanup_unavailable')
-            const report = await inspectWorkspaceCleanup(root, workspace.path, {
+            const directory = registry.environments.mainDirectory(workspace.defaultEnvironmentId)
+            const report = await inspectWorkspaceCleanup(root, directory, {
               signal,
               async readRepositories() {
                 const all = await workspaceMeta.readAll(signal)
@@ -104,7 +105,8 @@ function registerCreation(ctx, { workspaceMeta, runtimeManager, directory, runti
             if (!isText(data.workspaceId)) return json({ state: 'error', code: 'input' }, 400)
             const source = registry.get(data.workspaceId)
             if (!source) throw new WorkspaceCreateError('copy_unavailable')
-            return json({ state: 'ready', title: source.title, repositories: await inspectWorkspaceCopy(root, source.path) })
+            const directory = registry.environments.mainDirectory(source.defaultEnvironmentId)
+            return json({ state: 'ready', title: source.title, repositories: await inspectWorkspaceCopy(root, directory) })
           }
           case 'inspect': return json({ state: 'ready', repository: await inspectRepository(data.path, { signal }) })
           case 'create': {

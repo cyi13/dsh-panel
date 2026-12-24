@@ -73,21 +73,28 @@ function glabBinary() {
 /** List registered DSH workspaces without touching sessionIds. */
 function registeredWorkspaces(ctx) {
   try {
-    return ctx.workspaceRegistry.list().map(({ id, path, title }) => ({ id, path, title }))
+    const registry = ctx.workspaceRegistry
+    return registry.list().map(workspace => describeWorkspace(registry, workspace))
   } catch {
     throw new GitActionError('registry_unavailable', '无法读取 DSH 工作区登记。')
   }
 }
 
+function describeWorkspace(registry, { id, title, defaultEnvironmentId }) {
+  return { id, title, path: registry.environments.mainDirectory(defaultEnvironmentId) }
+}
+
 function getRegisteredWorkspace(ctx, workspaceId) {
   let workspace
   try {
-    workspace = ctx.workspaceRegistry.get(workspaceId)
+    const registry = ctx.workspaceRegistry
+    const registered = registry.get(workspaceId)
+    if (registered) workspace = describeWorkspace(registry, registered)
   } catch {
     throw new GitActionError('registry_unavailable', '无法读取 DSH 工作区登记。')
   }
   if (!workspace) throw new GitActionError('repository_unavailable', '这个工作区不可用，请刷新后重试。')
-  return { id: workspace.id, path: workspace.path, title: workspace.title }
+  return workspace
 }
 
 async function trustedRepository(repository, signal) {
